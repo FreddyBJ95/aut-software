@@ -8,6 +8,7 @@ Noter og små værktøjer til automatikteknikeruddannelsen i Norge. Repoet er by
 | --- | --- | --- |
 | [Pipe-bend](./Pipe-bend/) | Planlægning, beregning og dokumentation af rørbuk | <https://freddybj95.github.io/aut-software/Pipe-bend/> |
 | [Interlock Test Simulator](./Interlock-test-simulator/) | Signalberegning og dokumentation af interlock-tests | <https://freddybj95.github.io/aut-software/Interlock-test-simulator/> |
+| [Instrumentværktøj](./instrumentvaerktoj/) | Pt100/Pt1000, signaler, niveau, tryk, afvigelse og Ohms lov | <https://freddybj95.github.io/aut-software/instrumentvaerktoj/> |
 
 ## Struktur
 
