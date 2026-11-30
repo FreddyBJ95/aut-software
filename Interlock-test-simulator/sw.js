@@ -1,14 +1,16 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `interlock-test-simulator:${scope.href}:`;
-const cacheName = `${cachePrefix}v7`;
+const release = 8;
+const cacheName = cachePrefix + 'v' + release;
 const legacyCache = /^interlock-v[1-5]$/;
 const indexUrl = new URL('index.html', scope);
 const assets = [
   'index.html',
   'styles.css?v=7',
-  'app.js?v=7',
+  'app.js?v=8',
   'core.js',
   'rtd.js',
+  'opdater.html',
   'i18n.js',
   'project.js',
   'manifest.webmanifest',
@@ -24,7 +26,14 @@ self.addEventListener('install', event => {
     // Precache a fresh, complete release before the previous worker can retire.
     const requests = [...assetUrls].map(url => new Request(url, { cache: 'reload' }));
     await cache.addAll(requests);
+    await self.skipWaiting();
   })());
+});
+
+self.addEventListener('message', event => {
+  if (event.data === 'interlock-release' && event.ports[0]) {
+    event.ports[0].postMessage({app: 'interlock', release});
+  }
 });
 
 self.addEventListener('activate', event => {
@@ -51,6 +60,12 @@ self.addEventListener('fetch', event => {
 
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
+    if (url.pathname === new URL('opdater.html', scope).pathname) {
+      try {
+        const response = await fetch(new Request(request, { cache: 'no-store' }));
+        if (response.ok) return response;
+      } catch { /* Take the offline copy below. */ }
+    }
     const cached = await cache.match(isAppEntry ? indexUrl.href : request);
     return cached || fetch(request);
   })());

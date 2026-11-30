@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#081520">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <title>Interlock Test Simulator</title>
+  <style>
+    :root{font:100%/1.5 system-ui,sans-serif;color:#142938;background:#f1f5f6}
+    main{max-width:28rem;margin:9vh auto;padding:1.5rem}
+    img{border-radius:12px}h1{font-size:1.75rem;line-height:1.18;margin:.8rem 0}
+    p{margin:.6rem 0 1.25rem}button,a{font:inherit;color:#0b4554}
+    button{padding:.6rem 1rem;border-radius:.5rem;border:0;background:#103446;color:white;margin-right:1rem}
+  </style>
+</head>
+<body>
+<main>
+  <img src="./icons/icon-192.png" width="52" height="52" alt="">
+  <h1>Interlock Test Simulator</h1>
+  <p id="status" role="status">Henter den nyeste version …</p>
+  <button id="retry" type="button" hidden>Prøv igen</button><a id="open" href="./">Åbn appen</a>
+</main>
+<script>
+(() => {
+  const languages = {
+    da:['Henter den nyeste version …','Opdateringen er klar. Åbner appen …','Kunne ikke hente opdateringen. Tjek forbindelsen, og prøv igen.','Prøv igen','Åbn appen'],
+    no:['Henter den nyeste versjonen …','Oppdateringen er klar. Åpner appen …','Kunne ikke hente oppdateringen. Sjekk forbindelsen og prøv igjen.','Prøv igjen','Åpne appen'],
+    en:['Getting the latest version …','Update ready. Opening the app …','Could not get the update. Check your connection and try again.','Try again','Open app']
+  };
+  const preferred = navigator.language.split('-')[0];
+  const lang = ['nb','nn','no'].includes(preferred) ? 'no' : preferred === 'en' ? 'en' : 'da';
+  document.documentElement.lang = lang === 'no' ? 'nb' : lang;
+  const [loading,ready,failed,retryLabel,openLabel] = languages[lang];
+  const status = document.getElementById('status'), retry = document.getElementById('retry');
+  status.textContent = loading;
+  retry.textContent = retryLabel;
+  document.getElementById('open').textContent = openLabel;
+  retry.addEventListener('click', () => location.reload());
+
+  // The old cache handles navigations to the app root. Reopen it only when the new
+  // worker controls this page and confirms that its complete offline bundle is active.
+  async function launch() {
+    if (!('serviceWorker' in navigator)) { location.replace('./'); return; }
+    const service = navigator.serviceWorker;
+    let finished = false, channel;
+    const timeout = setTimeout(() => finish(false), 30000);
+    function finish(ok) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timeout);
+      service.removeEventListener('controllerchange', probe);
+      channel?.port1.close();
+      status.textContent = ok ? ready : failed;
+      retry.hidden = ok;
+      if (ok) location.replace('./');
+    }
+    let registration;
+    function probe() {
+      if (finished || !registration || registration.installing || registration.waiting) return;
+      const worker = service.controller;
+      if (!worker || worker !== registration.active) return;
+      channel?.port1.close();
+      channel = new MessageChannel();
+      channel.port1.onmessage = event => {
+        if (service.controller === worker && event.data?.app === 'interlock' && event.data.release >= 8) finish(true);
+      };
+      worker.postMessage('interlock-release',[channel.port2]);
+    }
+    try {
+      registration = await service.register('./sw.js',{updateViaCache:'none'});
+      service.addEventListener('controllerchange', probe);
+      if (!registration.installing) await registration.update();
+      const worker = registration.installing || registration.waiting || registration.active;
+      worker?.addEventListener('statechange', () => {
+        if (worker.state === 'activated') probe();
+        if (worker.state === 'redundant' && !registration.active) finish(false);
+      });
+      probe();
+    } catch { finish(false); }
+  }
+  launch();
+})();
+</script>
+</body>
+</html>

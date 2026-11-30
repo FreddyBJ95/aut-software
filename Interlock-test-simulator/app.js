@@ -385,7 +385,26 @@ function bindReport(){
 function bindInstall(){
   window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;$('installBtn').classList.remove('hidden')});
   $('installBtn').addEventListener('click',async()=>{if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;$('installBtn').classList.add('hidden')});
-  if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+  if (!('serviceWorker' in navigator)) return;
+  const workers = navigator.serviceWorker;
+  let currentWorker = workers.controller;
+  workers.addEventListener('controllerchange', () => {
+    if (currentWorker && currentWorker !== workers.controller) $('applyUpdate').classList.remove('hidden');
+    currentWorker = workers.controller;
+  });
+  $('applyUpdate').addEventListener('click', () => location.reload());
+  window.addEventListener('load', async () => {
+    try {
+      const registration = await workers.register('./sw.js', {updateViaCache: 'none'});
+      let lastCheck = Date.now();
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && Date.now() - lastCheck >= 60000) {
+          lastCheck = Date.now();
+          registration.update().catch(() => {});
+        }
+      });
+    } catch { /* The app also runs without offline storage. */ }
+  });
 }
 
 function localizePresetData(locale){
