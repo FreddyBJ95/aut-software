@@ -13,6 +13,7 @@ function startWorker(cacheKeys = []) {
   const precached = new Map();
   const opened = new Set();
   let claimed = false;
+  let skipped = false;
 
   runInNewContext(source, {
     URL,
@@ -20,6 +21,7 @@ function startWorker(cacheKeys = []) {
     fetch: async () => { throw new TypeError('Offline'); },
     self: {
       registration: { scope },
+      skipWaiting: async () => { assert.ok(precached.has(scope + "rtd.js")); skipped = true; },
       clients: { claim: async () => { claimed = true; } },
       addEventListener: (type, handler) => handlers.set(type, handler)
     },
@@ -52,6 +54,8 @@ function startWorker(cacheKeys = []) {
       });
       return response;
     },
+    message: (data, ports) => handlers.get("message")({ data, ports }),
+    get skipped() { return skipped; },
     deleted,
     precached,
     opened,
@@ -68,12 +72,13 @@ test('updating Interlock removes only its old cache entries', async () => {
     'interlock-test-simulator:https://example.test/another-scope/:v5',
     `${cachePrefix}v5`,
     `${cachePrefix}v6`,
-    `${cachePrefix}v7`
+    `${cachePrefix}v7`,
+    `${cachePrefix}v8`
   ]);
 
   await worker.lifecycle('activate');
 
-  assert.deepEqual(worker.deleted, ['interlock-v5', `${cachePrefix}v5`, `${cachePrefix}v6`]);
+  assert.deepEqual(worker.deleted, ['interlock-v5', `${cachePrefix}v5`, `${cachePrefix}v6`, `${cachePrefix}v7`]);
   assert.equal(worker.claimed, true);
 });
 
@@ -83,11 +88,12 @@ test('precache serves the app and its scripts offline under the Pages subpath', 
 
   const index = await worker.request(`${scope}?from=homescreen`, { mode: 'navigate' });
   assert.equal(index.url, `${scope}index.html`);
-  for (const asset of ['styles.css?v=7', 'app.js?v=7', 'core.js', 'rtd.js', 'project.js', 'i18n.js']) {
+  for (const asset of ['styles.css?v=7', 'app.js?v=8', 'core.js', 'rtd.js', 'opdater.html', 'project.js', 'i18n.js']) {
     const request = await worker.request(new URL(asset, scope).href);
     assert.equal(request.cache, 'reload');
   }
-  assert.deepEqual([...worker.opened], [`${cachePrefix}v7`]);
+  assert.deepEqual([...worker.opened], [`${cachePrefix}v8`]);
+  assert.equal(worker.skipped,true);
 });
 
 test('Interlock does not intercept sibling apps, external requests, or missing scripts', async () => {
@@ -98,4 +104,13 @@ test('Interlock does not intercept sibling apps, external requests, or missing s
   assert.equal(worker.request('https://other.test/script.js'), undefined);
   assert.equal(worker.request(`${scope}missing.js`), undefined);
   assert.equal(worker.request(`${scope}index.html`, { method: 'POST' }), undefined);
+});
+
+test('the update launcher can identify the active RTD-capable release', async () => {
+  const worker = startWorker();
+  await worker.lifecycle('install');
+  let answer;
+  worker.message('interlock-release', [{ postMessage(data) { answer = data; } }]);
+  assert.equal(answer.app, 'interlock');
+  assert.equal(answer.release, 8);
 });

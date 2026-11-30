@@ -20,6 +20,7 @@
     <div class="header-actions">
       <label class="language-picker"><span class="sr-only">Sprog / språk / language</span><select id="languageSelect" aria-label="Sprog / språk / language"><option value="da">DA</option><option value="no">NO</option><option value="en">EN</option></select></label>
       <span id="saveState" class="save-state">Gemt lokalt</span>
+      <button id="applyUpdate" class="button button-ghost hidden">Åbn ny version</button>
       <button id="installBtn" class="button button-ghost hidden">Installér app</button>
     </div>
   </header>
@@ -72,6 +73,7 @@
         </div>
         <div class="form-footer"><p id="profileFeedback" role="status">Ændringer her regenererer først testpunkterne, når du trykker på knappen.</p><button type="button" id="generateBtn" class="button button-primary">Generér testsekvens</button></div>
       </form>
+      <p><a href="./opdater.html">Tjek for appopdatering</a></p>
     </section>
 
     <section id="simulator" class="view" aria-labelledby="simulatorTitle">
@@ -125,6 +127,6 @@
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=7"></script>
+  <script type="module" src="app.js?v=8"></script>
 </body>
 </html>

@@ -15,6 +15,8 @@ const en={
 'Tryktransmitter':'Pressure transmitter','Proceslinje 1':'Process line 1','Højt tryk — HH alarm':'High pressure — HH alarm','Stop P-101, luk XV-101, blokér genstart':'Stop P-101, close XV-101, inhibit restart','trip forventet':'trip expected','aktiv — handlinger udført':'active — actions completed','fortsat aktiv':'still active','Projekt eksporteret':'Project exported','Projekt importeret':'Project imported','Filen er ikke et gyldigt projekt':'The file is not a valid project','Testsekvens genereret':'Test sequence generated','Teststart bekræftet':'Test start confirmed','Bekræft sikkerhedskontrollen før registrering':'Confirm the safety check before recording','Bekræft sikkerhedskontrollen før testen åbnes':'Confirm the safety check before opening the test','Udfyld instrument- og interlockdata først':'Complete the instrument and interlock data first'};
 
 const simulationTranslations = {
+  'Åbn ny version': ['Åpne ny versjon', 'Open new version'],
+  'Tjek for appopdatering': ['Se etter appoppdatering', 'Check for an app update'],
   'Temperaturmåling': ['Temperaturmåling', 'Temperature measurement'],
   'Høj temperatur — HH alarm': ['Høy temperatur — HH-alarm', 'High temperature — HH alarm'],
   'IEC 60751 · −200 til 850 °C': ['IEC 60751 · −200 til 850 °C', 'IEC 60751 · −200 to 850 °C'],
