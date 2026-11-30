@@ -6,6 +6,7 @@ Mobilvenlig PWA til beregning og dokumentation af interlock-tests.
 
 - Instrumentprofiler for analoge og digitale signaler
 - Tovejsskalering mellem procesværdi, procent, fysisk signal og PLC-råværdi
+- Pt100 og Pt1000 efter IEC 60751 fra −200 til 850 °C. Simulatoren omregner mellem °C og Ω. Testsekvens og udskriftsrapport viser begge værdier for den valgte føler.
 - Automatisk testsekvens for stigende og faldende interlocks
 - Lokal/offline lagring uden login
 - Dansk, norsk og engelsk brugerflade

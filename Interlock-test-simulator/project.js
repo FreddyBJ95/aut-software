@@ -1,3 +1,4 @@
+import { resistance } from './rtd.js';
 import { signalRanges } from './core.js';
 
 const locales = ['da', 'no', 'en'];
@@ -36,6 +37,11 @@ function readInstrument(value, field) {
   };
   readTextFields(instrument, ['tag', 'description', 'location', 'unit', 'comment'], field);
   requireField(typeof instrument.signalType === 'string' && Object.hasOwn(signalRanges, instrument.signalType), `${field}.signalType`);
+  if (signalRanges[instrument.signalType].r0) {
+    instrument.rawMin ??= null;
+    instrument.rawMax ??= null;
+    instrument.unit = '°C';
+  }
   readNumericFields(instrument, ['processMin', 'processMax', 'rawMin', 'rawMax', 'normalMin', 'normalMax'], field);
   return instrument;
 }
@@ -50,7 +56,7 @@ function readInterlock(value, field) {
   return interlock;
 }
 
-function readPoints(value, digital) {
+function readPoints(value, range) {
   requireField(Array.isArray(value), 'points');
   const ids = new Set();
   return value.map((entry, index) => {
@@ -62,8 +68,12 @@ function readPoints(value, digital) {
     requireField(Number.isSafeInteger(point.order) && point.order > 0, `${field}.order`);
     requireField(Number.isFinite(point.processValue), `${field}.processValue`);
     requireField(Number.isFinite(point.signalValue), `${field}.signalValue`);
-    requireField(Number.isFinite(point.rawValue) || (digital && point.rawValue === null), `${field}.rawValue`);
-    if (point.rawValue === null) {
+    requireField(Number.isFinite(point.rawValue) || ((range.digital || range.r0) && point.rawValue === null), `${field}.rawValue`);
+    if (range.r0) {
+      const nominal = resistance(point.processValue, range.r0);
+      requireField(point.rawValue === null && Math.abs(point.signalValue - nominal) <= 0.005001, field);
+    }
+    if (range.digital && point.rawValue === null) {
       requireField([0, 1].includes(point.processValue), `${field}.processValue`);
       requireField([0, 1].includes(point.signalValue), `${field}.signalValue`);
     }
@@ -82,7 +92,7 @@ export function parseProject(jsonText) {
   const interlock = readInterlock(data.interlock, 'interlock');
   const instrumentSnapshot = readInstrument(data.instrumentSnapshot ?? instrument, 'instrumentSnapshot');
   const interlockSnapshot = readInterlock(data.interlockSnapshot ?? interlock, 'interlockSnapshot');
-  const points = readPoints(data.points, signalRanges[instrumentSnapshot.signalType].digital);
+  const points = readPoints(data.points, signalRanges[instrumentSnapshot.signalType]);
   const {
     safetyConfirmed = false,
     simulatorValue = instrument.processMin ?? 0,

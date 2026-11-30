@@ -1,8 +1,12 @@
+import { resistance, temperature } from './rtd.js';
+
 export const signalRanges = {
   '4-20mA': { min: 4, max: 20, unit: 'mA', label: '4–20 mA' },
   '0-20mA': { min: 0, max: 20, unit: 'mA', label: '0–20 mA' },
   '0-10V': { min: 0, max: 10, unit: 'V', label: '0–10 V' },
   '2-10V': { min: 2, max: 10, unit: 'V', label: '2–10 V' },
+  pt100: { r0: 100, unit: 'Ω', label: 'Pt100' },
+  pt1000: { r0: 1000, unit: 'Ω', label: 'Pt1000' },
   'digital-no': { min: 0, max: 1, unit: 'kontakt', label: 'Digital NO', digital: true },
   'digital-nc': { min: 0, max: 1, unit: 'kontakt', label: 'Digital NC', digital: true }
 };
@@ -34,6 +38,12 @@ export function calculateFromProcess(value, instrument) {
   }
   const range = signalRanges[instrument.signalType];
   const percent = linearScale(value, instrument.processMin, instrument.processMax, 0, 100);
+  if (range?.r0) {
+    const signal = resistance(value, range.r0);
+    return Number.isFinite(signal)
+      ? { process: value, percent, signal, raw: null }
+      : { process: NaN, percent: NaN, signal: NaN, raw: null };
+  }
   return {
     process: value,
     percent,
@@ -53,6 +63,11 @@ export function calculateFromField(field, value, instrument) {
     return { process: NaN, percent: NaN, signal: NaN, raw: null };
   }
   const range = signalRanges[instrument.signalType];
+  if (range?.r0) {
+    const process = field === 'signal' ? temperature(value, range.r0)
+      : field === 'percent' ? linearScale(value, 0, 100, instrument.processMin, instrument.processMax) : NaN;
+    return calculateFromProcess(process, instrument);
+  }
   let percent;
   if (field === 'percent') percent = value;
   if (field === 'signal') percent = linearScale(value, range?.min, range?.max, 0, 100);
@@ -75,19 +90,24 @@ function processSpan(instrument) {
   return instrument ? instrument.processMax - instrument.processMin : 0;
 }
 
+function comparisonSpan(instrument) {
+  // Allow round-off in RTD inverse scaling, including near zero in a narrow process span.
+  return signalRanges[instrument?.signalType]?.r0 ? 1050 : processSpan(instrument);
+}
+
 function tripActuation(interlock) {
   return interlock.direction === 'rising' ? 1 : 0;
 }
 
 export function isTripped(value, interlock, instrument) {
   if (isDigital(instrument)) return value === tripActuation(interlock);
-  const comparison = compare(value, interlock.tripValue, processSpan(instrument));
+  const comparison = compare(value, interlock.tripValue, comparisonSpan(instrument));
   return interlock.direction === 'rising' ? comparison >= 0 : comparison <= 0;
 }
 
 function canReset(value, interlock, instrument) {
   if (isDigital(instrument)) return value === 1 - tripActuation(interlock);
-  const comparison = compare(value, interlock.resetValue, processSpan(instrument));
+  const comparison = compare(value, interlock.resetValue, comparisonSpan(instrument));
   return interlock.direction === 'rising' ? comparison <= 0 : comparison >= 0;
 }
 
@@ -98,6 +118,9 @@ export function validateInstrument(instrument) {
   if (!Number.isFinite(processMax - processMin) || !(processMin < processMax)
     || ![processMin, processMax].every(Number.isFinite)) {
     return 'Procesmaksimum skal være større end procesminimum';
+  }
+  if (signalRanges[instrument.signalType].r0) {
+    return processMin >= -200 && processMax <= 850 ? null : 'Temperaturområdet skal ligge mellem −200 og 850 °C';
   }
   if (![rawMin, rawMax].every(Number.isSafeInteger) || rawMax <= rawMin) {
     return 'PLC-råmaksimum skal være større end PLC-råminimum';

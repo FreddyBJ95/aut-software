@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=7">
   <title>Interlock Test Simulator</title>
 </head>
 <body>
@@ -44,12 +44,12 @@
           <label>Tag<input id="tag" required value="PT-101" autocomplete="off"></label>
           <label>Beskrivelse<input id="description" value="Tryktransmitter" autocomplete="off"></label>
           <label>Placering<input id="location" value="Proceslinje 1" autocomplete="off"></label>
-          <label>Signaltype<select id="signalType"><option value="4-20mA">4–20 mA</option><option value="0-20mA">0–20 mA</option><option value="0-10V">0–10 V</option><option value="2-10V">2–10 V</option><option value="digital-no">Digital NO</option><option value="digital-nc">Digital NC</option></select></label>
+          <label>Signaltype<select id="signalType"><option value="4-20mA">4–20 mA</option><option value="0-20mA">0–20 mA</option><option value="0-10V">0–10 V</option><option value="2-10V">2–10 V</option><option value="pt100">Pt100</option><option value="pt1000">Pt1000</option><option value="digital-no">Digital NO</option><option value="digital-nc">Digital NC</option></select><small id="rtdHint" class="hidden">IEC 60751 · −200 til 850 °C</small></label>
           <label data-analog-profile>Procesminimum<input id="processMin" type="number" step="any" value="0"></label>
           <label data-analog-profile>Procesmaksimum<input id="processMax" type="number" step="any" value="10"></label>
           <label data-analog-profile>Enhed<input id="unit" value="bar" autocomplete="off"></label>
-          <label data-analog-profile>PLC råminimum<input id="rawMin" type="number" step="1" value="0"></label>
-          <label data-analog-profile>PLC råmaksimum<input id="rawMax" type="number" step="1" value="27648"></label>
+          <label data-plc-raw>PLC råminimum<input id="rawMin" type="number" step="1" value="0"></label>
+          <label data-plc-raw>PLC råmaksimum<input id="rawMax" type="number" step="1" value="27648"></label>
           <label data-analog-profile>Normalt min. <span class="optional">valgfrit</span><input id="normalMin" type="number" step="any" value="2"></label>
           <label data-analog-profile>Normalt maks. <span class="optional">valgfrit</span><input id="normalMax" type="number" step="any" value="8"></label>
           <label class="wide">Kommentar <span class="optional">valgfrit</span><textarea id="instrumentComment" rows="2" placeholder="Kalibrerings- eller projektbemærkning"></textarea></label>
@@ -92,9 +92,9 @@
           <select id="actuationValue"><option value="0">Inaktiv</option><option value="1">Aktiv</option></select>
         </div>
         <div class="metric-grid">
-          <label class="metric-card accent" data-analog-simulator><span>Indstil kalibrator til</span><div><input id="signalValue" type="number" step="any" aria-label="Fysisk signal"><b id="signalUnit">mA</b></div><small>Ekstern kalibrator</small></label>
+          <label class="metric-card accent" data-analog-simulator><span>Indstil kalibrator til</span><div><input id="signalValue" type="number" step="any" aria-label="Fysisk signal"><b id="signalUnit">mA</b></div><small id="calibratorHint">Ekstern kalibrator</small></label>
           <label class="metric-card" data-analog-simulator><span>Procent af span</span><div><input id="percentValue" type="number" step="any" aria-label="Procent"><b>%</b></div><small id="percentHint">Inden for måleområde</small></label>
-          <label class="metric-card" data-analog-simulator><span>PLC råværdi</span><div><input id="rawValue" type="number" step="1" aria-label="PLC råværdi"><b>RAW</b></div><small id="rawHint">0–27.648</small></label>
+          <label class="metric-card" data-plc-raw><span>PLC råværdi</span><div><input id="rawValue" type="number" step="1" aria-label="PLC råværdi"><b>RAW</b></div><small id="rawHint">0–27.648</small></label>
           <div id="contactCard" class="metric-card accent status-card hidden"><span>Kontaktstilling</span><strong id="contactState">—</strong></div>
           <div class="metric-card status-card"><span>Forventet interlock</span><strong id="interlockState" aria-live="polite">—</strong><small id="interlockDetail"></small><button id="manualResetBtn" type="button" class="button button-ghost hidden" disabled>Simulér manuel reset</button></div>
         </div>
@@ -109,8 +109,9 @@
       </div>
       <div id="safetyConfirm" class="panel safety-confirm">
         <div><span class="safety-icon">!</span><div><h2>Bekræft før teststart</h2><p>Godkendt procedure, korrekt arbejdsområde og ansvarlig tekniker skal være på plads.</p></div></div>
-        <label class="check"><input id="safetyCheck" type="checkbox"><span>Jeg har verificeret instrumentområde, signaltype og PLC-råområde.</span></label>
+        <label class="check"><input id="safetyCheck" type="checkbox"><span id="confirmSignal">Jeg har verificeret instrumentområde, signaltype og PLC-råområde.</span><span id="confirmRtd" class="hidden">Jeg har verificeret følertype, temperaturområde og målepunkt.</span></label>
       </div>
+      <p id="sequenceSensor" class="hidden"></p>
       <div id="testList" class="test-list"></div>
     </section>
 
@@ -124,6 +125,6 @@
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=6"></script>
+  <script type="module" src="app.js?v=7"></script>
 </body>
 </html>

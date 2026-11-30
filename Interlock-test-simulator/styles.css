@@ -12,3 +12,11 @@ img.brand-mark{object-fit:cover;padding:0;background:transparent}
 @media(max-width:820px){.sim-layout{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr 1fr}.test-summary{grid-template-columns:36px 1fr 100px}.test-status{grid-column:2/4;justify-self:start}.report-heading{align-items:flex-start;flex-direction:column}.report-actions{justify-content:flex-start}.report-meta{grid-template-columns:1fr 1fr}}
 @media(max-width:560px){.app-header{height:62px}.brand div span,.save-state{display:none}.safety-strip{justify-content:flex-start;font-size:.76rem}.main-nav{overflow-x:auto;padding:0}.nav-item{padding:13px 14px;min-width:max-content;font-size:.8rem}.nav-item span{display:none}main{padding-top:24px}.page-heading{align-items:flex-start}.page-heading.compact{align-items:stretch;flex-direction:column}.instrument-pill{width:100%;justify-content:space-between}.status-chip{display:none}.form-grid{grid-template-columns:1fr;padding:18px}.form-grid .wide{grid-column:span 1}.panel-heading{padding:17px 18px}.panel-heading span{display:none}.form-footer{align-items:stretch;flex-direction:column}.hero-panel{padding:22px}.hero-input input{font-size:4.3rem}.metric-grid{grid-template-columns:1fr}.test-body-grid{grid-template-columns:1fr}.test-controls{align-items:stretch;flex-direction:column}.test-controls label{width:100%}.result-buttons{width:100%}.result-buttons button{flex:1}.test-summary{grid-template-columns:34px 1fr}.test-value{grid-column:2}.test-status{grid-column:2}.check{margin-left:0}.report-meta{grid-template-columns:1fr 1fr}.report-table{display:block;overflow-x:auto}.report-actions{display:grid;grid-template-columns:1fr 1fr}.report-actions .button-primary{grid-column:span 2}}
 @media print{body{background:#fff}.app-header,.safety-strip,.main-nav,.page-heading,.view:not(#report),.toast{display:none!important}main{max-width:none;padding:0}#report{display:block}.report-sheet{box-shadow:none;padding:0}.report-table{font-size:10px}.report-disclaimer{border:1px solid #ddd}}
+
+@media print {
+  .report-table { display:table; overflow:visible; table-layout:fixed; }
+  .report-table thead { display:table-header-group; }
+  .report-table tr { break-inside:avoid; }
+  .report-table td,.report-table th { overflow-wrap:anywhere; padding:6px 4px; }
+  .report-section h3 { break-after:avoid; }
+}

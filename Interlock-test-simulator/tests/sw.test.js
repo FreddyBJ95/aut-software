@@ -67,12 +67,13 @@ test('updating Interlock removes only its old cache entries', async () => {
     'interlock-other-app',
     'interlock-test-simulator:https://example.test/another-scope/:v5',
     `${cachePrefix}v5`,
-    `${cachePrefix}v6`
+    `${cachePrefix}v6`,
+    `${cachePrefix}v7`
   ]);
 
   await worker.lifecycle('activate');
 
-  assert.deepEqual(worker.deleted, ['interlock-v5', `${cachePrefix}v5`]);
+  assert.deepEqual(worker.deleted, ['interlock-v5', `${cachePrefix}v5`, `${cachePrefix}v6`]);
   assert.equal(worker.claimed, true);
 });
 
@@ -82,11 +83,11 @@ test('precache serves the app and its scripts offline under the Pages subpath', 
 
   const index = await worker.request(`${scope}?from=homescreen`, { mode: 'navigate' });
   assert.equal(index.url, `${scope}index.html`);
-  for (const asset of ['styles.css?v=5', 'app.js?v=6', 'core.js', 'project.js', 'i18n.js']) {
+  for (const asset of ['styles.css?v=7', 'app.js?v=7', 'core.js', 'rtd.js', 'project.js', 'i18n.js']) {
     const request = await worker.request(new URL(asset, scope).href);
     assert.equal(request.cache, 'reload');
   }
-  assert.deepEqual([...worker.opened], [`${cachePrefix}v6`]);
+  assert.deepEqual([...worker.opened], [`${cachePrefix}v7`]);
 });
 
 test('Interlock does not intercept sibling apps, external requests, or missing scripts', async () => {
