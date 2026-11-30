@@ -15,6 +15,13 @@ const en={
 'Tryktransmitter':'Pressure transmitter','Proceslinje 1':'Process line 1','Højt tryk — HH alarm':'High pressure — HH alarm','Stop P-101, luk XV-101, blokér genstart':'Stop P-101, close XV-101, inhibit restart','trip forventet':'trip expected','aktiv — handlinger udført':'active — actions completed','fortsat aktiv':'still active','Projekt eksporteret':'Project exported','Projekt importeret':'Project imported','Filen er ikke et gyldigt projekt':'The file is not a valid project','Testsekvens genereret':'Test sequence generated','Teststart bekræftet':'Test start confirmed','Bekræft sikkerhedskontrollen før registrering':'Confirm the safety check before recording','Bekræft sikkerhedskontrollen før testen åbnes':'Confirm the safety check before opening the test','Udfyld instrument- og interlockdata først':'Complete the instrument and interlock data first'};
 
 const simulationTranslations = {
+  'Temperaturmåling': ['Temperaturmåling', 'Temperature measurement'],
+  'Høj temperatur — HH alarm': ['Høy temperatur — HH-alarm', 'High temperature — HH alarm'],
+  'IEC 60751 · −200 til 850 °C': ['IEC 60751 · −200 til 850 °C', 'IEC 60751 · −200 to 850 °C'],
+  'Temperaturområdet skal ligge mellem −200 og 850 °C': ['Temperaturområdet må ligge mellom −200 og 850 °C', 'Temperature range must be within −200 to 850 °C'],
+  'Temperatur (°C)': ['Temperatur (°C)', 'Temperature (°C)'],
+  'Modstand (Ω)': ['Motstand (Ω)', 'Resistance (Ω)'],
+  'Jeg har verificeret følertype, temperaturområde og målepunkt.': ['Jeg har verifisert følertype, temperaturområde og målepunkt.', 'I have verified the sensor type, temperature range and test point.'],
   'Aktivering': ['Aktivering', 'Actuation'],
   'Inaktiv': ['Inaktiv', 'Inactive'],
   'Aktiv': ['Aktiv', 'Active'],
