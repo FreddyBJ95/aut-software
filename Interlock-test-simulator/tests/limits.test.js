@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {advanceLimits, buildSequence, validatePlan, rulesFor} from '../limits.js';
+import {calculateFromProcess, generateSequence} from '../core.js';
+import {parseProject} from '../project.js';
+
+const sensor = {tag:'TT-101',signalType:'pt100',unit:'°C',processMin:-100,processMax:150,normalMin:20,normalMax:60,rawMin:null,rawMax:null};
+function limit(level,kind,tripValue,resetValue,delaySeconds=0,resetMode='automatic'){
+  return {level,kind,tripValue,resetValue,delaySeconds,resetMode,tag:'T'+level,expectedActions:'',expectedAlarm:'',direction:level.includes('H')?'rising':'falling'};
+}
+const high=limit('H','alarm',80,75);
+const low=limit('L','alarm',0,5,1);
+const lowLow=limit('LL','trip',-20,-15,3,'manual');
+const lock={...limit('HH','trip',100,90,2,'manual'),testDelta:1,extraLimits:[high]};
+const point=(points,level,label)=>points.find(p=>p.focusLevel===level && p.label===label);
+
+test('H alarm stays active through HH trip delay, release and manual reset',()=>{
+  const points=buildSequence(sensor,lock);
+  assert.deepEqual(points[0].levelStates,{HH:'normal',H:'normal'});
+  assert.deepEqual(point(points,'H','På aktiveringsgrænsen').levelStates,{HH:'normal',H:'tripped'});
+  const pending=point(points,'HH','På aktiveringsgrænsen');
+  assert.deepEqual(pending.levelStates,{HH:'pending',H:'tripped'});
+  const trip=point(points,'HH','Efter forsinkelse');
+  assert.equal(trip.holdSeconds,2);
+  assert.deepEqual(trip.activated,['HH']);
+  assert.deepEqual(trip.levelStates,{HH:'tripped',H:'tripped'});
+  assert.deepEqual(point(points,'HH','På resetgrænsen').levelStates,{HH:'ready-to-reset',H:'tripped'});
+  assert.deepEqual(point(points,'HH','Manuel reset').levelStates,{HH:'normal',H:'tripped'});
+  assert.deepEqual(point(points,'H','På resetgrænsen').levelStates,{HH:'normal',H:'normal'});
+  assert.ok(points.every(p=>p.signalValue===calculateFromProcess(p.processValue,sensor).signal));
+});
+
+test('four limits, cold Pt1000 and separate delays in both excursions',()=>{
+  const i={...sensor,signalType:'pt1000'}, cfg={...lock,extraLimits:[high,low,lowLow]};
+  const p=buildSequence(i,cfg);
+  const cold=point(p,'LL','Efter forsinkelse');
+  assert.deepEqual(cold.levelStates,{HH:'normal',H:'normal',L:'tripped',LL:'tripped'});
+  assert.ok(Math.abs(cold.signalValue-921.599)<0.1);
+  assert.ok(p.indexOf(point(p,'H','På resetgrænsen'))<p.indexOf(point(p,'L','På aktiveringsgrænsen')));
+  assert.ok(Object.values(p.at(-1).levelStates).every(v=>v==='normal'));
+  const roundTrip=parseProject(JSON.stringify({instrument:i,interlock:cfg,instrumentSnapshot:i,interlockSnapshot:structuredClone(cfg),
+    points:p.map((x,n)=>n===0?{...x,observedDelay:1.9,observedProcess:20,observedSignal:1077}:x)}));
+  assert.equal(roundTrip.interlockSnapshot.extraLimits.length,3);
+  assert.deepEqual(roundTrip.points.find(x=>x.id===cold.id).levelStates,cold.levelStates);
+  assert.equal(roundTrip.points[0].observedDelay,1.9);
+});
+
+test('each channel owns its own pending timer and latched manual reset',()=>{
+  const rules=[{...high,delaySeconds:2,resetMode:'manual'},{...lock,delaySeconds:4}];
+  let s=advanceLimits({},81,sensor,rules,0);
+  s=advanceLimits(s,101,sensor,rules,1000);
+  s=advanceLimits(s,102,sensor,rules,2500);
+  assert.equal(s.H.phase,'tripped');assert.equal(s.HH.phase,'pending');
+  s=advanceLimits(s,105,sensor,rules,5000);
+  assert.equal(s.HH.phase,'tripped');
+  s=advanceLimits(s,70,sensor,rules,6000,'HH');
+  assert.equal(s.HH.phase,'normal');assert.equal(s.H.phase,'ready-to-reset');
+});
+
+test('coincident releases and very close activation limits are traced in physical order',()=>{
+  const close={...lock,extraLimits:[{...high,tripValue:99.9,resetValue:90}]};
+  const p=buildSequence(sensor,close);
+  assert.ok(point(p,'H','Efter aktivering').processValue<point(p,'HH','Før aktivering').processValue);
+  const joint=p.find(x=>x.label==='På resetgrænsen');
+  assert.deepEqual(joint.levelStates,{HH:'ready-to-reset',H:'normal'});
+});
+
+test('invalid ordering and missing common healthy range are rejected',()=>{
+  assert.ok(validatePlan(sensor,{...lock,extraLimits:[{...high,tripValue:105}]}));
+  assert.ok(validatePlan(sensor,{...lock,extraLimits:[{...high,level:'HH'}]}));
+  assert.ok(validatePlan(sensor,{...lock,extraLimits:[{...high,direction:'falling'}]}));
+  assert.ok(validatePlan({...sensor,normalMin:null,normalMax:null},{...lock,extraLimits:[high,{...low,resetValue:82}]}));
+});
+
+test('legacy trip sequences retain their existing steps, and a single alarm is selectable',()=>{
+  const primary={...lock};delete primary.extraLimits;
+  assert.deepEqual(buildSequence(sensor,primary).map(p=>p.label),generateSequence(sensor,primary,1).map(p=>p.label));
+  assert.equal(rulesFor({...sensor,signalType:'digital-no'},lock).length,1);
+  const alarm={...high,testDelta:1};
+  assert.equal(point(buildSequence(sensor,alarm),'H','På aktiveringsgrænsen').levelStates.H,'tripped');
+});
+
+test('functional checks preserve their placement and never masquerade as nominal RTD values',()=>{
+  const points=buildSequence(sensor,lock);
+  const fault={id:'custom-fault',order:2,label:'Ledningsbrud',checkType:'openCircuit',expectedResult:'Diagnostikalarm',
+    processValue:null,signalValue:null,rawValue:null,status:'passed',observedResult:'Registreret'};
+  points.splice(1,0,fault);
+  points.forEach((p,n)=>{p.order=n+1});
+  const project={instrument:sensor,interlock:lock,points};
+  const parsed=parseProject(JSON.stringify(project));
+  assert.equal(parsed.points[1].checkType,'openCircuit');
+  assert.equal(parsed.points[1].processValue,null);
+  assert.equal(parsed.points[2].order,3);
+  assert.throws(()=>parseProject(JSON.stringify({...project,points:[{...fault,processValue:0}]})));
+  assert.throws(()=>parseProject(JSON.stringify({...project,points:[{...fault,checkType:'unknown'}]})));
+});

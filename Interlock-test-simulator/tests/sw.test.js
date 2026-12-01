@@ -73,12 +73,13 @@ test('updating Interlock removes only its old cache entries', async () => {
     `${cachePrefix}v5`,
     `${cachePrefix}v6`,
     `${cachePrefix}v7`,
-    `${cachePrefix}v8`
+    `${cachePrefix}v8`,
+    `${cachePrefix}v9`
   ]);
 
   await worker.lifecycle('activate');
 
-  assert.deepEqual(worker.deleted, ['interlock-v5', `${cachePrefix}v5`, `${cachePrefix}v6`, `${cachePrefix}v7`]);
+  assert.deepEqual(worker.deleted, ['interlock-v5', `${cachePrefix}v5`, `${cachePrefix}v6`, `${cachePrefix}v7`, `${cachePrefix}v8`]);
   assert.equal(worker.claimed, true);
 });
 
@@ -88,11 +89,11 @@ test('precache serves the app and its scripts offline under the Pages subpath', 
 
   const index = await worker.request(`${scope}?from=homescreen`, { mode: 'navigate' });
   assert.equal(index.url, `${scope}index.html`);
-  for (const asset of ['styles.css?v=7', 'app.js?v=8', 'core.js', 'rtd.js', 'opdater.html', 'project.js', 'i18n.js']) {
+  for (const asset of ['styles.css?v=9', 'app.js?v=9', 'core.js', 'rtd.js', 'limits.js', 'opdater.html', 'project.js', 'i18n.js']) {
     const request = await worker.request(new URL(asset, scope).href);
     assert.equal(request.cache, 'reload');
   }
-  assert.deepEqual([...worker.opened], [`${cachePrefix}v8`]);
+  assert.deepEqual([...worker.opened], [`${cachePrefix}v9`]);
   assert.equal(worker.skipped,true);
 });
 
@@ -112,5 +113,5 @@ test('the update launcher can identify the active RTD-capable release', async ()
   let answer;
   worker.message('interlock-release', [{ postMessage(data) { answer = data; } }]);
   assert.equal(answer.app, 'interlock');
-  assert.equal(answer.release, 8);
+  assert.equal(answer.release, 9);
 });
