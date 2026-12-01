@@ -1,7 +1,13 @@
+import { levels, directionFor } from './limits.js';
 import { resistance } from './rtd.js';
 import { signalRanges } from './core.js';
 
 const locales = ['da', 'no', 'en'];
+export const functionalChecks = Object.freeze({
+  openCircuit: 'Ledningsbrud', shortCircuit: 'Kortslutning', acknowledge: 'Alarmkvittering',
+  feedback: 'Tilbagemelding', restart: 'Genstartsbetingelse', custom: 'Anden funktionstest'
+});
+
 const statuses = ['not-tested', 'passed', 'failed'];
 
 function requireField(valid, field) {
@@ -53,6 +59,19 @@ function readInterlock(value, field) {
   requireField(['rising', 'falling'].includes(interlock.direction), `${field}.direction`);
   requireField(['manual', 'automatic'].includes(interlock.resetMode), `${field}.resetMode`);
   readNumericFields(interlock, ['tripValue', 'resetValue', 'delaySeconds', 'testDelta'], field);
+  if (interlock.kind !== undefined) requireField(['alarm','trip'].includes(interlock.kind), field + '.kind');
+  if (interlock.extraLimits !== undefined) {
+    requireField(Array.isArray(interlock.extraLimits) && interlock.extraLimits.length <= 3, field + '.extraLimits');
+    interlock.extraLimits = interlock.extraLimits.map((entry,index) => {
+      const key = field + '.extraLimits[' + index + ']';
+      const rule = readRecord(entry,key);
+      requireField(levels.includes(rule.level) && ['trip','alarm'].includes(rule.kind) && rule.direction === directionFor(rule.level), key);
+      requireField(['manual','automatic'].includes(rule.resetMode),key);
+      readNumericFields(rule,['tripValue','resetValue','delaySeconds'],key);
+      readTextFields(rule,['tag','expectedAlarm','expectedActions'],key);
+      return {...rule};
+    });
+  }
   return interlock;
 }
 
@@ -66,17 +85,34 @@ function readPoints(value, range) {
     requireField(point.id.trim() && !ids.has(point.id), `${field}.id`);
     ids.add(point.id);
     requireField(Number.isSafeInteger(point.order) && point.order > 0, `${field}.order`);
-    requireField(Number.isFinite(point.processValue), `${field}.processValue`);
-    requireField(Number.isFinite(point.signalValue), `${field}.signalValue`);
-    requireField(Number.isFinite(point.rawValue) || ((range.digital || range.r0) && point.rawValue === null), `${field}.rawValue`);
-    if (range.r0) {
-      const nominal = resistance(point.processValue, range.r0);
-      requireField(point.rawValue === null && Math.abs(point.signalValue - nominal) <= 0.005001, field);
+    if (point.checkType !== undefined) {
+      requireField(Object.hasOwn(functionalChecks, point.checkType), field + '.checkType');
+      requireField([point.processValue, point.signalValue, point.rawValue].every(v => v === null), field);
+      requireField(point.levelStates === undefined, field + '.levelStates');
+    } else {
+      requireField(Number.isFinite(point.processValue), `${field}.processValue`);
+      requireField(Number.isFinite(point.signalValue), `${field}.signalValue`);
+      requireField(Number.isFinite(point.rawValue) || ((range.digital || range.r0) && point.rawValue === null), `${field}.rawValue`);
+      if (range.r0) {
+        const nominal = resistance(point.processValue, range.r0);
+        requireField(point.rawValue === null && Math.abs(point.signalValue - nominal) <= 0.005001, field);
+      }
+      if (range.digital && point.rawValue === null) {
+        requireField([0, 1].includes(point.processValue), `${field}.processValue`);
+        requireField([0, 1].includes(point.signalValue), `${field}.signalValue`);
+      }
     }
-    if (range.digital && point.rawValue === null) {
-      requireField([0, 1].includes(point.processValue), `${field}.processValue`);
-      requireField([0, 1].includes(point.signalValue), `${field}.signalValue`);
+    if (point.levelStates !== undefined) {
+      const states = readRecord(point.levelStates, field + '.levelStates');
+      requireField(Object.keys(states).length > 0 && Object.entries(states).every(([level,phase]) =>
+        levels.includes(level) && ['normal','pending','tripped','ready-to-reset'].includes(phase)),field);
+      readTextFields(point,['focusLevel'],field);
+      requireField(Array.isArray(point.activated) && point.activated.every(level => Object.hasOwn(states,level)),field);
     }
+    for (const name of ['observedProcess','observedSignal','observedDelay']) {
+      if (Object.hasOwn(point,name)) readNumericFields(point,[name],field);
+    }
+    requireField(point.observedDelay == null || point.observedDelay >= 0,field);
     requireField(statuses.includes(point.status), `${field}.status`);
     requireField(point.testedAt === '' || isDate(point.testedAt), `${field}.testedAt`);
     if (Object.hasOwn(point, 'holdSeconds')) {

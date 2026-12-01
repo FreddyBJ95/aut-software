@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=9">
   <title>Interlock Test Simulator</title>
 </head>
 <body>
@@ -58,12 +58,13 @@
       </form>
 
       <form id="interlockForm" class="panel form-panel">
-        <div class="panel-heading"><h2>Interlockdefinition</h2><span>Aktiv grænse for testsekvensen</span></div>
+        <div class="panel-heading"><h2>Interlockdefinition</h2><span>Primær grænse</span></div>
         <div class="form-grid">
           <label>Interlock-tag<input id="interlockTag" value="PSHH-101" autocomplete="off"></label>
           <label>Niveau<select id="level"><option>HH</option><option>H</option><option>L</option><option>LL</option></select></label>
+          <label data-analog-profile>Funktion<select id="kind"><option value="trip">Trip</option><option value="alarm">Alarm</option></select></label>
           <label>Retning<select id="direction"><option value="rising">Stigende</option><option value="falling">Faldende</option></select><small id="digitalDirectionHint" class="hidden">Stigende: trip ved aktivering. Faldende: trip ved deaktivering.</small></label>
-          <label data-analog-profile>Tripgrænse<input id="tripValue" type="number" step="any" value="9"></label>
+          <label data-analog-profile><span id="setpointLabel">Tripgrænse</span><input id="tripValue" type="number" step="any" value="9"></label>
           <label data-analog-profile>Resetgrænse<input id="resetValue" type="number" step="any" value="8.5"></label>
           <label>Forsinkelse (sek.)<input id="delaySeconds" type="number" min="0" step="any" value="2"></label>
           <label>Resettype<select id="resetMode"><option value="manual">Manuel</option><option value="automatic">Automatisk</option></select></label>
@@ -71,6 +72,11 @@
           <label class="wide">Forventet alarm<input id="expectedAlarm" value="Højt tryk — HH alarm" autocomplete="off"></label>
           <label class="wide">Forventede handlinger<textarea id="expectedActions" rows="2">Stop P-101, luk XV-101, blokér genstart</textarea></label>
         </div>
+        <section id="extraSection" class="extra-section" aria-labelledby="limitsHeading">
+          <div class="panel-heading"><h2 id="limitsHeading">Flere alarm- og tripgrænser</h2></div>
+          <div id="extraLimits"></div>
+          <div class="limit-add"><label>Niveau <select id="newLevel"></select></label><button type="button" id="addLevel" class="button button-ghost">Tilføj grænse</button></div>
+        </section>
         <div class="form-footer"><p id="profileFeedback" role="status">Ændringer her regenererer først testpunkterne, når du trykker på knappen.</p><button type="button" id="generateBtn" class="button button-primary">Generér testsekvens</button></div>
       </form>
       <p><a href="./opdater.html">Tjek for appopdatering</a></p>
@@ -87,7 +93,7 @@
           <div class="hero-input"><input id="processValue" type="number" step="any" value="9" aria-label="Procesværdi"><span id="heroUnit">bar</span></div>
           <input id="processSlider" type="range" min="0" max="10" step="0.01" value="9" aria-label="Procesværdi, skyder">
           <div class="range-labels"><span id="rangeMin">0 bar</span><span id="rangeMax">10 bar</span></div>
-          <div class="trip-marker"><span>Trip</span><b id="tripMarkerText">9,00 bar</b></div>
+          <div class="trip-marker"><span id="markerLabel">Trip</span><b id="tripMarkerText">9,00 bar</b></div>
         </div>
         <div id="digitalSimulator" class="panel hero-panel hidden">
           <label for="actuationValue" class="panel-label">Aktivering</label>
@@ -98,9 +104,10 @@
           <label class="metric-card" data-analog-simulator><span>Procent af span</span><div><input id="percentValue" type="number" step="any" aria-label="Procent"><b>%</b></div><small id="percentHint">Inden for måleområde</small></label>
           <label class="metric-card" data-plc-raw><span>PLC råværdi</span><div><input id="rawValue" type="number" step="1" aria-label="PLC råværdi"><b>RAW</b></div><small id="rawHint">0–27.648</small></label>
           <div id="contactCard" class="metric-card accent status-card hidden"><span>Kontaktstilling</span><strong id="contactState">—</strong></div>
-          <div class="metric-card status-card"><span>Forventet interlock</span><strong id="interlockState" aria-live="polite">—</strong><small id="interlockDetail"></small><button id="manualResetBtn" type="button" class="button button-ghost hidden" disabled>Simulér manuel reset</button></div>
+          <div id="singleState" class="metric-card status-card"><span>Forventet interlock</span><strong id="interlockState" aria-live="polite">—</strong><small id="interlockDetail"></small><button id="manualResetBtn" type="button" class="button button-ghost hidden" disabled>Simulér manuel reset</button></div>
         </div>
       </div>
+      <section id="limitsLive" class="panel hidden" aria-label="Alarm / trip"></section>
       <div class="panel info-panel"><span aria-hidden="true">i</span><p><b>Ingen fysisk signaludgang.</b> Indstil den viste værdi på en godkendt ekstern proceskalibrator. Kontrollér altid polaritet, område og målepunkt.</p></div>
     </section>
 
@@ -115,6 +122,18 @@
       </div>
       <p id="sequenceSensor" class="hidden"></p>
       <div id="testList" class="test-list"></div>
+      <details class="panel custom-point"><summary>Tilføj eget testpunkt</summary>
+        <form id="customForm">
+          <div class="form-grid">
+            <label>Type af testpunkt<select id="customType"></select></label>
+            <label>Placering i sekvensen<select id="customAfter"></select></label>
+            <label>Testpunkt<input id="customLabel" required></label>
+            <label><span id="customValueLabel">Procesværdi</span><input type="number" step="any" id="customValue" required></label>
+            <label class="wide">Forventet resultat<textarea id="customExpected" rows="2" required></textarea></label>
+          </div>
+          <div class="limit-add"><button type="submit" class="button button-primary">Tilføj til sekvens</button></div>
+        </form>
+      </details>
     </section>
 
     <section id="report" class="view" aria-labelledby="reportTitle">
@@ -127,6 +146,6 @@
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=8"></script>
+  <script type="module" src="app.js?v=9"></script>
 </body>
 </html>
