@@ -74,12 +74,13 @@ test('updating Interlock removes only its old cache entries', async () => {
     `${cachePrefix}v6`,
     `${cachePrefix}v7`,
     `${cachePrefix}v8`,
-    `${cachePrefix}v9`
+    `${cachePrefix}v9`,
+    `${cachePrefix}v10`
   ]);
 
   await worker.lifecycle('activate');
 
-  assert.deepEqual(worker.deleted, ['interlock-v5', `${cachePrefix}v5`, `${cachePrefix}v6`, `${cachePrefix}v7`, `${cachePrefix}v8`]);
+  assert.deepEqual(worker.deleted, ['interlock-v5', `${cachePrefix}v5`, `${cachePrefix}v6`, `${cachePrefix}v7`, `${cachePrefix}v8`, `${cachePrefix}v9`]);
   assert.equal(worker.claimed, true);
 });
 
@@ -93,7 +94,7 @@ test('precache serves the app and its scripts offline under the Pages subpath', 
     const request = await worker.request(new URL(asset, scope).href);
     assert.equal(request.cache, 'reload');
   }
-  assert.deepEqual([...worker.opened], [`${cachePrefix}v9`]);
+  assert.deepEqual([...worker.opened], [`${cachePrefix}v10`]);
   assert.equal(worker.skipped,true);
 });
 
@@ -113,5 +114,5 @@ test('the update launcher can identify the active RTD-capable release', async ()
   let answer;
   worker.message('interlock-release', [{ postMessage(data) { answer = data; } }]);
   assert.equal(answer.app, 'interlock');
-  assert.equal(answer.release, 9);
+  assert.equal(answer.release, 10);
 });
