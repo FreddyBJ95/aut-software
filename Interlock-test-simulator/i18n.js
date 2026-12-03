@@ -115,6 +115,8 @@ for (const [key, [norwegian, english]] of Object.entries(simulationTranslations)
   en[key] = english;
 }
 
+no['Fælles projekter']='Felles prosjekter';
+en['Fælles projekter']='Shared projects';
 const dictionaries={da:{},no,en};const originals=new WeakMap(),attrs=new WeakMap();let locale='da';
 export const t=text=>Object.hasOwn(dictionaries[locale],text)?dictionaries[locale][text]:text;
 export function getLocale(){return locale}

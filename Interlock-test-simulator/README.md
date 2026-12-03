@@ -16,6 +16,10 @@ Mobilvenlig PWA til beregning og dokumentation af interlock-tests.
 
 Appen er et beregnings- og dokumentationsværktøj. Den udsender ikke selv fysiske signaler.
 
+## Fælles projekter
+
+[Åbn serverudgaven](https://interlock-test-simulator.frederikbj1995.chatgpt.site/#team) for at dele komponentplaceringer, billeder, skemaer og testversioner med kolleger. En eksisterende lokal test kan flyttes ved at eksportere JSON under **Rapport** og importere filen under **Rapport** i serverudgaven. Vælg derefter **Del lokal test**.
+
 ## Offentlig adresse
 
 <https://freddybj95.github.io/aut-software/Interlock-test-simulator/>
