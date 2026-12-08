@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#123b4a">
 <link rel="manifest" href="app.webmanifest"><link rel="icon" href="icon-192.png?v=14" type="image/png"><link rel="apple-touch-icon" href="icon-192.png?v=14">
-<link rel="stylesheet" href="style.css"><script defer src="language.js"></script><script defer src="app.js"></script>
+<link rel="stylesheet" href="style.css"><script defer src="language.js"></script><script defer src="app.js"></script><script defer src="transfer.js"></script>
 <title>Anlægsgennemgang</title>
 </head>
 <body>
@@ -12,12 +12,13 @@
 <main>
 <p id="notice" role="status"></p>
 <section id="home">
-<div class="heading"><h1>Projekter</h1><button id="new-project">＋ Nyt projekt</button></div>
+<div class="heading"><h1>Projekter</h1><div class="project-actions"><button class="secondary" id="import-project">Importér projekt</button><button id="new-project">＋ Nyt projekt</button></div></div>
+<input hidden id="project-file" type="file" accept=".anlaegslog,application/octet-stream">
 <div id="projects" class="list"></div>
 </section>
 <section id="project" hidden>
 <button class="secondary" id="back">Alle projekter</button>
-<div class="heading"><h1 id="project-name"></h1><button id="new-issue">＋ Registrér fejl</button></div>
+<div class="heading"><h1 id="project-name"></h1><div class="project-actions"><button class="secondary" id="export-project">Eksportér projekt</button><button id="new-issue">＋ Registrér fejl</button></div></div>
 <details class="panel"><summary>Firmalogo til rapporten</summary>
 <form id="branding"><label>Upload logo <input name="logo" type="file" accept="image/*" required></label>
 <img id="logo-preview" class="logo" alt="Firmalogo" hidden>

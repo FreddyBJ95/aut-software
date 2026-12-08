@@ -128,11 +128,76 @@ async function showProject(project) {
       gallery.append(figure);
       card.addEventListener('toggle', () => picture(img, card.open ? issue[key] : null));
     }
-    card.append(gallery);
+    card.append(issueHistory(issue), gallery);
     list.append(card);
   }
   if (!issues.length) list.append(element('p', t('Der er endnu ingen registrerede fejl.'), 'empty'));
   show('project');
+}
+
+function appendIssueNote(db, issueId, text) {
+  // Read and append in the same transaction so two tabs keep both entries.
+  return transaction(db, ['issues'], 'readwrite', tx => {
+    const issues = tx.objectStore('issues');
+    const read = issues.get(issueId);
+    read.onsuccess = () => {
+      const issue = read.result;
+      if (!issue) {
+        tx.abort();
+        return;
+      }
+      issue.history ??= [];
+      issue.history.push({id:crypto.randomUUID(), at:Date.now(), text});
+      issues.put(issue);
+    };
+    return read;
+  });
+}
+
+function issueHistory(issue) {
+  const section = element('section', '', 'issue-history');
+  const list = element('ol');
+  const formatter = new Intl.DateTimeFormat(language, {dateStyle:'medium', timeStyle:'short'});
+  function renderEntries(entries) {
+    list.replaceChildren();
+    for (const entry of [...entries].reverse()) {
+      const item = element('li');
+      const time = element('time', formatter.format(entry.at));
+      time.dateTime = new Date(entry.at).toISOString();
+      item.append(time, element('p', entry.text, 'comment'));
+      list.append(item);
+    }
+    list.hidden = !entries.length;
+  }
+  renderEntries(issue.history ?? []);
+
+  const form = element('form');
+  const label = element('label', t('Ny intern note'));
+  const input = element('textarea');
+  input.rows = 2;
+  input.required = true;
+  input.oninput = () => input.setCustomValidity('');
+  label.append(input);
+  const status = element('span', '', 'note-status');
+  status.setAttribute('role', 'status');
+  const button = element('button', t('Gem note'), 'secondary');
+  button.type = 'submit';
+  form.append(label, button, status);
+  form.onsubmit = run(async () => {
+    const draft = input.value;
+    const text = draft.trim();
+    if (!text) {
+      input.setCustomValidity(t('Skriv en note.'));
+      input.reportValidity();
+      return;
+    }
+    const updated = await appendIssueNote(await database, issue.id, text);
+    renderEntries(updated.history);
+    if (input.value === draft) input.value = '';
+    status.textContent = t('Note gemt.');
+  });
+  section.append(element('h3', t('Historik')), element('p', t('Interne noter følger med projektfilen og udelades fra fejlrapporten.'), 'muted'), list, form);
+  return section;
 }
 
 function fillSelect(select, entries, placeholder) {
@@ -235,7 +300,7 @@ issueForm.onsubmit = run(async () => {
   const issue = {
     id:crypto.randomUUID(), projectId:activeProject.id, created:Date.now(),
     floor:data.get('floor'), column, landmark:data.get('landmark').trim(), equipmentTag:data.get('equipmentTag').trim(), comment, types,
-    close:data.get('close'), wide:data.get('wide')
+    close:data.get('close'), wide:data.get('wide'), history:[]
   };
   await transaction(db, ['issues','types'], 'readwrite', tx => {
     for (const label of types) tx.objectStore('types').put({key:normalize(label), label});

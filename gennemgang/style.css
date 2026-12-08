@@ -98,3 +98,14 @@ button,.secondary { border-radius:7px; }
 input,select,textarea { border-color:#a5c1cb; background:#f8fcfd; }
 .types label:has(:checked) { background:#dceef3; border-color:#668b95; }
 @media print { body { background-image:none; } }
+.project-actions { display:flex; flex-wrap:wrap; gap:8px; }
+
+.issue-history { border-top:1px solid var(--line); margin:16px 0; padding-top:14px; }
+.issue-history h3 { font-size:1.05rem; margin:0; }
+.issue-history > p { font-size:.92rem; margin:4px 0 12px; }
+.issue-history ol { padding:0; list-style:none; }
+.issue-history li { border-left:3px solid var(--line); padding-left:10px; margin:12px 0; }
+.issue-history time, .note-status { color:#496057; font-size:.875rem; }
+.issue-history li p { margin:3px 0; }
+.note-status { margin-inline-start:10px; }
+@media print { .issue-history { display:none; } }
