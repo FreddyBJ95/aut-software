@@ -7,6 +7,7 @@ import { levels, directionFor, kindOf, rulesFor, usesLimitPlan, validatePlan, ad
 import { functionalChecks, importProject, parseProject } from './project.js';
 import { addSequence, emptyCatalog, findTag, linkById, parseCatalog, saveSequence, sequenceById } from './catalog.js';
 import { catalogTranslations, mountCatalog } from './catalog-ui.js';
+import { actionsFromCatalog, renderActionList } from './action-list.js';
 
 const STORAGE_KEY = 'interlock-test-simulator-v1';
 const CATALOG_KEY = 'interlock-test-catalog-v1';
@@ -85,7 +86,7 @@ function linkedContext() {
 
 function renderContext(view) {
   const context = linkedContext();
-  $('sequenceContext').classList.toggle('hidden', view === 'catalog');
+  $('sequenceContext').classList.toggle('hidden', view === 'catalog' || view === 'actions');
   $('sequenceContextTitle').textContent = context?.sequence.name ?? t('Enkeltstående test');
   $('sequenceContextTags').textContent = context ? `${context.input.tag} → ${context.output.tag}` : '';
   $('sequenceContextTags').hidden = !context;
@@ -176,6 +177,7 @@ function save() {
 function showToast(message){$('toast').textContent=t(message);$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2400)}
 function showView(id) {
   document.body.classList.toggle('catalog-active', id === 'catalog');
+  document.body.classList.toggle('print-actions', id === 'actions');
   document.querySelectorAll('.view').forEach(view => view.classList.toggle('active', view.id === id));
   document.querySelectorAll('.nav-item').forEach(button => {
     const selected = button.dataset.view === id;
@@ -186,6 +188,7 @@ function showView(id) {
   renderContext(id);
   if (id === 'catalog') refreshCatalog();
   if (id === 'report') renderReport();
+  if (id === 'actions') refreshActionList();
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
@@ -589,10 +592,36 @@ function renderSequence(){
   custom.min=sensor.digital?0:instrument.processMin;
   custom.max=sensor.digital?1:instrument.processMax;
   custom.step=sensor.digital?'1':'any';
-  $('testList').innerHTML=state.points.map((p,index)=>`<article class="test-item ${esc(p.status)}" data-id="${esc(p.id)}">
-    <div class="test-summary" tabindex="0" role="button" aria-expanded="false"><span class="test-index">${p.status==='passed'?'✓':p.status==='failed'?'×':index+1}</span><div class="test-title"><b>${esc(pointTitle(p))}</b><span>${esc(expectedAt(p,instrument,lock))}</span></div><div class="test-value">${pointInput(p,instrument)}</div><span class="test-status">${t(p.status==='passed'?'Bestået':p.status==='failed'?'Fejlet':'Ikke testet')}</span></div>
-    <div class="test-body"><div class="test-body-grid"><label>${t('Forventet resultat')}<textarea data-field="expectedResult">${esc(expectedAt(p,instrument,lock))}</textarea></label><label>${t('Observeret resultat')}<textarea data-field="observedResult" placeholder="${t('Beskriv alarm, ventil, motor eller udgang…')}">${esc(p.observedResult)}</textarea></label>${observationInputs(p,instrument)}<label>${t('Tekniker')}<input data-field="testedBy" value="${esc(p.testedBy)}" placeholder="${t('Navn eller initialer')}"></label><label>${t('Kommentar')}<input data-field="comment" value="${esc(p.comment)}" placeholder="${t('Valgfri bemærkning')}"></label></div><div class="test-controls"><small>${t('Testtid:')} ${formatDate(p.testedAt)}</small><div class="result-buttons"><button class="pass-btn ${p.status==='passed'?'selected':''}" data-status="passed">${t('Bestået')}</button><button class="fail-btn ${p.status==='failed'?'selected':''}" data-status="failed">${t('Fejlet')}</button></div></div></div>
-  </article>`).join('');
+  $('testList').innerHTML = state.points.map((p, index) => {
+    const expected = esc(expectedAt(p, instrument, lock));
+    const status = p.status === 'passed' ? 'Bestået' : p.status === 'failed' ? 'Fejlet' : 'Ikke testet';
+    return `<article class="test-item ${esc(p.status)}" data-id="${esc(p.id)}">
+      <div class="test-summary" tabindex="0" role="button" aria-expanded="false">
+        <span class="test-index">${index + 1}</span>
+        <strong class="test-title">${esc(pointTitle(p))}</strong>
+        <span class="test-expected">${expected}</span>
+        <div class="test-value">${pointInput(p, instrument)}</div>
+        <span class="test-status">${esc(t(status))}</span>
+        <span class="test-disclosure" aria-hidden="true"></span>
+      </div>
+      <div class="test-body">
+        <div class="test-body-grid">
+          <label>${t('Forventet resultat')}<textarea data-field="expectedResult">${expected}</textarea></label>
+          <label>${t('Observeret resultat')}<textarea data-field="observedResult" placeholder="${t('Beskriv alarm, ventil, motor eller udgang…')}">${esc(p.observedResult)}</textarea></label>
+          ${observationInputs(p, instrument)}
+          <label>${t('Tekniker')}<input data-field="testedBy" value="${esc(p.testedBy)}" placeholder="${t('Navn eller initialer')}"></label>
+          <label>${t('Kommentar')}<input data-field="comment" value="${esc(p.comment)}" placeholder="${t('Valgfri bemærkning')}"></label>
+        </div>
+        <div class="test-controls">
+          <small>${t('Testtid:')} ${formatDate(p.testedAt)}</small>
+          <div class="result-buttons">
+            <button type="button" class="button pass-btn ${p.status === 'passed' ? 'selected' : ''}" data-status="passed">${t('Bestået')}</button>
+            <button type="button" class="button fail-btn ${p.status === 'failed' ? 'selected' : ''}" data-status="failed">${t('Fejlet')}</button>
+          </div>
+        </div>
+      </div>
+    </article>`;
+  }).join('') || `<p class="test-empty">${esc(t('Ingen testpunkter endnu.'))}</p>`;
   translateDom($('testList'));
 }
 
@@ -647,7 +676,7 @@ function renderReport(){
     `<div><span>${index === 0 ? 'Trip' : 'Reset'}</span><b>${fmt(lock[key], 2, 10)} °C<br>${resistanceAt(lock[key])}</b></div>`
   ).join('') : '';
   const rangeSummary = digital ? '' : `<div><span>Måleområde</span><b>${fmt(i.processMin, 2, 10)}–${fmt(i.processMax, 2, 10)} ${esc(i.unit)}</b></div>`;
-  const inputHeaders = rtd ? '<th>Temperatur (°C)</th><th>Modstand (Ω)</th>' : '<th>Input</th>';
+  const inputHeaders = rtd ? '<th scope="col">Temperatur (°C)</th><th scope="col">Modstand (Ω)</th>' : '<th scope="col">Input</th>';
   const inputCells = point => point.checkType
     ? '<td'+(rtd?' colspan="2"':'')+'>'+pointInput(point,i)+'</td>'
     : rtd ? `<td>${fmt(point.processValue, 2, 10)}${holdText(point)}</td><td>${ohms(point.signalValue)}</td>`
@@ -655,7 +684,19 @@ function renderReport(){
   $('reportContent').innerHTML=`<div class="report-top"><div><p class="eyebrow">Interlock testprotokol</p><h2>${esc(i.tag)} · ${esc(lock.tag)}</h2><p>${esc(t(i.description))}${i.location?' — '+esc(t(i.location)):''}</p></div><span class="overall ${status}">${statusLabel(status)}</span></div>
   <div class="report-meta"><div><span>Signal</span><b>${esc(signalRanges[i.signalType]?.label||i.signalType)}${rtd ? ' · IEC 60751' : ''}</b></div>${rangeSummary}<div><span>Gennemført</span><b>${completed} ${t('af')} ${state.points.length}</b></div></div>
   ${multi ? reportLimits(i,lock) : `<div class="report-section"><h3>Interlockdefinition</h3><div class="report-meta"><div><span>Niveau / retning</span><b>${esc(lock.level)} · ${t(lock.direction==='rising'?'Stigende':'Faldende')}</b></div>${rtd ? rtdLimits : limitSummary}<div><span>Resettype</span><b>${t(lock.resetMode==='manual'?'Manuel':'Automatisk')}</b></div><div><span>Forsinkelse (sek.)</span><b>${fmt(lock.delaySeconds, 0, 10)}</b></div></div><p><b>${t('Forventet handling')}</b><br>${reportAction(lock.expectedActions)}</p></div>`}
-  <div class="report-section"><h3>Testresultater</h3><table class="report-table"><thead><tr><th>Punkt</th>${inputHeaders}<th>Forventet</th><th>Observeret</th><th>Tekniker / tid</th><th>Status</th></tr></thead><tbody>${state.points.map(p=>`<tr><td><b>${esc(pointTitle(p))}</b></td>${inputCells(p)}<td>${esc(expectedAt(p,i,lock)).replaceAll('\n','<br>')}</td><td>${reportObserved(p,i)}</td><td>${esc(p.testedBy)||'—'}<br>${formatDate(p.testedAt)}</td><td><b>${statusLabel(p.status)}</b></td></tr>`).join('')}</tbody></table></div>
+  <div class="report-section">
+    <h3 id="reportResultsTitle">Testresultater</h3>
+    <div class="report-table-scroll" role="region" aria-labelledby="reportResultsTitle" tabindex="0">
+      <table class="report-table${rtd ? ' report-table-rtd' : ''}">
+        <thead><tr><th scope="col">Punkt</th>${inputHeaders}<th scope="col">Forventet</th><th scope="col">Observeret</th><th scope="col">Tekniker / tid</th><th scope="col">Status</th></tr></thead>
+        <tbody>${state.points.map(p => `<tr class="${esc(p.status)}">
+          <th scope="row">${esc(pointTitle(p))}</th>${inputCells(p)}<td>${esc(expectedAt(p, i, lock)).replaceAll('\n', '<br>')}</td>
+          <td>${reportObserved(p, i)}</td><td>${esc(p.testedBy) || '—'}<br>${formatDate(p.testedAt)}</td>
+          <td class="report-row-status">${statusLabel(p.status)}</td>
+        </tr>`).join('')}</tbody>
+      </table>
+    </div>
+  </div>
   `;
   const context = linkedContext();
   if (context) {
@@ -740,17 +781,53 @@ function bindCatalog() {
     }
     activeSequenceId = null;
     activeSequenceTimestamp = null;
+    $('actionListTitle').value = '';
     activateProject(standalone, 'catalog');
     $('saveState').textContent = t('Gemt lokalt');
     showToast('Testplan importeret');
   });
   window.addEventListener('storage', event => {
-    if ((event.key === CATALOG_KEY || event.key === null) && $('catalog').classList.contains('active')) refreshCatalog();
+    if (event.key !== CATALOG_KEY && event.key !== null) return;
+    if ($('catalog').classList.contains('active')) refreshCatalog();
+    if ($('actions').classList.contains('active')) refreshActionList();
+  });
+}
+
+function updateActionTitle() {
+  const title = $('actionListTitle').value.trim();
+  const heading = $('actionListPreview').querySelector('.action-list-title');
+  if (heading) heading.textContent = title || 'Anleggsnavn';
+  $('actionPrintBtn').disabled = !title || !heading;
+}
+
+function refreshActionList() {
+  const message = $('actionListMessage');
+  const preview = $('actionListPreview');
+  try {
+    const outputs = actionsFromCatalog(readCatalog());
+    preview.innerHTML = outputs.length ? renderActionList({title:'Anleggsnavn', outputs}) : '';
+    message.hidden = outputs.length > 0;
+    message.textContent = t('Ingen udgangstags i testplanen.');
+  } catch {
+    preview.replaceChildren();
+    message.hidden = false;
+    message.textContent = t('Kunne ikke læse den gemte testplan');
+  }
+  updateActionTitle();
+}
+
+function bindActionList() {
+  $('actionListTitle').addEventListener('input', updateActionTitle);
+  $('actionPrintBtn').addEventListener('click', () => {
+    refreshActionList();
+    if (!$('actionPrintBtn').disabled) window.print();
   });
 }
 
 function bindReport(){
-  window.addEventListener('beforeprint', renderReport);
+  window.addEventListener('beforeprint', () => {
+    if (!$('actions').classList.contains('active')) renderReport();
+  });
   $('printBtn').addEventListener('click',()=>{renderReport();window.print()});
   $('exportBtn').addEventListener('click', () => {
     const context = linkedContext();
@@ -855,15 +932,17 @@ function bindLanguage() {
   picker.value = getLocale();
   state.locale = getLocale();
   picker.addEventListener('change', () => {
+    const view = document.querySelector('.view.active').id;
     setLocale(picker.value);
     state.locale = getLocale();
     localizePresetData(state.locale);
     populateForms();
     rememberLocale();
-    if (!$('catalog').classList.contains('active')) save();
+    if (view !== 'catalog' && view !== 'actions') save();
     renderAll();
-    renderContext(document.querySelector('.view.active').id);
+    renderContext(view);
     catalogUi.render();
+    if (view === 'actions') refreshActionList();
   });
 }
 function renderAll(){renderExtraLimits();validateProfile();renderSimulator();renderSequence();renderReport();translateDom(document.body)}
@@ -877,5 +956,6 @@ bindSequence();
 bindReport();
 bindInstall();
 bindCatalog();
+bindActionList();
 renderAll();
 showView('catalog');
