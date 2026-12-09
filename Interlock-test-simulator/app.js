@@ -2,11 +2,15 @@ import {
   signalRanges, calculateFromField, calculateFromProcess, generateSequence, validateInstrument,
   validateInterlock, advanceSimulation, overallStatus
 } from './core.js';
-import { setLocale, getLocale, t, translateDom } from './i18n.js';
+import { addTranslations, setLocale, getLocale, t, translateDom } from './i18n.js';
 import { levels, directionFor, kindOf, rulesFor, usesLimitPlan, validatePlan, advanceLimits, buildSequence } from './limits.js';
 import { functionalChecks, importProject, parseProject } from './project.js';
+import { addSequence, emptyCatalog, findTag, linkById, parseCatalog, saveSequence, sequenceById } from './catalog.js';
+import { catalogTranslations, mountCatalog } from './catalog-ui.js';
 
 const STORAGE_KEY = 'interlock-test-simulator-v1';
+const CATALOG_KEY = 'interlock-test-catalog-v1';
+const LOCALE_KEY = 'interlock-test-locale';
 const defaultInstrument = {tag:'PT-101',description:'Tryktransmitter',location:'Proceslinje 1',signalType:'4-20mA',processMin:0,processMax:10,unit:'bar',rawMin:0,rawMax:27648,normalMin:2,normalMax:8,comment:''};
 const defaultInterlock = {tag:'PSHH-101',level:'HH',direction:'rising',tripValue:9,resetValue:8.5,delaySeconds:2,resetMode:'manual',expectedAlarm:'Højt tryk — HH alarm',expectedActions:'Stop P-101, luk XV-101, blokér genstart',testDelta:1};
 
@@ -22,7 +26,13 @@ function load(){
     return initialState();
   }
 }
-let state=load();
+let standalone = load();
+let state = standalone;
+let activeSequenceId = null;
+let activeSequenceTimestamp = null;
+let catalog = emptyCatalog();
+let catalogStorage = null;
+let catalogUi;
 let simulation = null;
 let levelSimulation = {};
 let simulatorValuePending = false;
@@ -40,22 +50,140 @@ const fmt=(value,digits=2,maxDigits=digits)=>Number.isFinite(value)
 const formatDate=value=>value?new Intl.DateTimeFormat(numberLocale(),{dateStyle:'short',timeStyle:'short'}).format(new Date(value)):'—';
 const translateExpected=text=>t(text).replace('trip forventet',t('trip forventet')).replace('aktiv — handlinger udført',t('aktiv — handlinger udført')).replace('fortsat aktiv',t('fortsat aktiv'));
 
+function readCatalog() {
+  const stored = localStorage.getItem(CATALOG_KEY);
+  if (stored !== catalogStorage) {
+    catalog = stored === null ? emptyCatalog() : parseCatalog(stored);
+    catalogStorage = stored;
+  }
+  return catalog;
+}
+
+function writeCatalog(next) {
+  const serialized = JSON.stringify(next);
+  localStorage.setItem(CATALOG_KEY, serialized);
+  catalog = next;
+  catalogStorage = serialized;
+}
+
+function updateCatalog(transform) {
+  const current = readCatalog();
+  const next = transform(current);
+  if (next !== current) writeCatalog(next);
+  $('saveState').textContent = t('Gemt lokalt');
+  return next;
+}
+
+function linkedContext() {
+  const sequence = sequenceById(catalog, activeSequenceId);
+  if (!sequence) return null;
+  const link = linkById(catalog, sequence.linkId);
+  return { sequence, input: findTag(catalog, link.inputId), output: findTag(catalog, link.outputId) };
+}
+
+function renderContext(view) {
+  const context = linkedContext();
+  $('sequenceContext').classList.toggle('hidden', view === 'catalog');
+  $('sequenceContextTitle').textContent = context?.sequence.name ?? t('Enkeltstående test');
+  $('sequenceContextTags').textContent = context ? `${context.input.tag} → ${context.output.tag}` : '';
+  $('sequenceContextTags').hidden = !context;
+  $('tag').readOnly = Boolean(context);
+  $('standaloneImport').classList.toggle('hidden', activeSequenceId !== null);
+}
+
+function activateProject(project, view) {
+  ++importAttempt;
+  state = project;
+  state.locale = getLocale();
+  $('customForm').reset();
+  $('customForm').closest('details').open = false;
+  resetLive();
+  populateForms();
+  renderAll();
+  showView(view);
+}
+
+function openSequence(id, view = 'sequence') {
+  const sequence = sequenceById(readCatalog(), id);
+  if (!sequence) throw new Error('Missing sequence');
+  activeSequenceId = id;
+  activeSequenceTimestamp = sequence.project.updatedAt;
+  activateProject(structuredClone(sequence.project), view === 'sequence' && !sequence.project.points.length ? 'instruments' : view);
+}
+
+function openStandalone(view = 'instruments') {
+  activeSequenceId = null;
+  activeSequenceTimestamp = null;
+  activateProject(standalone, view);
+}
+
+function createLinkedSequence({ linkId, name }) {
+  const id = crypto.randomUUID();
+  updateCatalog(current => {
+    const link = linkById(current, linkId);
+    if (!link) throw new Error('Missing link');
+    const input = findTag(current, link.inputId);
+    const instrument = {
+      ...defaultInstrument, tag: input.tag, description: input.description, location: '', unit: '',
+      processMin: null, processMax: null, rawMin: null, rawMax: null, normalMin: null, normalMax: null
+    };
+    const interlock = {
+      ...defaultInterlock, tag: '', tripValue: null, resetValue: null, delaySeconds: 0,
+      expectedAlarm: '', expectedActions: ''
+    };
+    const timestamp = new Date().toISOString();
+    return addSequence(current, { id, linkId, name, project: {
+      instrument, interlock, points: [], instrumentSnapshot: { ...instrument }, interlockSnapshot: { ...interlock },
+      simulatorValue: null, safetyConfirmed: false, locale: getLocale(), createdAt: timestamp, updatedAt: timestamp
+    } });
+  });
+  openSequence(id, 'instruments');
+  return id;
+}
+
 function persistProject(project) {
-  project.updatedAt = new Date().toISOString();
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
+  const updatedAt = new Date(Math.max(Date.now(), Date.parse(project.updatedAt) + 1 || 0)).toISOString();
+  const next = { ...project, updatedAt };
+  if (activeSequenceId !== null) {
+    updateCatalog(current => {
+      const stored = sequenceById(current, activeSequenceId);
+      if (!stored || stored.project.updatedAt !== activeSequenceTimestamp) {
+        throw new Error('Sequence changed', { cause: 'catalog-conflict' });
+      }
+      return saveSequence(current, activeSequenceId, next);
+    });
+    activeSequenceTimestamp = updatedAt;
+  } else {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  }
+  project.updatedAt = updatedAt;
 }
 
 function save() {
   try {
     persistProject(state);
     $('saveState').textContent = t('Gemt lokalt');
-  } catch {
+  } catch (error) {
     $('saveState').textContent = t('Kunne ikke gemme lokalt');
-    showToast('Kunne ikke gemme lokalt');
+    showToast(error.cause === 'catalog-conflict'
+      ? 'Sekvensen er ændret. Åbn den igen fra testplanen.'
+      : 'Kunne ikke gemme lokalt');
   }
 }
 function showToast(message){$('toast').textContent=t(message);$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2400)}
-function showView(id){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===id));document.querySelectorAll('.nav-item').forEach(v=>v.classList.toggle('active',v.dataset.view===id));if(id==='report')renderReport();window.scrollTo({top:0,behavior:'instant'})}
+function showView(id) {
+  document.querySelectorAll('.view').forEach(view => view.classList.toggle('active', view.id === id));
+  document.querySelectorAll('.nav-item').forEach(button => {
+    const selected = button.dataset.view === id;
+    button.classList.toggle('active', selected);
+    if (selected) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+  renderContext(id);
+  if (id === 'catalog') refreshCatalog();
+  if (id === 'report') renderReport();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
 
 const instrumentFields=['tag','description','location','signalType','processMin','processMax','unit','rawMin','rawMax','normalMin','normalMax'];
 const interlockFields=['interlockTag','level','direction','tripValue','resetValue','delaySeconds','resetMode','expectedAlarm','expectedActions','testDelta'];
@@ -113,6 +241,7 @@ function configureRtd(previousType) {
 function bindSetting(id, target, key = id) {
   const input = $(id);
   input.addEventListener('input', () => {
+    if (id === 'tag' && activeSequenceId !== null) return;
     const value = numericFields.has(id) ? numericValue(input) : input.value;
     if (state[target][key] === value) return;
     const wasDigital = isDigital();
@@ -530,17 +659,110 @@ function renderReport(){
   ${multi ? reportLimits(i,lock) : `<div class="report-section"><h3>Interlockdefinition</h3><div class="report-meta"><div><span>Niveau / retning</span><b>${esc(lock.level)} · ${t(lock.direction==='rising'?'Stigende':'Faldende')}</b></div>${rtd ? rtdLimits : limitSummary}<div><span>Resettype</span><b>${t(lock.resetMode==='manual'?'Manuel':'Automatisk')}</b></div><div><span>Forsinkelse (sek.)</span><b>${fmt(lock.delaySeconds, 0, 10)}</b></div></div><p><b>${t('Forventet alarm')}:</b> ${esc(t(lock.expectedAlarm))}</p><p><b>${t('Forventede handlinger')}:</b> ${esc(t(lock.expectedActions))}</p></div>`}
   <div class="report-section"><h3>Testresultater</h3><table class="report-table"><thead><tr><th>Punkt</th>${inputHeaders}<th>Forventet</th><th>Observeret</th><th>Tekniker / tid</th><th>Status</th></tr></thead><tbody>${state.points.map(p=>`<tr><td><b>${esc(pointTitle(p))}</b></td>${inputCells(p)}<td>${esc(expectedAt(p,i,lock)).replaceAll('\n','<br>')}</td><td>${reportObserved(p,i)}</td><td>${esc(p.testedBy)||'—'}<br>${formatDate(p.testedAt)}</td><td><b>${statusLabel(p.status)}</b></td></tr>`).join('')}</tbody></table></div>
   `;
+  const context = linkedContext();
+  if (context) {
+    const report = $('reportContent');
+    const title = report.querySelector('.report-top h2');
+    title.textContent = context.sequence.name;
+    title.setAttribute('data-no-translate', '');
+    const data = [
+      ['Indgangstag', context.input.tag], ['Udgangstag', context.output.tag], ['Interlock-tag', lock.tag]
+    ];
+    report.querySelector('.report-meta').insertAdjacentHTML('afterbegin', data.map(([label, value]) =>
+      '<div><span>' + esc(t(label)) + '</span><b data-no-translate>' + esc(value) + '</b></div>').join(''));
+  }
   translateDom($('reportContent'));
+}
+
+function downloadJson(value, filename) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+function refreshCatalog() {
+  try {
+    readCatalog();
+  } catch {
+    showToast('Kunne ikke læse den gemte testplan');
+  }
+  catalogUi?.render();
+}
+
+function bindCatalog() {
+  catalogUi = mountCatalog({
+    root: $('catalogRoot'),
+    getCatalog: () => catalog,
+    updateCatalog,
+    createSequence: createLinkedSequence,
+    openSequence,
+    translate: (key, replacements = {}) =>
+      t(key).replace(/\{(\w+)\}/g, (match, name) => String(replacements[name] ?? match))
+  });
+  $('backToCatalog').addEventListener('click', () => showView('catalog'));
+  $('standaloneBtn').addEventListener('click', () => openStandalone());
+  $('exportCatalogBtn').addEventListener('click', () => {
+    try {
+      const current = readCatalog();
+      const exportedAt = new Date().toISOString();
+      downloadJson({ ...current, exportedAt }, 'interlock-testplan-' + exportedAt.slice(0, 10) + '.json');
+      showToast('Testplan eksporteret');
+    } catch {
+      showToast('Kunne ikke læse den gemte testplan');
+    }
+  });
+  $('importCatalogInput').addEventListener('change', async event => {
+    const input = event.target;
+    const file = input.files[0];
+    if (!file) return;
+    input.value = '';
+    const attempt = ++importAttempt;
+    let imported;
+    try {
+      imported = parseCatalog(await file.text());
+    } catch {
+      if (attempt === importAttempt) showToast('Filen er ikke en gyldig testplan');
+      return;
+    }
+    if (attempt !== importAttempt) return;
+    try {
+      if (localStorage.getItem(CATALOG_KEY) !== null && !window.confirm(t('Erstat den gemte testplan med den importerede?'))) return;
+      writeCatalog(imported);
+    } catch {
+      showToast('Kunne ikke gemme lokalt');
+      return;
+    }
+    activeSequenceId = null;
+    activeSequenceTimestamp = null;
+    activateProject(standalone, 'catalog');
+    $('saveState').textContent = t('Gemt lokalt');
+    showToast('Testplan importeret');
+  });
+  window.addEventListener('storage', event => {
+    if ((event.key === CATALOG_KEY || event.key === null) && $('catalog').classList.contains('active')) refreshCatalog();
+  });
 }
 
 function bindReport(){
   window.addEventListener('beforeprint', renderReport);
   $('printBtn').addEventListener('click',()=>{renderReport();window.print()});
-  $('exportBtn').addEventListener('click',()=>{const blob=new Blob([JSON.stringify({...state,exportedAt:new Date().toISOString()},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`interlock-${state.instrument.tag}-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(a.href);showToast('Projekt eksporteret')});
+  $('exportBtn').addEventListener('click', () => {
+    const context = linkedContext();
+    const exportedAt = new Date().toISOString();
+    const association = context ? {
+      association: { sequenceName: context.sequence.name, inputTag: context.input.tag, outputTag: context.output.tag }
+    } : {};
+    const name = context ? context.input.tag + '-' + context.output.tag : state.instrument.tag;
+    downloadJson({ ...state, ...association, exportedAt }, 'interlock-' + name + '-' + exportedAt.slice(0, 10) + '.json');
+    showToast('Projekt eksporteret');
+  });
   $('importInput').addEventListener('change', async event => {
     const input = event.target;
     const file = input.files[0];
-    if (!file) return;
+    if (!file || activeSequenceId !== null) return;
     input.value = '';
     const attempt = ++importAttempt;
     let project;
@@ -558,13 +780,12 @@ function bindReport(){
       }
       return;
     }
-    state = project;
-    resetLive();
-    $('languageSelect').value = state.locale;
-    setLocale(state.locale);
+    standalone = project;
+    setLocale(project.locale);
+    $('languageSelect').value = getLocale();
+    rememberLocale();
     $('saveState').textContent = t('Gemt lokalt');
-    populateForms();
-    renderAll();
+    openStandalone('report');
     showToast('Projekt importeret');
   });
 }
@@ -613,7 +834,43 @@ function localizePresetData(locale){
     if(Object.values(values).includes(target[field]))target[field]=values[locale];
   }
 }
-function bindLanguage(){const picker=$('languageSelect');picker.value=state.locale||'da';setLocale(picker.value);picker.addEventListener('change',()=>{state.locale=picker.value;localizePresetData(state.locale);populateForms();setLocale(state.locale);save();renderAll()})}
+function rememberLocale() {
+  try {
+    localStorage.setItem(LOCALE_KEY, getLocale());
+  } catch { /* The current page still uses the selected language. */ }
+}
+
+function bindLanguage() {
+  const picker = $('languageSelect');
+  let locale = state.locale || 'da';
+  try {
+    locale = localStorage.getItem(LOCALE_KEY) || locale;
+  } catch { /* Use the loaded project's language. */ }
+  setLocale(locale);
+  picker.value = getLocale();
+  state.locale = getLocale();
+  picker.addEventListener('change', () => {
+    setLocale(picker.value);
+    state.locale = getLocale();
+    localizePresetData(state.locale);
+    populateForms();
+    rememberLocale();
+    if (!$('catalog').classList.contains('active')) save();
+    renderAll();
+    renderContext(document.querySelector('.view.active').id);
+    catalogUi.render();
+  });
+}
 function renderAll(){renderExtraLimits();validateProfile();renderSimulator();renderSequence();renderReport();translateDom(document.body)}
 document.querySelectorAll('.nav-item').forEach(button=>button.addEventListener('click',()=>showView(button.dataset.view)));
-populateForms();bindLanguage();bindForms();bindSimulator();bindSequence();bindReport();bindInstall();renderAll();
+addTranslations(catalogTranslations);
+bindLanguage();
+populateForms();
+bindForms();
+bindSimulator();
+bindSequence();
+bindReport();
+bindInstall();
+bindCatalog();
+renderAll();
+showView('catalog');

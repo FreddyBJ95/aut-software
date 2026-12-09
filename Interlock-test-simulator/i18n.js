@@ -110,13 +110,52 @@ const simulationTranslations = {
   'Det normale procesområde skal indeholde en værdi på resetsiden': ['Det normale prosessområdet må inneholde en verdi på resetsiden', 'The normal process range must include a value on the reset side'],
   'Kunne ikke gemme lokalt': ['Kunne ikke lagre lokalt', 'Could not save locally']
 };
-for (const [key, [norwegian, english]] of Object.entries(simulationTranslations)) {
-  no[key] = norwegian;
-  en[key] = english;
+export function addTranslations(translations) {
+  for (const [key, [norwegian, english]] of Object.entries(translations)) {
+    no[key] = norwegian;
+    en[key] = english;
+  }
 }
+addTranslations(simulationTranslations);
+addTranslations({
+  'Testplan': ['Testplan', 'Test plan'],
+  'Find koblinger og testsekvenser fra både indgange og udgange.': [
+    'Finn koblinger og testsekvenser fra både innganger og utganger.',
+    'Find connections and test sequences from inputs or outputs.'
+  ],
+  'Åbn enkeltstående test': ['Åpne frittstående test', 'Open standalone test'],
+  'Enkeltstående test': ['Frittstående test', 'Standalone test'],
+  'Eksportér testplan': ['Eksporter testplan', 'Export test plan'],
+  'Importér testplan': ['Importer testplan', 'Import test plan'],
+  'Til testplan': ['Til testplan', 'Back to test plan'],
+  'Indgangstag': ['Inngangstagg', 'Input tag'],
+  'Udgangstag': ['Utgangstagg', 'Output tag'],
+  'Kunne ikke læse den gemte testplan': ['Kunne ikke lese den lagrede testplanen', 'Could not read the saved test plan'],
+  'Testplan eksporteret': ['Testplan eksportert', 'Test plan exported'],
+  'Testplan importeret': ['Testplan importert', 'Test plan imported'],
+  'Filen er ikke en gyldig testplan': ['Filen er ikke en gyldig testplan', 'The file is not a valid test plan'],
+  'Erstat den gemte testplan med den importerede?': ['Erstatte den lagrede testplanen med den importerte?', 'Replace the saved test plan with the imported plan?'],
+  'Sekvensen er ændret. Åbn den igen fra testplanen.': ['Sekvensen er endret. Åpne den på nytt fra testplanen.', 'The sequence changed. Reopen it from the test plan.']
+});
 
 const dictionaries={da:{},no,en};const originals=new WeakMap(),attrs=new WeakMap();let locale='da';
 export const t=text=>Object.hasOwn(dictionaries[locale],text)?dictionaries[locale][text]:text;
 export function getLocale(){return locale}
 export function setLocale(next){locale=Object.hasOwn(dictionaries,next)?next:'da';document.documentElement.lang=locale==='no'?'nb':locale;translateDom(document.body)}
-export function translateDom(root=document.body){const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;while((node=w.nextNode())){if(node.parentElement?.closest('script,style'))continue;if(!originals.has(node))originals.set(node,node.nodeValue);const original=originals.get(node),key=original.trim();if(key)node.nodeValue=original.replace(key,t(key))}root.querySelectorAll?.('[placeholder]').forEach(el=>{if(!attrs.has(el))attrs.set(el,el.getAttribute('placeholder'));el.setAttribute('placeholder',t(attrs.get(el)))})}
+export function translateDom(root = document.body) {
+  const skip = 'script, style, #catalogRoot, [data-no-translate]';
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    if (node.parentElement?.closest(skip)) continue;
+    if (!originals.has(node)) originals.set(node, node.nodeValue);
+    const original = originals.get(node);
+    const key = original.trim();
+    if (key && node.nodeValue !== original.replace(key, t(key))) node.nodeValue = original.replace(key, t(key));
+  }
+  root.querySelectorAll?.('[placeholder]').forEach(element => {
+    if (element.closest(skip)) return;
+    if (!attrs.has(element)) attrs.set(element, element.getAttribute('placeholder'));
+    element.setAttribute('placeholder', t(attrs.get(element)));
+  });
+}

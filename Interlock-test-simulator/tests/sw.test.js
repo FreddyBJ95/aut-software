@@ -6,6 +6,19 @@ import { runInNewContext } from 'node:vm';
 const scope = 'https://example.test/aut-software/Interlock-test-simulator/';
 const cachePrefix = `interlock-test-simulator:${scope}:`;
 const source = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+const releaseAssets = [
+  'styles.css?v=11',
+  'app.js?v=11',
+  'catalog.css',
+  'catalog.js',
+  'catalog-ui.js',
+  'core.js',
+  'rtd.js',
+  'limits.js',
+  'opdater.html',
+  'project.js',
+  'i18n.js'
+];
 
 function startWorker(cacheKeys = []) {
   const handlers = new Map();
@@ -21,7 +34,10 @@ function startWorker(cacheKeys = []) {
     fetch: async () => { throw new TypeError('Offline'); },
     self: {
       registration: { scope },
-      skipWaiting: async () => { assert.ok(precached.has(scope + "rtd.js")); skipped = true; },
+      skipWaiting: async () => {
+        for (const path of releaseAssets) assert.ok(precached.has(scope + path), path);
+        skipped = true;
+      },
       clients: { claim: async () => { claimed = true; } },
       addEventListener: (type, handler) => handlers.set(type, handler)
     },
@@ -64,23 +80,20 @@ function startWorker(cacheKeys = []) {
 }
 
 test('updating Interlock removes only its old cache entries', async () => {
+  const olderReleases = [5, 6, 7, 8, 9, 10].map(release => `${cachePrefix}v${release}`);
   const worker = startWorker([
     'pipe-bend-v45',
     'another-app',
     'interlock-v5',
     'interlock-other-app',
     'interlock-test-simulator:https://example.test/another-scope/:v5',
-    `${cachePrefix}v5`,
-    `${cachePrefix}v6`,
-    `${cachePrefix}v7`,
-    `${cachePrefix}v8`,
-    `${cachePrefix}v9`,
-    `${cachePrefix}v10`
+    ...olderReleases,
+    `${cachePrefix}v11`
   ]);
 
   await worker.lifecycle('activate');
 
-  assert.deepEqual(worker.deleted, ['interlock-v5', `${cachePrefix}v5`, `${cachePrefix}v6`, `${cachePrefix}v7`, `${cachePrefix}v8`, `${cachePrefix}v9`]);
+  assert.deepEqual(worker.deleted, ['interlock-v5', ...olderReleases]);
   assert.equal(worker.claimed, true);
 });
 
@@ -90,11 +103,11 @@ test('precache serves the app and its scripts offline under the Pages subpath', 
 
   const index = await worker.request(`${scope}?from=homescreen`, { mode: 'navigate' });
   assert.equal(index.url, `${scope}index.html`);
-  for (const asset of ['styles.css?v=10', 'app.js?v=10', 'core.js', 'rtd.js', 'limits.js', 'opdater.html', 'project.js', 'i18n.js']) {
+  for (const asset of releaseAssets) {
     const request = await worker.request(new URL(asset, scope).href);
     assert.equal(request.cache, 'reload');
   }
-  assert.deepEqual([...worker.opened], [`${cachePrefix}v10`]);
+  assert.deepEqual([...worker.opened], [`${cachePrefix}v11`]);
   assert.equal(worker.skipped,true);
 });
 
@@ -108,11 +121,13 @@ test('Interlock does not intercept sibling apps, external requests, or missing s
   assert.equal(worker.request(`${scope}index.html`, { method: 'POST' }), undefined);
 });
 
-test('the update launcher can identify the active RTD-capable release', async () => {
+test('the update launcher can identify the active catalog-capable release', async () => {
   const worker = startWorker();
   await worker.lifecycle('install');
   let answer;
   worker.message('interlock-release', [{ postMessage(data) { answer = data; } }]);
   assert.equal(answer.app, 'interlock');
-  assert.equal(answer.release, 10);
+  assert.equal(answer.release, 11);
+  const launcher = readFileSync(new URL('../opdater.html', import.meta.url), 'utf8');
+  assert.match(launcher, /event\.data\.release >= 11\b/);
 });

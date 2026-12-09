@@ -8,7 +8,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=11">
+  <link rel="stylesheet" href="catalog.css">
   <title>Interlock Test Simulator</title>
 </head>
 <body>
@@ -26,14 +27,32 @@
   </header>
 
   <nav class="main-nav" aria-label="Hovednavigation">
-    <button class="nav-item active" data-view="instruments"><span>01</span>Instrumenter</button>
+    <button class="nav-item active" data-view="catalog">Testplan</button>
+    <button class="nav-item" data-view="instruments"><span>01</span>Instrumenter</button>
     <button class="nav-item" data-view="simulator"><span>02</span>Simulator</button>
     <button class="nav-item" data-view="sequence"><span>03</span>Testsekvens</button>
     <button class="nav-item" data-view="report"><span>04</span>Rapport</button>
   </nav>
 
   <main>
-    <section id="instruments" class="view active" aria-labelledby="instrumentTitle">
+    <section id="catalog" class="view active" aria-labelledby="catalogTitle">
+      <div class="page-heading report-heading">
+        <div><h1 id="catalogTitle">Testplan</h1><p>Find koblinger og testsekvenser fra både indgange og udgange.</p></div>
+        <div class="report-actions">
+          <button id="standaloneBtn" type="button" class="button button-ghost">Åbn enkeltstående test</button>
+          <button id="exportCatalogBtn" type="button" class="button button-ghost">Eksportér testplan</button>
+          <label class="button button-ghost catalog-file-button">Importér testplan<input id="importCatalogInput" type="file" accept=".json,application/json"></label>
+        </div>
+      </div>
+      <div id="catalogRoot"></div>
+    </section>
+
+    <div id="sequenceContext" class="sequence-context hidden">
+      <button id="backToCatalog" type="button" class="button button-ghost">Til testplan</button>
+      <div data-no-translate><strong id="sequenceContextTitle"></strong><span id="sequenceContextTags"></span></div>
+    </div>
+
+    <section id="instruments" class="view" aria-labelledby="instrumentTitle">
       <div class="page-heading">
         <div><p class="eyebrow">Opsætning</p><h1 id="instrumentTitle">Instrumentprofil</h1><p>Kontrollér skalering og signaltype før testpunkterne genereres.</p></div>
         <div class="status-chip"><span></span><b id="profileStatus">Profil klar</b></div>
@@ -138,13 +157,13 @@
     <section id="report" class="view" aria-labelledby="reportTitle">
       <div class="page-heading report-heading">
         <div><p class="eyebrow">Dokumentation</p><h1 id="reportTitle">Testrapport</h1><p>Konfigurationen i rapporten er et øjebliksbillede af den aktuelle test.</p></div>
-        <div class="report-actions"><button id="exportBtn" class="button button-ghost">Eksportér JSON</button><label class="button button-ghost file-button">Importér JSON<input id="importInput" type="file" accept="application/json"></label><button id="printBtn" class="button button-primary">Udskriv / PDF</button></div>
+        <div class="report-actions"><button id="exportBtn" class="button button-ghost">Eksportér JSON</button><label id="standaloneImport" class="button button-ghost file-button">Importér JSON<input id="importInput" type="file" accept="application/json"></label><button id="printBtn" class="button button-primary">Udskriv / PDF</button></div>
       </div>
       <div id="reportContent" class="report-sheet"></div>
     </section>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=10"></script>
+  <script type="module" src="app.js?v=11"></script>
 </body>
 </html>
