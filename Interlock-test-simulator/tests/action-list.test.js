@@ -2,19 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { actionsFromCatalog, renderActionList } from '../action-list.js';
 
-test('collects linked inputs and unique matrix references per output in catalog order', () => {
+test('collects each link in both directions with unique sources and keeps unlinked tags', () => {
   const catalog = {
     tags: [
       { id: 'o1', kind: 'output', tag: 'UZV01', description: 'Ventil' },
       { id: 'i1', kind: 'input', tag: 'TZH01' },
       { id: 'i2', kind: 'input', tag: 'GZL01' },
-      { id: 'o2', kind: 'output', tag: 'EZ02', sheet: '49627/01' },
-      { id: 'o3', kind: 'output', tag: 'TCV03' }
+      { id: 'o2', kind: 'output', tag: 'TZH01', sheet: '49627/01' },
+      { id: 'o3', kind: 'output', tag: 'TCV03' },
+      { id: 'i3', kind: 'input', tag: 'PT-ONLY' }
     ],
     links: [
-      { id: 'l1', inputId: 'i1', outputId: 'o1' },
+      { id: 'l3', inputId: 'i1', outputId: 'o2' },
       { id: 'l2', inputId: 'i2', outputId: 'o1' },
-      { id: 'l3', inputId: 'i1', outputId: 'o2' }
+      { id: 'l1', inputId: 'i1', outputId: 'o1' }
     ],
     sequences: [
       { linkId: 'l1', project: { matrixSource: { sheet: '49629', symbol: 'X²' } } },
@@ -22,28 +23,45 @@ test('collects linked inputs and unique matrix references per output in catalog 
       { linkId: 'l1', project: { matrixSource: { sheet: '49627/01', symbol: 'L' } } }
     ]
   };
-  assert.deepEqual(actionsFromCatalog(catalog), [
-    { tag: 'UZV01', description: 'Ventil', sheet: '', references: ['TZH01 · 49629 · X²', 'TZH01 · 49627/01 · L', 'GZL01'] },
-    { tag: 'EZ02', description: '', sheet: '49627/01', references: ['TZH01'] },
-    { tag: 'TCV03', description: '', sheet: '', references: [] }
-  ]);
+  const sources = ['49629 · X²', '49627/01 · L'];
+  assert.deepEqual(actionsFromCatalog(catalog), {
+    inputs: [
+      { tag: 'TZH01', description: '', outputs: [{ tag: 'TZH01', sources: [] }, { tag: 'UZV01', sources }] },
+      { tag: 'GZL01', description: '', outputs: [{ tag: 'UZV01', sources: [] }] },
+      { tag: 'PT-ONLY', description: '', outputs: [] }
+    ],
+    outputs: [
+      { tag: 'UZV01', description: 'Ventil', sheet: '', inputs: [{ tag: 'GZL01', sources: [] }, { tag: 'TZH01', sources }] },
+      { tag: 'TZH01', description: '', sheet: '49627/01', inputs: [{ tag: 'TZH01', sources: [] }] },
+      { tag: 'TCV03', description: '', sheet: '', inputs: [] }
+    ]
+  });
 });
 
-test('formats per-output signature tables and escapes all supplied text', () => {
+test('separates the input overview from the output signature tables and escapes supplied text', () => {
   const html = renderActionList({
     title: 'Aksjonsliste <TFS>',
+    inputs: [
+      { tag: 'PT&01', description: '<Trykk>', outputs: [{tag:'UZV&01', sources:['49629 · X²']}] }
+    ],
     outputs: [
-      { tag: 'UZV&01', description: '<Ventil>', references: ['PT01 < 1'] },
+      { tag: 'UZV&01', description: '<Ventil>', inputs: [{tag:'PT&01', sources:['49629 · X²']}], references: ['PT01 < 1'] },
       { tag: 'EZ02', sheet: '49627/01', references: [] }
     ],
     clarifications: ['Bekreft "X"']
   });
   assert.match(html, /Aksjonsliste &lt;TFS&gt;/);
   assert.match(html, /<strong>UZV&amp;01<\/strong> <span>– &lt;Ventil&gt;<\/span>/);
-  assert.match(html, /Referanser: PT01 &lt; 1/);
+  assert.match(html, /<b>Kildemerknad<\/b> PT01 &lt; 1/);
+  assert.match(html, /<b>Tilknyttede innganger<\/b> <b>PT&amp;01<\/b> \(49629 · X²\)/);
+  assert.match(html, /<h2 class="action-section-title" id="actionInputs">Innganger<\/h2>[\s\S]*?<h2 class="action-section-title">Utganger<\/h2>/);
   assert.match(html, /Utganger fra matrise 49627\/01/);
   assert.match(html, /Bekreft &quot;X&quot;/);
-  const tables = [...html.matchAll(/<table[^>]*>([\s\S]*?)<\/table>/g)];
+  const inputTable = html.match(/<table class="action-input-table"[^>]*>([\s\S]*?)<\/table>/)?.[1];
+  assert.match(inputTable, /<b>PT&amp;01<\/b><span class="action-input-description">&lt;Trykk&gt;<\/span>/);
+  assert.match(inputTable, /<b>UZV&amp;01<\/b> \(49629 · X²\)/);
+  assert.doesNotMatch(inputTable, /Signatur|Anmerkning/);
+  const tables = [...html.matchAll(/<table class="action-table"[^>]*>([\s\S]*?)<\/table>/g)];
   assert.equal(tables.length, 2);
   for (const [, table] of tables) {
     const rows = [...table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)].map(match => match[1]);

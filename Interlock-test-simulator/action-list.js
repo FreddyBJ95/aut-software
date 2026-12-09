@@ -6,23 +6,17 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
 
 export function actionsFromCatalog(catalog) {
   const inputs = new Map();
-  const outputsByTag = new Map();
-  const outputsById = new Map();
+  const outputs = new Map();
   const sourcesByLink = new Map();
 
   for (const entry of catalog.tags) {
-    if (entry.kind === 'input') inputs.set(entry.id, entry.tag);
-    if (entry.kind !== 'output') continue;
-    const key = entry.tag.trim().toLowerCase();
-    if (!outputsByTag.has(key)) {
-      outputsByTag.set(key, {
-        tag: entry.tag,
-        description: cleanText(entry.description),
-        sheet: cleanText(entry.sheet),
-        references: new Set()
-      });
+    const tag = entry.tag;
+    const description = cleanText(entry.description);
+    if (entry.kind === 'input') {
+      inputs.set(entry.id, { tag, description, outputs: [] });
+    } else if (entry.kind === 'output') {
+      outputs.set(entry.id, { tag, description, sheet: cleanText(entry.sheet), inputs: [] });
     }
-    outputsById.set(entry.id, outputsByTag.get(key));
   }
 
   for (const sequence of catalog.sequences) {
@@ -35,17 +29,14 @@ export function actionsFromCatalog(catalog) {
 
   for (const { id, inputId, outputId } of catalog.links) {
     const input = inputs.get(inputId);
-    const output = outputsById.get(outputId);
+    const output = outputs.get(outputId);
     if (!input || !output) continue;
-    const sources = sourcesByLink.get(id);
-    if (sources) {
-      for (const source of sources) output.references.add(`${input} · ${source}`);
-    } else {
-      output.references.add(input);
-    }
+    const sources = Array.from(sourcesByLink.get(id) ?? []);
+    input.outputs.push({ tag: output.tag, sources });
+    output.inputs.push({ tag: input.tag, sources: [...sources] });
   }
 
-  return Array.from(outputsByTag.values(), output => ({ ...output, references: Array.from(output.references) }));
+  return { inputs: Array.from(inputs.values()), outputs: Array.from(outputs.values()) };
 }
 
 const actionHeaders = [
@@ -58,10 +49,30 @@ const actionHeaders = [
   ''
 ];
 
-function renderOutput({ tag, description, references = [] }) {
+function renderConnections(connections) {
+  return connections.map(({tag, sources = []}) =>
+    `<b>${escape(tag)}</b>${sources.length ? ` (${sources.map(escape).join(', ')})` : ''}`
+  ).join(', ') || '—';
+}
+
+function renderInputs(inputs) {
+  return `<section class="action-section action-input-section" aria-labelledby="actionInputs">
+  <h2 class="action-section-title" id="actionInputs">Innganger</h2>
+  ${inputs.length ? `<table class="action-input-table" aria-labelledby="actionInputs">
+    <thead><tr><th scope="col">Inngang</th><th scope="col">Tilknyttede utganger</th></tr></thead>
+    <tbody>${inputs.map(({tag, description, outputs = []}) => `<tr>
+      <th scope="row"><b>${escape(tag)}</b>${description ? `<span class="action-input-description">${escape(description)}</span>` : ''}</th>
+      <td>${renderConnections(outputs)}</td>
+    </tr>`).join('')}</tbody>
+  </table>` : '<p>Ingen innganger i testplanen.</p>'}
+</section>`;
+}
+
+function renderOutput({ tag, description, inputs = [], references = [] }) {
   return `<article class="action-output">
   <h3 class="action-output-title"><strong>${escape(tag)}</strong>${description ? ` <span>– ${escape(description)}</span>` : ''}</h3>
-  ${references.length ? `<p class="action-reference">Referanser: ${references.map(escape).join(', ')}</p>` : ''}
+  <p class="action-reference"><b>Tilknyttede innganger</b> ${renderConnections(inputs)}</p>
+  ${references.length ? `<p class="action-reference"><b>Kildemerknad</b> ${references.map(escape).join(', ')}</p>` : ''}
   <table class="action-table" aria-label="Aksjoner for ${escape(tag)}">
     <thead><tr>${actionHeaders.map(header => `<th scope="col">${header}</th>`).join('')}</tr></thead>
     <tbody>
@@ -72,7 +83,7 @@ function renderOutput({ tag, description, references = [] }) {
 </article>`;
 }
 
-export function renderActionList({ title, outputs, clarifications = [] }) {
+export function renderActionList({ title, inputs = [], outputs, clarifications = [] }) {
   const groups = new Map([['', []]]);
   for (const output of outputs) {
     const sheet = cleanText(output.sheet);
@@ -91,7 +102,14 @@ export function renderActionList({ title, outputs, clarifications = [] }) {
 
   return `<article class="action-list" lang="nb" data-no-translate>
   <h1 class="action-list-title">${escape(title)}</h1>
-  ${sections.join('\n')}
+  <nav class="action-jump" aria-label="Aksjonslisten">
+    <a href="#actionInputs">Innganger</a>
+    <a href="#actionOutputs">Utganger</a>
+  </nav>
+  ${renderInputs(inputs)}
+  <div id="actionOutputs" class="action-output-sections${inputs.length && outputs.length ? ' action-output-print-start' : ''}">
+    ${sections.join('\n')}
+  </div>
   ${clarifications.length ? `<section class="action-clarifications">
     <h2>Avklaringer</h2>
     <ul>${clarifications.map(note => `<li>${escape(note)}</li>`).join('')}</ul>

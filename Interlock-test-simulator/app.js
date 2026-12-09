@@ -804,9 +804,9 @@ function refreshActionList() {
   const message = $('actionListMessage');
   const preview = $('actionListPreview');
   try {
-    const outputs = actionsFromCatalog(readCatalog());
-    preview.innerHTML = outputs.length ? renderActionList({title:'Anleggsnavn', outputs}) : '';
-    message.hidden = outputs.length > 0;
+    const data = actionsFromCatalog(readCatalog());
+    preview.innerHTML = data.outputs.length ? renderActionList({title:'Anleggsnavn', ...data}) : '';
+    message.hidden = data.outputs.length > 0;
     message.textContent = t('Ingen udgangstags i testplanen.');
   } catch {
     preview.replaceChildren();
