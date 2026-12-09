@@ -10,6 +10,7 @@ Noter og små værktøjer til automatikteknikeruddannelsen i Norge. Repoet er by
 | [Interlock Test Simulator](./Interlock-test-simulator/) | Signalberegning og dokumentation af interlock-tests | <https://freddybj95.github.io/aut-software/Interlock-test-simulator/> |
 | [Anlægslog (Anlægsgennemgang)](./gennemgang/) | Registrér fejl med billeder, før intern historik, og overfør projekter mellem enheder | <https://freddybj95.github.io/aut-software/gennemgang/> |
 | [Instrumentværktøj](./instrumentvaerktoj/) | Pt100/Pt1000, signaler, niveau, tryk, afvigelse og Ohms lov | <https://freddybj95.github.io/aut-software/instrumentvaerktoj/> |
+| [TraceDok](./tracedok/) | Målejournal, pH-prøver, transmitterjustering og kunderapporter | <https://freddybj95.github.io/aut-software/tracedok/> |
 
 ## Struktur
 
@@ -22,6 +23,11 @@ aut-software/
 │   ├── sw.js
 │   └── README.md
 ├── Interlock-test-simulator/
+│   ├── index.html
+│   ├── manifest.webmanifest
+│   ├── sw.js
+│   └── README.md
+├── tracedok/
 │   ├── index.html
 │   ├── manifest.webmanifest
 │   ├── sw.js
@@ -64,4 +70,3 @@ npm test
 ## Udgivelse
 
 Repository-navnet skal være `aut-software`, og GitHub Pages skal bruge **GitHub Actions** som kilde. Workflowet udgiver hele repoet ved push til `main`; der er ingen byggeproces eller npm-afhængigheder.
-

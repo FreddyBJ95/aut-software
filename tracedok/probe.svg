@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 205" role="img" aria-labelledby="title desc">
+  <title id="title">pH-elektrode</title>
+  <desc id="desc">Illustration af en industriel pH-elektrode med kabel, gevind og beskyttet glastip.</desc>
+  <defs>
+    <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M16 0H0V16" fill="none" stroke="#84c6ba" stroke-opacity=".15" stroke-width=".55"/></pattern>
+    <pattern id="bigGrid" width="80" height="80" patternUnits="userSpaceOnUse"><path d="M80 0H0V80" fill="none" stroke="#9bcebd" stroke-opacity=".16" stroke-width=".8"/></pattern>
+    <pattern id="hatch" patternUnits="userSpaceOnUse" width="4.2" height="4.2"><path d="m-1 1 2-2m-1 5.2 4.2-4.2m-1 5.2 2-2" fill="none" stroke="#b5e0ce" stroke-opacity=".45" stroke-width=".7"/></pattern>
+    <linearGradient id="steel" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#225954"/><stop offset=".19" stop-color="#4d8475"/><stop offset=".36" stop-color="#34665e"/><stop offset=".68" stop-color="#234f4b"/><stop offset="1" stop-color="#18413f"/></linearGradient>
+    <linearGradient id="glass" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#b0ead4" stop-opacity=".57"/><stop offset=".4" stop-color="#a0d5c3" stop-opacity=".1"/><stop offset="1" stop-color="#88c4b2" stop-opacity=".41"/></linearGradient>
+  </defs>
+  <path fill="#133d3c" d="M0 0h480v205H0z"/>
+  <path fill="url(#grid)" d="M0 0h480v205H0z"/>
+  <path fill="url(#bigGrid)" d="M0 0h480v205H0z"/>
+  <g stroke="#a4d3bd" stroke-width=".8" opacity=".52" fill="none">
+    <path d="M16 29V16h13m422 0h13v13M16 176v13h13m422 0h13v-13"/>
+    <path d="M75 144v10m-5-5h10m304-107v10m-5-5h10"/>
+  </g>
+  <g transform="translate(241 107) rotate(17)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-276 6H217" fill="none" stroke="#a1ceba" stroke-dasharray="10 3 1.5 3" stroke-width=".6" opacity=".44"/>
+    <g stroke="#e5f4e9" stroke-width="1.25">
+      <!-- Flexible cable and moulded strain relief -->
+      <path d="M-265 19C-232 22-235-16-206-11c16 2 27 7 43 7v9c-20 0-30-6-44-8-23-4-23 33-58 31z" fill="#22524d"/>
+      <path d="M-261 23c33 3 30-34 55-29 18 4 28 7 42 7" stroke="#8dbba8" stroke-width=".7" fill="none"/>
+      <path d="M-168-7q4-3 11-3l30-5V14l-30-5q-7 0-11-3z" fill="url(#steel)"/>
+      <path d="m-160-7 3 15m4-16 3 17m4-18 3 19m4-20 3 21" fill="none" stroke="#accab8" stroke-width="1.45"/>
+      <!-- Rear collar and faceted cable head -->
+      <path d="M-131-17h10V17h-10z" fill="#497568"/>
+      <path d="M-122-16l9-6h46l10 6V16l-10 6h-46l-9-6z" fill="url(#steel)"/>
+      <path d="M-120-12l9 3h42l10-5m-61 26 9-4h42l10 5m-52-22v17m42-17v17" stroke="#c7e2cd" fill="none" stroke-width=".9"/>
+      <path d="M-111 8h42v13h-42z" fill="url(#hatch)" stroke="none"/>
+      <path d="M-59-16h20v32h-20z" fill="url(#steel)"/>
+      <path d="M-55-14v27m4-27v27m4-27v27" fill="none" stroke-width=".65" stroke="#a8d2be"/>
+      <!-- Hexagonal wrench flats and short mounting thread -->
+      <path d="m-40-19 6-7h23l7 7v38l-7 7h-23l-6-7z" fill="#46766c"/>
+      <path d="M-39-17l6 7h21l7-8m-34 36 6-9h21l7 9m-28-28V9m21-19V9" fill="none"/>
+      <path d="M-33 10h21l6 9-5 6h-23z" fill="url(#hatch)" stroke="none"/>
+      <path d="M-3-16h30l5 4v24l-5 4H-3z" fill="url(#steel)"/>
+      <path d="m-3-13 5-4 3 4 3-4 3 4 3-4 3 4 3-4 3 4 3-4 3 4M-2 13l4 4 3-4 3 4 3-4 3 4 3-4 3 4 3-4 3 4 3-4" stroke-width=".95" fill="none"/>
+      <path d="m1-14 5 28m1-28 5 28m1-28 5 28m1-28 5 28m1-28 5 28" stroke="#c4dfca" stroke-width=".95" fill="none"/>
+      <!-- Elongated electrode shaft, reference junction and glass membrane -->
+      <path d="m32-11 6 2h99l6 2v14l-6 2H38l-6 2z" fill="url(#steel)"/>
+      <path d="M40-5.9h93M44 6.3h85" stroke="#b6dcca" stroke-width=".8" fill="none"/>
+      <path d="M116-9v17m4-17v17" stroke="#d0e3cf" stroke-width=".8" fill="none"/>
+      <path d="M139-6h20l3 2h9c8 0 8 9 0 9h-9l-3 2h-20z" fill="url(#glass)" stroke="#d6f4de" stroke-width=".95"/>
+      <path d="M143-1h21m5 0h4" stroke="#cee8d5" stroke-width=".8"/>
+      <!-- Slotted protective guard with rounded fingers around the glass -->
+      <path d="m138-11 5-2h4v26h-4l-5-2z" fill="#416e63"/>
+      <path d="M147-12h26q6 0 9 4l2 2q.8 2-2 2l-8-4h-27zm0 20h27l8-4q3 0 2 2l-2 2q-3 4-9 4h-26z" fill="url(#steel)"/>
+      <path d="M148 1h27l8-2q3 0 2 2l-9 3h-28z" fill="#528173" stroke-width=".9"/>
+    </g>
+  </g>
+</svg>

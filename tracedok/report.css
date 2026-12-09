@@ -1,0 +1,160 @@
+#print-root { display: none; }
+
+.mdr-sheet {
+  box-sizing: border-box;
+  color: #142e34;
+  background: #fff;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 210mm;
+  padding: clamp(16px, 4vw, 36px);
+  font: 15px/1.45 'Inter', system-ui, sans-serif;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.mdr-sheet *, .mdr-sheet *::before, .mdr-sheet *::after { box-sizing: border-box; }
+.mdr-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.2em;
+  align-items: flex-end;
+  border-bottom: 2px solid #245950;
+  padding-bottom: 1.1em;
+}
+.mdr-brand { display: flex; align-items: center; gap: .55em; font-size: 1em; font-weight: 750; letter-spacing: -.035em; color: #183e3c; }
+.mdr-brand-mark { display: block; flex: 0 0 28px; width: 28px; height: 28px; object-fit: contain; border-radius: 4px; }
+.mdr-brand-name { color: #183e3c; }
+.mdr-sheet h2 {
+  margin: .24em 0 .15em;
+  font-size: 2.1em;
+  color: #153b39;
+  font-weight: 720;
+  line-height: 1.15;
+  letter-spacing: -.045em;
+}
+.mdr-header p { margin: 0; }
+.mdr-header-meta { margin: 0; text-align: right; max-width: 40%; }
+.mdr-header-meta .mdr-field + .mdr-field { margin-top: .5em; }
+.mdr-sheet dt, .mdr-label {
+  display: block;
+  margin: 0 0 .18em;
+  font-size: .80em;
+  color: #496267;
+  font-weight: 550;
+}
+.mdr-sheet dd { margin: 0; font-size: 1em; color: #153939; font-weight: 620; }
+.mdr-section { margin-top: 1.45em; }
+.mdr-section h3 {
+  color: #183d3c;
+  margin: 0 0 .6em;
+  font-size: 1.08em;
+  line-height: 1.25;
+  letter-spacing: -.01em;
+}
+.mdr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75em 1.3em; margin: 0; }
+.mdr-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mdr-result {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1em;
+  background: #eef5f3;
+  padding: .7em .85em;
+  border: 1px solid #c7d8d4;
+  border-radius: 4px;
+  margin-bottom: .8em;
+}
+.mdr-table { border-collapse: collapse; table-layout: auto; width: 100%; font-size: .88em; }
+.mdr-table th, .mdr-table td {
+  vertical-align: top;
+  border: 0;
+  border-bottom: 1px solid #d3dfdc;
+  padding: .48em .35em;
+  line-height: 1.38;
+  text-align: left;
+  white-space: normal;
+}
+.mdr-table th:first-child, .mdr-table td:first-child { padding-left: 0; }
+.mdr-table thead th { border-bottom: 1.5px solid #72918b; color: #3b5959; font-weight: 650; }
+.mdr-table tbody th { font-weight: 570; }
+.mdr-num { font-variant-numeric: tabular-nums; }
+.mdr-status { color: #486064; font-weight: 650; }
+.mdr-pass { color: #17624c; }
+.mdr-fail { color: #a13529; }
+.mdr-caption { margin: .5em 0 0; font-size: .78em; color: #4c6362; }
+.mdr-note { white-space: pre-wrap; margin: 0; }
+@media screen and (max-width: 620px) {
+  .mdr-sheet { padding: 16px 12px; font-size: 14px; }
+  .mdr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mdr-table { font-size: .83em; }
+  .mdr-table td, .mdr-table th { padding: .4em .16em; }
+  .mdr-header h2 { font-size: 1.6em; }
+}
+@page { size: A4 portrait; margin: 14mm 15mm 16mm; }
+@media print {
+  html, body {
+    position: static !important;
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+  body > :not(#print-root), dialog::backdrop { display: none !important; }
+  #print-root {
+    display: block !important;
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    visibility: visible !important;
+    border: 0 !important;
+  }
+  .mdr-sheet {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    font-size: 10.5pt;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .mdr-brand-mark { width: 7mm; height: 7mm; flex-basis: 7mm; }
+  .mdr-sheet thead { display: table-header-group; }
+  .mdr-sheet tr, .mdr-sheet .mdr-field, .mdr-sheet .mdr-result, .mdr-sheet header { break-inside: avoid; }
+  .mdr-sheet h3, .mdr-sheet .mdr-result { break-after: avoid; }
+  .mdr-note { widows: 3; orphans: 3; }
+}
+
+.mdr-sampling .mds-rule { padding: .8em 1em; border-left: 3px solid #72918b; background: #f2f6f5; }
+.mdr-sampling .mds-rule p { margin: 0; }
+.mdr-sampling .mds-rule p + p { margin-top: .45em; }
+.mdr-sampling .mds-rule strong { font-weight: 600; }
+.mdr-sampling .mds-method-note { margin-top: .65em; }
+.mdr-sampling .mds-sample, .mdr-sampling .mds-adjustment { margin-top: 1em; }
+.mdr-sampling .mds-sample + .mds-sample, .mdr-sampling .mds-adjustment + .mds-adjustment { padding-top: .9em; border-top: 1px solid #c7d8d4; }
+.mdr-sampling .mds-sample-heading { display: flex; justify-content: space-between; align-items: baseline; gap: .8em; margin-bottom: .65em; }
+.mdr-sampling .mds-sample-heading h4 { margin: 0; font-size: 1em; line-height: 1.3; font-weight: 700; }
+.mdr-sampling .mds-sample-heading > span, .mdr-sampling .mds-sample-heading > strong { font-size: .82em; color: #496267; }
+.mdr-sampling .mds-timing { margin-bottom: .6em; }
+.mdr-sampling .mds-timing dd, .mdr-sampling .mds-adjustment-facts dd { font-weight: 560; }
+.mdr-sampling .mds-measurements { font-size: .79em; }
+.mdr-sampling .mds-measurements th, .mdr-sampling .mds-measurements td { padding-left: .3em; padding-right: .3em; }
+.mdr-sampling .mds-measurements th:first-child { padding-left: 0; }
+.mdr-sampling .mds-sample-note { margin-top: .65em; font-size: .88em; }
+.mdr-sampling .mds-narrative { margin-top: .85em; font-size: .91em; }
+.mdr-sampling .mds-reason { margin-top: .7em; }
+.mdr-sampling .mds-reason h5 { margin: 0 0 .25em; font-size: .88em; }
+.mdr-sampling .mds-reason p { font-size: .91em; }
+@media screen and (max-width: 620px) {
+  .mdr-sampling .mds-table-wrap { overflow-x: auto; }
+  .mdr-sampling .mds-measurements { min-width: 37em; }
+}
+@media print {
+  .mdr-sampling .mds-rule, .mdr-sampling .mds-timing { break-inside: avoid; }
+  .mdr-sampling .mds-sample-heading { break-after: avoid; }
+  .mdr-sampling .mds-measurements { font-size: 8.8pt; }
+  .mdr-sampling .mds-table-wrap { overflow: visible; }
+}

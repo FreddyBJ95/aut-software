@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "TraceDok",
+  "short_name": "TraceDok",
+  "description": "Målinger, kalibrering og rapporter til kunden.",
+  "lang": "da",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#0b3437",
+  "background_color": "#f4f6f2",
+  "icons": [
+    {
+      "src": "./brand/mark.png",
+      "sizes": "1254x1254",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
