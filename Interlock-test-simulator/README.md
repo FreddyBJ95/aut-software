@@ -14,8 +14,6 @@ Mobilvenlig PWA til beregning og dokumentation af interlock-tests.
 - Dansk, norsk og engelsk brugerflade
 - JSON-import og -eksport samt udskriftsvenlig rapport
 
-Appen er et beregnings- og dokumentationsværktøj. Den udsender ikke selv fysiske signaler.
-
 ## Offentlig adresse
 
 <https://freddybj95.github.io/aut-software/Interlock-test-simulator/>
