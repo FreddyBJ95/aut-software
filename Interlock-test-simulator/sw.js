@@ -1,16 +1,17 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `interlock-test-simulator:${scope.href}:`;
-const release = 13;
+const release = 14;
 const cacheName = cachePrefix + 'v' + release;
 const legacyCache = /^interlock-v[1-5]$/;
 const indexUrl = new URL('index.html', scope);
 const assets = [
   'index.html',
-  'styles.css?v=13',
-  'app.js?v=13',
-  'catalog.css?v=13',
+  'styles.css?v=14',
+  'app.js?v=14',
+  'catalog.css?v=14',
   'catalog.js',
   'catalog-ui.js',
+  'action-list.js',
   'core.js',
   'limits.js',
   'rtd.js',

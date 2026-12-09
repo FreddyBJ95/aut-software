@@ -1,39 +1,4 @@
-.catalog-active .app-header {
-  height: 54px;
-  padding-inline: clamp(12px, 1.6vw, 24px);
-}
-
-.catalog-active .brand-mark { width: 32px; height: 32px; }
-.catalog-active .brand div { font-size: .95rem; }
-
-.catalog-active .main-nav {
-  gap: 0;
-  padding-inline: clamp(8px, 1.3vw, 20px);
-}
-
-.catalog-active .nav-item {
-  padding: 9px 14px;
-  font-size: .85rem;
-}
-
-.catalog-active .nav-item.active { background: #122735; }
-.catalog-active .nav-item:focus-visible { outline: 2px solid var(--mint); outline-offset: -3px; }
-
-.catalog-active main {
-  max-width: none;
-  margin: 0;
-  padding: 0;
-}
-
 #catalog {
-  --workspace-line: #cbd6dc;
-  --workspace-bar: #edf2f4;
-  --workspace-soft: #f5f8f9;
-  --workspace-selected: #e2f2ed;
-  --workspace-accent: #08715d;
-  --workspace-row: #e0e7ea;
-  --workspace-control: 44px;
-  --workspace-padding: 14px;
   background: var(--paper);
   font-size: .875rem;
 }
@@ -350,8 +315,6 @@
 }
 
 @media (max-width: 600px) {
-  .catalog-active .main-nav { overflow-x: auto; padding-inline: 0; }
-  .catalog-active .nav-item { min-width: max-content; min-height: 44px; }
   .catalog-toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
   .catalog-toolbar-actions { display: contents; }
   .catalog-toolbar-actions #standaloneBtn { justify-self: end; margin-inline-end: 0; }

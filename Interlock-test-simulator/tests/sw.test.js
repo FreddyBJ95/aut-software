@@ -6,11 +6,12 @@ import { runInNewContext } from 'node:vm';
 const scope = 'https://example.test/aut-software/Interlock-test-simulator/';
 const cachePrefix = `interlock-test-simulator:${scope}:`;
 const source = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-const releaseEntryAssets = ['styles.css?v=13', 'app.js?v=13', 'catalog.css?v=13'];
+const releaseEntryAssets = ['styles.css?v=14', 'app.js?v=14', 'catalog.css?v=14'];
 const releaseAssets = [
   ...releaseEntryAssets,
   'catalog.js',
   'catalog-ui.js',
+  'action-list.js',
   'core.js',
   'rtd.js',
   'limits.js',
@@ -79,7 +80,7 @@ function startWorker(cacheKeys = []) {
 }
 
 test('updating Interlock removes only its old cache entries', async () => {
-  const olderReleases = [5, 6, 7, 8, 9, 10, 11, 12].map(release => `${cachePrefix}v${release}`);
+  const olderReleases = [5, 6, 7, 8, 9, 10, 11, 12, 13].map(release => `${cachePrefix}v${release}`);
   const worker = startWorker([
     'pipe-bend-v45',
     'another-app',
@@ -87,7 +88,7 @@ test('updating Interlock removes only its old cache entries', async () => {
     'interlock-other-app',
     'interlock-test-simulator:https://example.test/another-scope/:v5',
     ...olderReleases,
-    `${cachePrefix}v13`
+    `${cachePrefix}v14`
   ]);
 
   await worker.lifecycle('activate');
@@ -111,7 +112,7 @@ test('precache serves the app and its scripts offline under the Pages subpath', 
     const request = await worker.request(new URL(asset, scope).href);
     assert.equal(request.cache, 'reload');
   }
-  assert.deepEqual([...worker.opened], [`${cachePrefix}v13`]);
+  assert.deepEqual([...worker.opened], [`${cachePrefix}v14`]);
   assert.equal(worker.skipped,true);
 });
 
@@ -131,7 +132,7 @@ test('the update launcher waits for the active release', async () => {
   let answer;
   worker.message('interlock-release', [{ postMessage(data) { answer = data; } }]);
   assert.equal(answer.app, 'interlock');
-  assert.equal(answer.release, 13);
+  assert.equal(answer.release, 14);
   const launcher = readFileSync(new URL('../opdater.html', import.meta.url), 'utf8');
-  assert.match(launcher, /event\.data\.release >= 13\b/);
+  assert.match(launcher, /event\.data\.release >= 14\b/);
 });

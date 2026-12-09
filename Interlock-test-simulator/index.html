@@ -8,8 +8,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=13">
-  <link rel="stylesheet" href="catalog.css?v=13">
+  <link rel="stylesheet" href="styles.css?v=14">
+  <link rel="stylesheet" href="catalog.css?v=14">
   <title>Interlock Test Simulator</title>
 </head>
 <body class="catalog-active">
@@ -32,6 +32,7 @@
     <button class="nav-item" data-view="simulator">Simulator</button>
     <button class="nav-item" data-view="sequence">Testsekvens</button>
     <button class="nav-item" data-view="report">Rapport</button>
+    <button class="nav-item" data-view="actions">Aktionsliste</button>
   </nav>
 
   <main>
@@ -54,113 +55,154 @@
 
     <section id="instruments" class="view" aria-labelledby="instrumentTitle">
       <div class="page-heading">
-        <div><p class="eyebrow">Opsætning</p><h1 id="instrumentTitle" tabindex="-1">Instrumentprofil</h1><p>Kontrollér skalering og signaltype før testpunkterne genereres.</p></div>
-        <div class="status-chip"><span></span><b id="profileStatus">Profil klar</b></div>
+        <h1 id="instrumentTitle" tabindex="-1">Instrumentprofil</h1>
+        <div class="status-chip"><b id="profileStatus">Profil klar</b></div>
       </div>
 
-      <form id="instrumentForm" class="panel form-panel">
-        <div class="panel-heading"><h2>Instrumentdata</h2><span>Alle værdier gemmes automatisk</span></div>
-        <div class="form-grid">
-          <label>Tag<input id="tag" required value="PT-101" autocomplete="off"></label>
-          <label>Beskrivelse<input id="description" value="Tryktransmitter" autocomplete="off"></label>
-          <label>Placering<input id="location" value="Proceslinje 1" autocomplete="off"></label>
-          <label>Signaltype<select id="signalType"><option value="4-20mA">4–20 mA</option><option value="0-20mA">0–20 mA</option><option value="0-10V">0–10 V</option><option value="2-10V">2–10 V</option><option value="pt100">Pt100</option><option value="pt1000">Pt1000</option><option value="digital-no">Digital NO</option><option value="digital-nc">Digital NC</option></select><small id="rtdHint" class="hidden">IEC 60751 · −200 til 850 °C</small></label>
-          <label data-analog-profile>Procesminimum<input id="processMin" type="number" step="any" value="0"></label>
-          <label data-analog-profile>Procesmaksimum<input id="processMax" type="number" step="any" value="10"></label>
-          <label data-analog-profile>Enhed<input id="unit" value="bar" autocomplete="off"></label>
-          <label data-analog-profile>Normalt min. <span class="optional">valgfrit</span><input id="normalMin" type="number" step="any" value="2"></label>
-          <label data-analog-profile>Normalt maks. <span class="optional">valgfrit</span><input id="normalMax" type="number" step="any" value="8"></label>
-          <label class="wide">Kommentar <span class="optional">valgfrit</span><textarea id="instrumentComment" rows="2" placeholder="Kalibrerings- eller projektbemærkning"></textarea></label>
-        </div>
-      </form>
+      <div class="workspace-body instrument-workspace">
+        <div class="instrument-panels">
+          <form id="instrumentForm" class="panel form-panel">
+            <div class="panel-heading"><h2>Instrumentdata</h2></div>
+            <div class="form-grid instrument-identity">
+              <label>Tag<input id="tag" required value="PT-101" autocomplete="off"></label>
+              <label>Signaltype<select id="signalType"><option value="4-20mA">4–20 mA</option><option value="0-20mA">0–20 mA</option><option value="0-10V">0–10 V</option><option value="2-10V">2–10 V</option><option value="pt100">Pt100</option><option value="pt1000">Pt1000</option><option value="digital-no">Digital NO</option><option value="digital-nc">Digital NC</option></select><small id="rtdHint" class="hidden">IEC 60751 · −200 til 850 °C</small></label>
+              <label>Beskrivelse<input id="description" value="Tryktransmitter" autocomplete="off"></label>
+              <label>Placering<input id="location" value="Proceslinje 1" autocomplete="off"></label>
+            </div>
+            <section class="instrument-scaling" data-analog-profile aria-labelledby="instrumentRangeTitle">
+              <h3 id="instrumentRangeTitle">Måleområde</h3>
+              <div class="form-grid instrument-range">
+                <label data-analog-profile>Procesminimum<input id="processMin" type="number" step="any" value="0"></label>
+                <label data-analog-profile>Procesmaksimum<input id="processMax" type="number" step="any" value="10"></label>
+                <label class="instrument-unit" data-analog-profile>Enhed<input id="unit" value="bar" autocomplete="off"></label>
+                <label data-analog-profile>Normalt min. <span class="optional">valgfrit</span><input id="normalMin" type="number" step="any" value="2"></label>
+                <label data-analog-profile>Normalt maks. <span class="optional">valgfrit</span><input id="normalMax" type="number" step="any" value="8"></label>
+              </div>
+            </section>
+            <div class="form-grid instrument-comment">
+              <label class="wide">Kommentar <span class="optional">valgfrit</span><textarea id="instrumentComment" rows="2" placeholder="Kalibrerings- eller projektbemærkning"></textarea></label>
+            </div>
+          </form>
 
-      <form id="interlockForm" class="panel form-panel">
-        <div class="panel-heading"><h2>Interlockdefinition</h2><span>Primær grænse</span></div>
-        <div class="form-grid">
-          <label>Interlock-tag<input id="interlockTag" value="PSHH-101" autocomplete="off"></label>
-          <label>Niveau<select id="level"><option>HH</option><option>H</option><option>L</option><option>LL</option></select></label>
-          <label data-analog-profile>Funktion<select id="kind"><option value="trip">Trip</option><option value="alarm">Alarm</option></select></label>
-          <label>Retning<select id="direction"><option value="rising">Stigende</option><option value="falling">Faldende</option></select><small id="digitalDirectionHint" class="hidden">Stigende: trip ved aktivering. Faldende: trip ved deaktivering.</small></label>
-          <label data-analog-profile><span id="setpointLabel">Tripgrænse</span><input id="tripValue" type="number" step="any" value="9"></label>
-          <label data-analog-profile>Resetgrænse<input id="resetValue" type="number" step="any" value="8.5"></label>
-          <label>Forsinkelse (sek.)<input id="delaySeconds" type="number" min="0" step="any" value="2"></label>
-          <label>Resettype<select id="resetMode"><option value="manual">Manuel</option><option value="automatic">Automatisk</option></select></label>
-          <label data-analog-profile>Afstand omkring grænse (% span)<input id="testDelta" type="number" min="0.1" step="any" value="1"></label>
-          <label class="wide">Forventet handling<textarea id="expectedActions" rows="2">Højt tryk — HH alarm
+          <form id="interlockForm" class="panel form-panel">
+            <div class="panel-heading"><h2>Interlockdefinition</h2><span>Primær grænse</span></div>
+            <div class="form-grid interlock-settings">
+              <label>Interlock-tag<input id="interlockTag" value="PSHH-101" autocomplete="off"></label>
+              <label>Niveau<select id="level"><option>HH</option><option>H</option><option>L</option><option>LL</option></select></label>
+              <label data-analog-profile>Funktion<select id="kind"><option value="trip">Trip</option><option value="alarm">Alarm</option></select></label>
+              <label>Retning<select id="direction"><option value="rising">Stigende</option><option value="falling">Faldende</option></select><small id="digitalDirectionHint" class="hidden">Stigende: trip ved aktivering. Faldende: trip ved deaktivering.</small></label>
+              <label data-analog-profile><span id="setpointLabel">Tripgrænse</span><input id="tripValue" type="number" step="any" value="9"></label>
+              <label data-analog-profile>Resetgrænse<input id="resetValue" type="number" step="any" value="8.5"></label>
+              <label>Forsinkelse (sek.)<input id="delaySeconds" type="number" min="0" step="any" value="2"></label>
+              <label>Resettype<select id="resetMode"><option value="manual">Manuel</option><option value="automatic">Automatisk</option></select></label>
+              <label data-analog-profile>Afstand omkring grænse (% span)<input id="testDelta" type="number" min="0.1" step="any" value="1"></label>
+              <label class="wide">Forventet handling<textarea id="expectedActions" rows="2">Højt tryk — HH alarm
 Stop P-101, luk XV-101, blokér genstart</textarea></label>
+            </div>
+            <section id="extraSection" class="extra-section" aria-labelledby="limitsHeading">
+              <div class="panel-heading">
+                <h2 id="limitsHeading">Flere alarm- og tripgrænser</h2>
+                <div class="limit-add"><label>Niveau <select id="newLevel"></select></label><button type="button" id="addLevel" class="button button-ghost">Tilføj grænse</button></div>
+              </div>
+              <div id="extraLimits"></div>
+            </section>
+            <div class="form-footer"><p id="profileFeedback" role="status">Ændringer her regenererer først testpunkterne, når du trykker på knappen.</p><button type="button" id="generateBtn" class="button button-primary">Generér testsekvens</button></div>
+          </form>
         </div>
-        <section id="extraSection" class="extra-section" aria-labelledby="limitsHeading">
-          <div class="panel-heading"><h2 id="limitsHeading">Flere alarm- og tripgrænser</h2></div>
-          <div id="extraLimits"></div>
-          <div class="limit-add"><label>Niveau <select id="newLevel"></select></label><button type="button" id="addLevel" class="button button-ghost">Tilføj grænse</button></div>
-        </section>
-        <div class="form-footer"><p id="profileFeedback" role="status">Ændringer her regenererer først testpunkterne, når du trykker på knappen.</p><button type="button" id="generateBtn" class="button button-primary">Generér testsekvens</button></div>
-      </form>
-      <p><a href="./opdater.html">Tjek for appopdatering</a></p>
+        <div class="instrument-utility"><a href="./opdater.html">Tjek for appopdatering</a></div>
+      </div>
     </section>
 
     <section id="simulator" class="view" aria-labelledby="simulatorTitle">
-      <div class="page-heading compact">
-        <div><p class="eyebrow">Liveberegning</p><h1 id="simulatorTitle">Signalsimulator</h1></div>
+      <div class="page-heading">
+        <h1 id="simulatorTitle" tabindex="-1">Signalsimulator</h1>
         <div class="instrument-pill"><b id="simTag">PT-101</b><span id="simInterlock">PSHH-101 · HH</span></div>
       </div>
-      <div class="sim-layout">
-        <div class="panel hero-panel" data-analog-simulator>
-          <p class="panel-label">Procesværdi</p>
-          <div class="hero-input"><input id="processValue" type="number" step="any" value="9" aria-label="Procesværdi"><span id="heroUnit">bar</span></div>
-          <input id="processSlider" type="range" min="0" max="10" step="0.01" value="9" aria-label="Procesværdi, skyder">
-          <div class="range-labels"><span id="rangeMin">0 bar</span><span id="rangeMax">10 bar</span></div>
-          <div class="trip-marker"><span id="markerLabel">Trip</span><b id="tripMarkerText">9,00 bar</b></div>
+      <div class="workspace-body simulator-workspace">
+        <div class="sim-layout">
+          <div class="panel hero-panel" data-analog-simulator>
+            <label for="processValue" class="panel-heading panel-label">Procesværdi</label>
+            <div class="hero-controls">
+              <div class="hero-input"><input id="processValue" type="number" step="any" value="9" aria-label="Procesværdi"><span id="heroUnit">bar</span></div>
+              <input id="processSlider" type="range" min="0" max="10" step="0.01" value="9" aria-label="Procesværdi, skyder">
+              <div class="range-labels"><span id="rangeMin">0 bar</span><span id="rangeMax">10 bar</span></div>
+              <div class="trip-marker"><span id="markerLabel">Trip</span><b id="tripMarkerText">9,00 bar</b></div>
+            </div>
+          </div>
+          <div id="digitalSimulator" class="panel hero-panel hidden">
+            <label for="actuationValue" class="panel-heading panel-label">Aktivering</label>
+            <div class="hero-controls">
+              <select id="actuationValue"><option value="0">Inaktiv</option><option value="1">Aktiv</option></select>
+            </div>
+          </div>
+          <div class="metric-grid">
+            <label class="panel metric-card accent" data-analog-simulator><span class="metric-title">Indstil kalibrator til</span><span class="metric-readout"><input id="signalValue" type="number" step="any" aria-label="Fysisk signal"><b id="signalUnit">mA</b></span><small id="calibratorHint">Ekstern kalibrator</small></label>
+            <label class="panel metric-card" data-analog-simulator><span class="metric-title">Procent af span</span><span class="metric-readout"><input id="percentValue" type="number" step="any" aria-label="Procent"><b>%</b></span><small id="percentHint">Inden for måleområde</small></label>
+            <div id="contactCard" class="panel metric-card accent status-card hidden"><span class="metric-title">Kontaktstilling</span><strong id="contactState">—</strong></div>
+            <div id="singleState" class="panel metric-card status-card"><span class="metric-title">Forventet interlock</span><strong id="interlockState" aria-live="polite">—</strong><small id="interlockDetail"></small><button id="manualResetBtn" type="button" class="button button-ghost hidden" disabled>Simulér manuel reset</button></div>
+          </div>
         </div>
-        <div id="digitalSimulator" class="panel hero-panel hidden">
-          <label for="actuationValue" class="panel-label">Aktivering</label>
-          <select id="actuationValue"><option value="0">Inaktiv</option><option value="1">Aktiv</option></select>
-        </div>
-        <div class="metric-grid">
-          <label class="metric-card accent" data-analog-simulator><span>Indstil kalibrator til</span><div><input id="signalValue" type="number" step="any" aria-label="Fysisk signal"><b id="signalUnit">mA</b></div><small id="calibratorHint">Ekstern kalibrator</small></label>
-          <label class="metric-card" data-analog-simulator><span>Procent af span</span><div><input id="percentValue" type="number" step="any" aria-label="Procent"><b>%</b></div><small id="percentHint">Inden for måleområde</small></label>
-          <div id="contactCard" class="metric-card accent status-card hidden"><span>Kontaktstilling</span><strong id="contactState">—</strong></div>
-          <div id="singleState" class="metric-card status-card"><span>Forventet interlock</span><strong id="interlockState" aria-live="polite">—</strong><small id="interlockDetail"></small><button id="manualResetBtn" type="button" class="button button-ghost hidden" disabled>Simulér manuel reset</button></div>
-        </div>
+        <section id="limitsLive" class="panel hidden" aria-label="Alarm / trip"></section>
       </div>
-      <section id="limitsLive" class="panel hidden" aria-label="Alarm / trip"></section>
     </section>
 
     <section id="sequence" class="view" aria-labelledby="sequenceTitle">
       <div class="page-heading">
-        <div><p class="eyebrow">Udførelse</p><h1 id="sequenceTitle" tabindex="-1">Testsekvens</h1><p>Registrér den faktiske anlægsreaktion for hvert punkt.</p></div>
+        <h1 id="sequenceTitle" tabindex="-1">Testsekvens</h1>
         <div class="progress-summary"><strong id="progressText">0 / 7</strong><span>gennemført</span></div>
       </div>
-      <div id="safetyConfirm" class="panel safety-confirm">
-        <div><span class="safety-icon">!</span><div><h2>Bekræft før teststart</h2><p>Godkendt procedure, korrekt arbejdsområde og ansvarlig tekniker skal være på plads.</p></div></div>
-        <label class="check"><input id="safetyCheck" type="checkbox"><span id="confirmSignal">Jeg har verificeret instrumentområde og signaltype.</span><span id="confirmRtd" class="hidden">Jeg har verificeret følertype, temperaturområde og målepunkt.</span></label>
+      <div class="workspace-body sequence-workspace">
+        <div id="safetyConfirm" class="panel safety-confirm">
+          <div class="safety-message"><span class="safety-icon" aria-hidden="true">!</span><div><h2>Bekræft før teststart</h2><p>Godkendt procedure, korrekt arbejdsområde og ansvarlig tekniker skal være på plads.</p></div></div>
+          <label class="check"><input id="safetyCheck" type="checkbox"><span id="confirmSignal">Jeg har verificeret instrumentområde og signaltype.</span><span id="confirmRtd" class="hidden">Jeg har verificeret følertype, temperaturområde og målepunkt.</span></label>
+        </div>
+        <p id="sequenceSensor" class="hidden"></p>
+        <div class="panel sequence-grid">
+          <div class="test-columns" aria-hidden="true"><span>#</span><span>Punkt</span><span>Forventet</span><span>Input</span><span>Status</span><span></span></div>
+          <div id="testList" class="test-list"></div>
+        </div>
+        <details class="panel custom-point"><summary>Tilføj eget testpunkt</summary>
+          <form id="customForm">
+            <div class="form-grid">
+              <label>Type af testpunkt<select id="customType"></select></label>
+              <label>Placering i sekvensen<select id="customAfter"></select></label>
+              <label>Testpunkt<input id="customLabel" required></label>
+              <label><span id="customValueLabel">Procesværdi</span><input type="number" step="any" id="customValue" required></label>
+              <label class="wide">Forventet resultat<textarea id="customExpected" rows="2" required></textarea></label>
+            </div>
+            <div class="limit-add"><button type="submit" class="button button-primary">Tilføj til sekvens</button></div>
+          </form>
+        </details>
       </div>
-      <p id="sequenceSensor" class="hidden"></p>
-      <div id="testList" class="test-list"></div>
-      <details class="panel custom-point"><summary>Tilføj eget testpunkt</summary>
-        <form id="customForm">
-          <div class="form-grid">
-            <label>Type af testpunkt<select id="customType"></select></label>
-            <label>Placering i sekvensen<select id="customAfter"></select></label>
-            <label>Testpunkt<input id="customLabel" required></label>
-            <label><span id="customValueLabel">Procesværdi</span><input type="number" step="any" id="customValue" required></label>
-            <label class="wide">Forventet resultat<textarea id="customExpected" rows="2" required></textarea></label>
-          </div>
-          <div class="limit-add"><button type="submit" class="button button-primary">Tilføj til sekvens</button></div>
-        </form>
-      </details>
     </section>
 
     <section id="report" class="view" aria-labelledby="reportTitle">
       <div class="page-heading report-heading">
-        <div><p class="eyebrow">Dokumentation</p><h1 id="reportTitle">Testrapport</h1><p>Konfigurationen i rapporten er et øjebliksbillede af den aktuelle test.</p></div>
-        <div class="report-actions"><button id="exportBtn" class="button button-ghost">Eksportér JSON</button><label id="standaloneImport" class="button button-ghost file-button">Importér JSON<input id="importInput" type="file" accept="application/json"></label><button id="printBtn" class="button button-primary">Udskriv / PDF</button></div>
+        <h1 id="reportTitle" tabindex="-1">Testrapport</h1>
+        <div class="report-actions"><button id="exportBtn" type="button" class="button button-ghost">Eksportér JSON</button><label id="standaloneImport" class="button button-ghost file-button">Importér JSON<input id="importInput" type="file" accept="application/json"></label><button id="printBtn" type="button" class="button button-primary">Udskriv / PDF</button></div>
       </div>
-      <div id="reportContent" class="report-sheet"></div>
+      <div class="workspace-body report-workspace">
+        <p class="report-context">Konfigurationen i rapporten er et øjebliksbillede af den aktuelle test.</p>
+        <div id="reportContent" class="panel report-sheet"></div>
+      </div>
+    </section>
+
+    <section id="actions" class="view" aria-labelledby="actionsTitle">
+      <div class="page-heading">
+        <h1 id="actionsTitle" tabindex="-1">Aktionsliste</h1>
+        <button id="actionPrintBtn" type="button" class="button button-primary" disabled>Udskriv / PDF</button>
+      </div>
+      <div class="workspace-body action-workspace">
+        <div class="panel action-settings">
+          <label>Anlægsnavn<input id="actionListTitle" type="text" autocomplete="off" required></label>
+          <p id="actionListMessage" role="status" hidden></p>
+        </div>
+        <div id="actionListPreview" lang="nb" data-no-translate></div>
+      </div>
     </section>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=13"></script>
+  <script type="module" src="app.js?v=14"></script>
 </body>
 </html>

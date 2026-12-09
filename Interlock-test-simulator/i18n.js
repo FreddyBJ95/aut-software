@@ -119,6 +119,9 @@ export function addTranslations(translations) {
 addTranslations(simulationTranslations);
 addTranslations({
   'Testplan': ['Testplan', 'Test plan'],
+  'Aktionsliste': ['Aksjonsliste', 'Action list'],
+  'Anlægsnavn': ['Anleggsnavn', 'Plant name'],
+  'Ingen udgangstags i testplanen.': ['Ingen utgangstagger i testplanen.', 'No output tags in the test plan.'],
   'Find koblinger og testsekvenser fra både indgange og udgange.': [
     'Finn koblinger og testsekvenser fra både innganger og utganger.',
     'Find connections and test sequences from inputs or outputs.'
