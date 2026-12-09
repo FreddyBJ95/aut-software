@@ -39,4 +39,5 @@ img.brand-mark{object-fit:cover;padding:0;background:transparent}
 #limitsLive{margin-top:16px}.level-line{display:block;font-size:.85em;margin-top:3px}.test-observations{display:grid;gap:8px}.limit-report{margin-top:10px;border-top:1px solid var(--line);padding-top:8px;break-inside:avoid}.limit-report h4,.limit-report p{margin:4px 0}.trip-marker{flex-wrap:wrap}
 @media(max-width:560px){.limit-heading,.limit-add,.live-limit{padding:12px 16px}}
 
+.metric-grid [data-analog-simulator]:not(.hidden) ~ #singleState{grid-column:1/-1}
 .test-title span{white-space:pre-line}.custom-point{margin-top:16px}.custom-point summary{padding:15px 24px;font-weight:700;cursor:pointer}

@@ -10,18 +10,24 @@ import {
   validateProfile
 } from '../core.js';
 
-const instrument = {signalType:'4-20mA',processMin:0,processMax:10,rawMin:0,rawMax:27648,normalMin:2,normalMax:8};
+const instrument = {signalType:'4-20mA',processMin:0,processMax:10,normalMin:2,normalMax:8};
 
-test('9 bar maps to 90%, 18.4 mA and about 24883 raw', () => {
+test('9 bar maps to 90% and 18.4 mA with just the process and signal ranges', () => {
   const result = calculateFromProcess(9, instrument);
+  assert.equal(result.process, 9);
   assert.equal(result.percent, 90);
   assert.ok(Math.abs(result.signal - 18.4) < 1e-9);
-  assert.equal(Math.round(result.raw), 24883);
+  assert.deepEqual(Object.keys(result), ['process', 'percent', 'signal']);
+  const inverse = calculateFromField('signal', result.signal, instrument);
+  assert.ok(Math.abs(inverse.process - 9) < 1e-9);
+  assert.ok(Math.abs(calculateFromField('percent', 90, instrument).signal - 18.4) < 1e-9);
+  assert.ok(Number.isNaN(calculateFromField('raw', 100, instrument).process));
 });
 
 test('rising HH sequence crosses trip then reset in the correct direction', () => {
   const points = generateSequence(instrument,{level:'HH',direction:'rising',tripValue:9,resetValue:8.5},1);
   assert.deepEqual(points.map(p=>Number(p.processValue.toFixed(1))),[5,8.9,9,9.1,8.6,8.5,8.4]);
+  assert.ok(points.every(point => !Object.hasOwn(point, 'rawValue')));
 });
 
 test('falling LL sequence crosses trip then reset in the correct direction', () => {
@@ -50,7 +56,6 @@ test('normal start is chosen on the reset side when the normal range overlaps tr
 test('sequence refuses invalid scaling, reset order, and out-of-range test points', () => {
   const invalidCases = [
     [{ ...instrument, processMax: 0 }, rising, 1, /Procesmaksimum/],
-    [{ ...instrument, rawMax: 0 }, rising, 1, /PLC-råmaksimum/],
     [instrument, { ...rising, resetValue: 9.5 }, 1, /forkerte side/],
     [instrument, { ...rising, tripValue: 10 }, 1, /uden for måleområdet/],
     [instrument, rising, 0, /større end nul/],
@@ -66,12 +71,12 @@ test('sequence refuses invalid scaling, reset order, and out-of-range test point
   assert.ok(approach.processValue > rising.resetValue && approach.processValue < rising.tripValue);
 });
 
-test('digital contact state is binary, with opposite NO/NC states and no PLC raw scaling', () => {
+test('digital contact state is binary, with opposite NO/NC states', () => {
   const no = { signalType: 'digital-no' };
   const nc = { signalType: 'digital-nc' };
   assert.deepEqual([0, 1].map(value => calculateFromProcess(value, no).signal), [0, 1]);
   assert.deepEqual([0, 1].map(value => calculateFromProcess(value, nc).signal), [1, 0]);
-  assert.equal(calculateFromProcess(0, nc).raw, null);
+  assert.deepEqual(calculateFromProcess(0, nc), { process: 0, percent: 0, signal: 1 });
   assert.ok(Number.isNaN(calculateFromProcess(0.5, nc).signal));
   assert.equal(calculateFromField('signal', 0, nc).process, 1);
   assert.ok(Number.isNaN(calculateFromField('raw', 1, no).process));
@@ -81,7 +86,7 @@ test('digital contact state is binary, with opposite NO/NC states and no PLC raw
     const tripsOn = direction === 'rising' ? 1 : 0;
     assert.deepEqual(points.map(point => point.processValue), [1 - tripsOn, tripsOn, 1 - tripsOn]);
     assert.deepEqual(points.map(point => point.signalValue), [tripsOn, 1 - tripsOn, tripsOn]);
-    assert.ok(points.every(point => point.rawValue === null));
+    assert.ok(points.every(point => !Object.hasOwn(point, 'rawValue')));
   }
 });
 

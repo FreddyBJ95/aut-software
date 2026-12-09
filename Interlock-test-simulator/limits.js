@@ -65,7 +65,7 @@ export function buildSequence(instrument, lock, delta = lock.testDelta) {
     const calc = calculateFromProcess(value, instrument);
     points.push({
       id: 'tp-' + run + '-' + points.length, order: points.length + 1, label, focusLevel,
-      processValue: value, signalValue: calc.signal, rawValue: calc.raw,
+      processValue: value, signalValue: calc.signal,
       levelStates: Object.fromEntries(rules.map(r => [r.level, states[r.level].phase])),
       activated: rules.filter(r => states[r.level].phase === 'tripped' && !['tripped','ready-to-reset'].includes(previous[r.level]?.phase)).map(r => r.level),
       expectedResult:'', observedResult:'', status:'not-tested', comment:'', testedBy:'', testedAt:'',

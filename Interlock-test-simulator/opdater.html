@@ -64,7 +64,7 @@
       channel?.port1.close();
       channel = new MessageChannel();
       channel.port1.onmessage = event => {
-        if (service.controller === worker && event.data?.app === 'interlock' && event.data.release >= 11) finish(true);
+        if (service.controller === worker && event.data?.app === 'interlock' && event.data.release >= 12) finish(true);
       };
       worker.postMessage('interlock-release',[channel.port2]);
     }

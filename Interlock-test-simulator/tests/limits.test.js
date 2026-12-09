@@ -4,9 +4,9 @@ import {advanceLimits, buildSequence, validatePlan, rulesFor} from '../limits.js
 import {calculateFromProcess, generateSequence} from '../core.js';
 import {parseProject} from '../project.js';
 
-const sensor = {tag:'TT-101',signalType:'pt100',unit:'°C',processMin:-100,processMax:150,normalMin:20,normalMax:60,rawMin:null,rawMax:null};
+const sensor = {tag:'TT-101',signalType:'pt100',unit:'°C',processMin:-100,processMax:150,normalMin:20,normalMax:60};
 function limit(level,kind,tripValue,resetValue,delaySeconds=0,resetMode='automatic'){
-  return {level,kind,tripValue,resetValue,delaySeconds,resetMode,tag:'T'+level,expectedActions:'',expectedAlarm:'',direction:level.includes('H')?'rising':'falling'};
+  return {level,kind,tripValue,resetValue,delaySeconds,resetMode,tag:'T'+level,expectedActions:'',direction:level.includes('H')?'rising':'falling'};
 }
 const high=limit('H','alarm',80,75);
 const low=limit('L','alarm',0,5,1);
@@ -28,6 +28,7 @@ test('H alarm stays active through HH trip delay, release and manual reset',()=>
   assert.deepEqual(point(points,'HH','Manuel reset').levelStates,{HH:'normal',H:'tripped'});
   assert.deepEqual(point(points,'H','På resetgrænsen').levelStates,{HH:'normal',H:'normal'});
   assert.ok(points.every(p=>p.signalValue===calculateFromProcess(p.processValue,sensor).signal));
+  assert.ok(points.every(point => !Object.hasOwn(point, 'rawValue')));
 });
 
 test('four limits, cold Pt1000 and separate delays in both excursions',()=>{
@@ -83,7 +84,7 @@ test('legacy trip sequences retain their existing steps, and a single alarm is s
 test('functional checks preserve their placement and never masquerade as nominal RTD values',()=>{
   const points=buildSequence(sensor,lock);
   const fault={id:'custom-fault',order:2,label:'Ledningsbrud',checkType:'openCircuit',expectedResult:'Diagnostikalarm',
-    processValue:null,signalValue:null,rawValue:null,status:'passed',observedResult:'Registreret'};
+    processValue:null,signalValue:null,status:'passed',observedResult:'Registreret'};
   points.splice(1,0,fault);
   points.forEach((p,n)=>{p.order=n+1});
   const project={instrument:sensor,interlock:lock,points};

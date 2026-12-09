@@ -25,8 +25,7 @@ function digitalResult(actuation, instrument) {
   return {
     process: actuation,
     percent: actuation * 100,
-    signal: Number(instrument.signalType === 'digital-nc' ? !active : active),
-    raw: null
+    signal: Number(instrument.signalType === 'digital-nc' ? !active : active)
   };
 }
 
@@ -34,21 +33,20 @@ export function calculateFromProcess(value, instrument) {
   if (isDigital(instrument)) {
     return value === 0 || value === 1
       ? digitalResult(value, instrument)
-      : { process: NaN, percent: NaN, signal: NaN, raw: null };
+      : { process: NaN, percent: NaN, signal: NaN };
   }
   const range = signalRanges[instrument.signalType];
   const percent = linearScale(value, instrument.processMin, instrument.processMax, 0, 100);
   if (range?.r0) {
     const signal = resistance(value, range.r0);
     return Number.isFinite(signal)
-      ? { process: value, percent, signal, raw: null }
-      : { process: NaN, percent: NaN, signal: NaN, raw: null };
+      ? { process: value, percent, signal }
+      : { process: NaN, percent: NaN, signal: NaN };
   }
   return {
     process: value,
     percent,
-    signal: linearScale(percent, 0, 100, range?.min, range?.max),
-    raw: linearScale(percent, 0, 100, instrument.rawMin, instrument.rawMax)
+    signal: linearScale(percent, 0, 100, range?.min, range?.max)
   };
 }
 
@@ -60,7 +58,7 @@ export function calculateFromField(field, value, instrument) {
       const actuation = instrument.signalType === 'digital-nc' ? 1 - value : value;
       return digitalResult(actuation, instrument);
     }
-    return { process: NaN, percent: NaN, signal: NaN, raw: null };
+    return { process: NaN, percent: NaN, signal: NaN };
   }
   const range = signalRanges[instrument.signalType];
   if (range?.r0) {
@@ -68,15 +66,13 @@ export function calculateFromField(field, value, instrument) {
       : field === 'percent' ? linearScale(value, 0, 100, instrument.processMin, instrument.processMax) : NaN;
     return calculateFromProcess(process, instrument);
   }
-  let percent;
+  let percent = NaN;
   if (field === 'percent') percent = value;
   if (field === 'signal') percent = linearScale(value, range?.min, range?.max, 0, 100);
-  if (field === 'raw') percent = linearScale(value, instrument.rawMin, instrument.rawMax, 0, 100);
   return {
     process: linearScale(percent, 0, 100, instrument.processMin, instrument.processMax),
     percent,
-    signal: linearScale(percent, 0, 100, range?.min, range?.max),
-    raw: linearScale(percent, 0, 100, instrument.rawMin, instrument.rawMax)
+    signal: linearScale(percent, 0, 100, range?.min, range?.max)
   };
 }
 
@@ -114,16 +110,13 @@ function canReset(value, interlock, instrument) {
 export function validateInstrument(instrument) {
   if (!instrument || !Object.hasOwn(signalRanges, instrument.signalType)) return 'Vælg en gyldig signaltype';
   if (isDigital(instrument)) return null;
-  const { processMin, processMax, rawMin, rawMax } = instrument;
+  const { processMin, processMax } = instrument;
   if (!Number.isFinite(processMax - processMin) || !(processMin < processMax)
     || ![processMin, processMax].every(Number.isFinite)) {
     return 'Procesmaksimum skal være større end procesminimum';
   }
   if (signalRanges[instrument.signalType].r0) {
     return processMin >= -200 && processMax <= 850 ? null : 'Temperaturområdet skal ligge mellem −200 og 850 °C';
-  }
-  if (![rawMin, rawMax].every(Number.isSafeInteger) || rawMax <= rawMin) {
-    return 'PLC-råmaksimum skal være større end PLC-råminimum';
   }
   return null;
 }
@@ -259,7 +252,6 @@ export function generateSequence(instrument, interlock, deltaPercent = 1) {
       label,
       processValue,
       signalValue: calc.signal,
-      rawValue: calc.raw,
       expectedResult,
       ...(holdSeconds === undefined ? {} : { holdSeconds }),
       observedResult: '',

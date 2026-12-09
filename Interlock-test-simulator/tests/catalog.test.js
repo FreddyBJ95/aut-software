@@ -96,6 +96,25 @@ test('workspace JSON round-trips the relation and full result record', () => {
   assert.deepEqual(sequencesForTag(imported, output.id), sequencesForTag(imported, input.id));
 });
 
+test('older workspace projects normalize obsolete fields on both tag views', () => {
+  const legacy = withSequence();
+  const saved = legacy.sequences[0].project;
+  saved.instrument.rawMin = 0;
+  saved.instrumentSnapshot.rawMax = 27648;
+  saved.points[0].rawValue = 24883;
+  saved.interlock.expectedAlarm = 'Gammel alarmtekst';
+  saved.interlock.expectedActions = 'Gammel aktion';
+
+  const imported = parseCatalog(JSON.stringify(legacy));
+  const byInput = sequencesForTag(imported, input.id)[0].project;
+  const byOutput = sequencesForTag(imported, output.id)[0].project;
+  assert.equal(byInput, byOutput);
+  assert.equal(byInput.interlock.expectedActions, 'Gammel alarmtekst\nGammel aktion');
+  assert.equal(Object.hasOwn(byInput.instrument, 'rawMin'), false);
+  assert.equal(Object.hasOwn(byInput.instrumentSnapshot, 'rawMax'), false);
+  assert.equal(Object.hasOwn(byInput.points[0], 'rawValue'), false);
+});
+
 test('linked sequences require the current and recorded instrument to match the input tag', () => {
   const catalog = withSequence();
   for (const key of ['instrument', 'instrumentSnapshot']) {

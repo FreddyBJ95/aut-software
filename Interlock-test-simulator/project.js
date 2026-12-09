@@ -37,24 +37,29 @@ function isDate(value) {
 }
 
 function readInstrument(value, field) {
+  const { rawMin, rawMax, ...saved } = readRecord(value, field);
   const instrument = {
     description: '', location: '', unit: '', comment: '', normalMin: null, normalMax: null,
-    ...readRecord(value, field)
+    ...saved
   };
   readTextFields(instrument, ['tag', 'description', 'location', 'unit', 'comment'], field);
   requireField(typeof instrument.signalType === 'string' && Object.hasOwn(signalRanges, instrument.signalType), `${field}.signalType`);
-  if (signalRanges[instrument.signalType].r0) {
-    instrument.rawMin ??= null;
-    instrument.rawMax ??= null;
-    instrument.unit = '°C';
-  }
-  readNumericFields(instrument, ['processMin', 'processMax', 'rawMin', 'rawMax', 'normalMin', 'normalMax'], field);
+  if (signalRanges[instrument.signalType].r0) instrument.unit = '°C';
+  readNumericFields(instrument, ['processMin', 'processMax', 'normalMin', 'normalMax'], field);
   return instrument;
 }
 
+function readExpectedActions(value, field) {
+  const { expectedAlarm = '', expectedActions = '', ...rule } = value;
+  readTextFields({ expectedAlarm, expectedActions }, ['expectedAlarm', 'expectedActions'], field);
+  const alarm = expectedAlarm.trim();
+  if (!alarm || alarm === expectedActions.trim()) return { ...rule, expectedActions };
+  return { ...rule, expectedActions: expectedActions.trim() ? `${alarm}\n${expectedActions}` : alarm };
+}
+
 function readInterlock(value, field) {
-  const interlock = { delaySeconds: null, expectedAlarm: '', expectedActions: '', ...readRecord(value, field) };
-  readTextFields(interlock, ['tag', 'expectedAlarm', 'expectedActions'], field);
+  const interlock = { delaySeconds: null, ...readExpectedActions(readRecord(value, field), field) };
+  readTextFields(interlock, ['tag'], field);
   requireField(['L', 'LL', 'H', 'HH'].includes(interlock.level), `${field}.level`);
   requireField(['rising', 'falling'].includes(interlock.direction), `${field}.direction`);
   requireField(['manual', 'automatic'].includes(interlock.resetMode), `${field}.resetMode`);
@@ -64,12 +69,12 @@ function readInterlock(value, field) {
     requireField(Array.isArray(interlock.extraLimits) && interlock.extraLimits.length <= 3, field + '.extraLimits');
     interlock.extraLimits = interlock.extraLimits.map((entry,index) => {
       const key = field + '.extraLimits[' + index + ']';
-      const rule = readRecord(entry,key);
+      const rule = readExpectedActions(readRecord(entry,key), key);
       requireField(levels.includes(rule.level) && ['trip','alarm'].includes(rule.kind) && rule.direction === directionFor(rule.level), key);
       requireField(['manual','automatic'].includes(rule.resetMode),key);
       readNumericFields(rule,['tripValue','resetValue','delaySeconds'],key);
-      readTextFields(rule,['tag','expectedAlarm','expectedActions'],key);
-      return {...rule};
+      readTextFields(rule,['tag'],key);
+      return rule;
     });
   }
   return interlock;
@@ -80,26 +85,29 @@ function readPoints(value, range) {
   const ids = new Set();
   return value.map((entry, index) => {
     const field = `points[${index}]`;
-    const point = { observedResult: '', comment: '', testedBy: '', testedAt: '', ...readRecord(entry, field) };
+    const { rawValue, legacyDigitalPoint, ...saved } = readRecord(entry, field);
+    const point = { observedResult: '', comment: '', testedBy: '', testedAt: '', ...saved };
     readTextFields(point, ['id', 'label', 'expectedResult', 'observedResult', 'comment', 'testedBy'], field);
     requireField(point.id.trim() && !ids.has(point.id), `${field}.id`);
     ids.add(point.id);
     requireField(Number.isSafeInteger(point.order) && point.order > 0, `${field}.order`);
     if (point.checkType !== undefined) {
       requireField(Object.hasOwn(functionalChecks, point.checkType), field + '.checkType');
-      requireField([point.processValue, point.signalValue, point.rawValue].every(v => v === null), field);
+      requireField(point.processValue === null && point.signalValue === null, field);
       requireField(point.levelStates === undefined, field + '.levelStates');
     } else {
       requireField(Number.isFinite(point.processValue), `${field}.processValue`);
       requireField(Number.isFinite(point.signalValue), `${field}.signalValue`);
-      requireField(Number.isFinite(point.rawValue) || ((range.digital || range.r0) && point.rawValue === null), `${field}.rawValue`);
       if (range.r0) {
         const nominal = resistance(point.processValue, range.r0);
-        requireField(point.rawValue === null && Math.abs(point.signalValue - nominal) <= 0.005001, field);
+        requireField(Math.abs(point.signalValue - nominal) <= 0.005001, field);
       }
-      if (range.digital && point.rawValue === null) {
-        requireField([0, 1].includes(point.processValue), `${field}.processValue`);
-        requireField([0, 1].includes(point.signalValue), `${field}.signalValue`);
+      if (range.digital) {
+        const binary = [0, 1].includes(point.processValue) && [0, 1].includes(point.signalValue);
+        const legacy = Number.isFinite(rawValue) || legacyDigitalPoint === true;
+        requireField(binary || legacy, field);
+        // Older digital plans used analog process values. Keep them readable on later imports.
+        if (!binary) point.legacyDigitalPoint = true;
       }
     }
     if (point.levelStates !== undefined) {

@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=11">
+  <link rel="stylesheet" href="styles.css?v=12">
   <link rel="stylesheet" href="catalog.css">
   <title>Interlock Test Simulator</title>
 </head>
@@ -68,8 +68,6 @@
           <label data-analog-profile>Procesminimum<input id="processMin" type="number" step="any" value="0"></label>
           <label data-analog-profile>Procesmaksimum<input id="processMax" type="number" step="any" value="10"></label>
           <label data-analog-profile>Enhed<input id="unit" value="bar" autocomplete="off"></label>
-          <label data-plc-raw>PLC råminimum<input id="rawMin" type="number" step="1" value="0"></label>
-          <label data-plc-raw>PLC råmaksimum<input id="rawMax" type="number" step="1" value="27648"></label>
           <label data-analog-profile>Normalt min. <span class="optional">valgfrit</span><input id="normalMin" type="number" step="any" value="2"></label>
           <label data-analog-profile>Normalt maks. <span class="optional">valgfrit</span><input id="normalMax" type="number" step="any" value="8"></label>
           <label class="wide">Kommentar <span class="optional">valgfrit</span><textarea id="instrumentComment" rows="2" placeholder="Kalibrerings- eller projektbemærkning"></textarea></label>
@@ -88,8 +86,8 @@
           <label>Forsinkelse (sek.)<input id="delaySeconds" type="number" min="0" step="any" value="2"></label>
           <label>Resettype<select id="resetMode"><option value="manual">Manuel</option><option value="automatic">Automatisk</option></select></label>
           <label data-analog-profile>Afstand omkring grænse (% span)<input id="testDelta" type="number" min="0.1" step="any" value="1"></label>
-          <label class="wide">Forventet alarm<input id="expectedAlarm" value="Højt tryk — HH alarm" autocomplete="off"></label>
-          <label class="wide">Forventede handlinger<textarea id="expectedActions" rows="2">Stop P-101, luk XV-101, blokér genstart</textarea></label>
+          <label class="wide">Forventet handling<textarea id="expectedActions" rows="2">Højt tryk — HH alarm
+Stop P-101, luk XV-101, blokér genstart</textarea></label>
         </div>
         <section id="extraSection" class="extra-section" aria-labelledby="limitsHeading">
           <div class="panel-heading"><h2 id="limitsHeading">Flere alarm- og tripgrænser</h2></div>
@@ -121,7 +119,6 @@
         <div class="metric-grid">
           <label class="metric-card accent" data-analog-simulator><span>Indstil kalibrator til</span><div><input id="signalValue" type="number" step="any" aria-label="Fysisk signal"><b id="signalUnit">mA</b></div><small id="calibratorHint">Ekstern kalibrator</small></label>
           <label class="metric-card" data-analog-simulator><span>Procent af span</span><div><input id="percentValue" type="number" step="any" aria-label="Procent"><b>%</b></div><small id="percentHint">Inden for måleområde</small></label>
-          <label class="metric-card" data-plc-raw><span>PLC råværdi</span><div><input id="rawValue" type="number" step="1" aria-label="PLC råværdi"><b>RAW</b></div><small id="rawHint">0–27.648</small></label>
           <div id="contactCard" class="metric-card accent status-card hidden"><span>Kontaktstilling</span><strong id="contactState">—</strong></div>
           <div id="singleState" class="metric-card status-card"><span>Forventet interlock</span><strong id="interlockState" aria-live="polite">—</strong><small id="interlockDetail"></small><button id="manualResetBtn" type="button" class="button button-ghost hidden" disabled>Simulér manuel reset</button></div>
         </div>
@@ -136,7 +133,7 @@
       </div>
       <div id="safetyConfirm" class="panel safety-confirm">
         <div><span class="safety-icon">!</span><div><h2>Bekræft før teststart</h2><p>Godkendt procedure, korrekt arbejdsområde og ansvarlig tekniker skal være på plads.</p></div></div>
-        <label class="check"><input id="safetyCheck" type="checkbox"><span id="confirmSignal">Jeg har verificeret instrumentområde, signaltype og PLC-råområde.</span><span id="confirmRtd" class="hidden">Jeg har verificeret følertype, temperaturområde og målepunkt.</span></label>
+        <label class="check"><input id="safetyCheck" type="checkbox"><span id="confirmSignal">Jeg har verificeret instrumentområde og signaltype.</span><span id="confirmRtd" class="hidden">Jeg har verificeret følertype, temperaturområde og målepunkt.</span></label>
       </div>
       <p id="sequenceSensor" class="hidden"></p>
       <div id="testList" class="test-list"></div>
@@ -164,6 +161,6 @@
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=11"></script>
+  <script type="module" src="app.js?v=12"></script>
 </body>
 </html>

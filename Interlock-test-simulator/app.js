@@ -11,8 +11,8 @@ import { catalogTranslations, mountCatalog } from './catalog-ui.js';
 const STORAGE_KEY = 'interlock-test-simulator-v1';
 const CATALOG_KEY = 'interlock-test-catalog-v1';
 const LOCALE_KEY = 'interlock-test-locale';
-const defaultInstrument = {tag:'PT-101',description:'Tryktransmitter',location:'Proceslinje 1',signalType:'4-20mA',processMin:0,processMax:10,unit:'bar',rawMin:0,rawMax:27648,normalMin:2,normalMax:8,comment:''};
-const defaultInterlock = {tag:'PSHH-101',level:'HH',direction:'rising',tripValue:9,resetValue:8.5,delaySeconds:2,resetMode:'manual',expectedAlarm:'Højt tryk — HH alarm',expectedActions:'Stop P-101, luk XV-101, blokér genstart',testDelta:1};
+const defaultInstrument = {tag:'PT-101',description:'Tryktransmitter',location:'Proceslinje 1',signalType:'4-20mA',processMin:0,processMax:10,unit:'bar',normalMin:2,normalMax:8,comment:''};
+const defaultInterlock = {tag:'PSHH-101',level:'HH',direction:'rising',tripValue:9,resetValue:8.5,delaySeconds:2,resetMode:'manual',expectedActions:'Højt tryk — HH alarm\nStop P-101, luk XV-101, blokér genstart',testDelta:1};
 
 function initialState(){
   const base={instrument:{...defaultInstrument},interlock:{...defaultInterlock},points:[],safetyConfirmed:false,simulatorValue:9,locale:'da',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
@@ -49,6 +49,8 @@ const fmt=(value,digits=2,maxDigits=digits)=>Number.isFinite(value)
   : '—';
 const formatDate=value=>value?new Intl.DateTimeFormat(numberLocale(),{dateStyle:'short',timeStyle:'short'}).format(new Date(value)):'—';
 const translateExpected=text=>t(text).replace('trip forventet',t('trip forventet')).replace('aktiv — handlinger udført',t('aktiv — handlinger udført')).replace('fortsat aktiv',t('fortsat aktiv'));
+const actionLines=text=>String(text??'').split('\n').map(t);
+const reportAction=text=>actionLines(text).map(esc).join('<br>');
 
 function readCatalog() {
   const stored = localStorage.getItem(CATALOG_KEY);
@@ -125,11 +127,11 @@ function createLinkedSequence({ linkId, name }) {
     const input = findTag(current, link.inputId);
     const instrument = {
       ...defaultInstrument, tag: input.tag, description: input.description, location: '', unit: '',
-      processMin: null, processMax: null, rawMin: null, rawMax: null, normalMin: null, normalMax: null
+      processMin: null, processMax: null, normalMin: null, normalMax: null
     };
     const interlock = {
       ...defaultInterlock, tag: '', tripValue: null, resetValue: null, delaySeconds: 0,
-      expectedAlarm: '', expectedActions: ''
+      expectedActions: ''
     };
     const timestamp = new Date().toISOString();
     return addSequence(current, { id, linkId, name, project: {
@@ -185,9 +187,9 @@ function showView(id) {
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
-const instrumentFields=['tag','description','location','signalType','processMin','processMax','unit','rawMin','rawMax','normalMin','normalMax'];
-const interlockFields=['interlockTag','level','direction','tripValue','resetValue','delaySeconds','resetMode','expectedAlarm','expectedActions','testDelta'];
-const numericFields=new Set(['processMin','processMax','rawMin','rawMax','normalMin','normalMax','tripValue','resetValue','delaySeconds','testDelta']);
+const instrumentFields=['tag','description','location','signalType','processMin','processMax','unit','normalMin','normalMax'];
+const interlockFields=['interlockTag','level','direction','tripValue','resetValue','delaySeconds','resetMode','expectedActions','testDelta'];
+const numericFields=new Set(['processMin','processMax','normalMin','normalMax','tripValue','resetValue','delaySeconds','testDelta']);
 
 function populateForms(){
   renderExtraLimits();
@@ -206,7 +208,7 @@ function validateProfile(){
 }
 
 const simulationSettings = new Set([
-  'signalType', 'processMin', 'processMax', 'rawMin', 'rawMax',
+  'signalType', 'processMin', 'processMax',
   'kind', 'level', 'direction', 'tripValue', 'resetValue', 'resetMode', 'delaySeconds'
 ]);
 
@@ -219,13 +221,13 @@ function configureRtd(previousType) {
     const isStarter = Object.entries(defaultInstrument).every(([key, val]) =>
       key === 'signalType' || i[key] === val || (typeof val === 'string' && i[key] === t(val))
     ) && Object.entries(defaultInterlock).every(([key, val]) =>
-      lock[key] === val || (typeof val === 'string' && lock[key] === t(val))
+      lock[key] === val || (key === 'expectedActions' && lock[key] === actionLines(val).join('\n'))
     );
     if (isStarter && !lock.extraLimits?.length && kindOf(lock)==='trip') {
       Object.assign(i, {tag:'TT-101', description:t('Temperaturmåling'), processMax:150, normalMin:20, normalMax:60});
-      Object.assign(lock, {tag:'TSHH-101', tripValue:100, resetValue:90, expectedAlarm:t('Høj temperatur — HH alarm'), expectedActions:''});
+      Object.assign(lock, {tag:'TSHH-101', tripValue:100, resetValue:90, expectedActions:t('Høj temperatur — HH alarm')});
       lock.extraLimits = [{level:'H', kind:'alarm', tag:'TAH-101', direction:'rising', tripValue:80, resetValue:75,
-        delaySeconds:0, resetMode:'automatic', expectedAlarm:'', expectedActions:''}];
+        delaySeconds:0, resetMode:'automatic', expectedActions:''}];
       state.simulatorValue = (i.normalMin + i.normalMax) / 2;
     } else {
       i.previousProcessUnit = i.unit;
@@ -291,7 +293,6 @@ const simulatorInputs = {
   processValue: 'process',
   percentValue: 'percent',
   signalValue: 'signal',
-  rawValue: 'raw',
   processSlider: 'process',
   actuationValue: 'process'
 };
@@ -349,7 +350,6 @@ function renderSimulator(source) {
   const validInstrument = !validateInstrument(instrument);
   $('unit').readOnly = rtd;
   $('rtdHint').classList.toggle('hidden', !rtd);
-  document.querySelectorAll('[data-plc-raw]').forEach(el => el.classList.toggle('hidden', digital || rtd));
   $('calibratorHint').textContent = rtd ? range.label + ' · IEC 60751' : t('Ekstern kalibrator');
   const process = digital && ![0, 1].includes(state.simulatorValue)
     ? Number(interlock.direction === 'falling')
@@ -382,16 +382,14 @@ function renderSimulator(source) {
     const multiple = usesLimitPlan(instrument,interlock);
     $('markerLabel').textContent=t(multiple?'Grænser':'Trip');
     $('tripMarkerText').textContent=multiple?rulesFor(instrument,interlock).map(r=>r.level+' '+fmt(r.tripValue,0,4)+' '+instrument.unit).join(' · '):fmt(interlock.tripValue)+' '+instrument.unit;
-    $('rawHint').textContent = `${fmt(instrument.rawMin, 0)}–${fmt(instrument.rawMax, 0)}`;
     $('percentHint').textContent = Number.isFinite(calc?.percent)
       ? t(calc.percent < 0 ? 'Underrange' : calc.percent > 100 ? 'Overrange' : 'Inden for måleområde')
       : '—';
     const values = { processValue: calc?.process, processSlider: calc?.process,
-      percentValue: calc?.percent, signalValue: calc?.signal, rawValue: calc?.raw };
+      percentValue: calc?.percent, signalValue: calc?.signal };
     for (const [id, value] of Object.entries(values)) {
       if (id === source || (id === 'processSlider' && !Number.isFinite(value))) continue;
-      const displayValue = id === 'rawValue' ? Math.round(value) : Number(value?.toPrecision(12));
-      $(id).value = Number.isFinite(value) ? String(displayValue) : '';
+      $(id).value = Number.isFinite(value) ? String(Number(value.toPrecision(12))) : '';
     }
   }
   refreshInterlock(calc?.process);
@@ -442,7 +440,7 @@ function renderExtraLimits() {
       ${field('tag','Tag')}<label>${t('Funktion')}<select data-key="kind">${options([['alarm','Alarm'],['trip','Trip']],r.kind)}</select></label>
       ${field('tripValue','Aktiveringsgrænse','number',instrument.unit)}${field('resetValue','Resetgrænse','number',instrument.unit)}
       ${field('delaySeconds','Forsinkelse (sek.)','number')}<label>${t('Resettype')}<select data-key="resetMode">${options([['automatic','Automatisk'],['manual','Manuel']],r.resetMode)}</select></label>
-      ${field('expectedAlarm','Forventet alarm')}${field('expectedActions','Forventede handlinger')}</div></div>`;
+      <label class="wide">${t('Forventet handling')}<textarea data-key="expectedActions" rows="2">${esc(r.expectedActions)}</textarea></label></div></div>`;
   }).join('');
 }
 function resetLive() {
@@ -460,7 +458,7 @@ function bindLimits() {
     const level=$('newLevel').value;
     if(!levels.includes(level)) return;
     (state.interlock.extraLimits ??= []).push({level,kind:level.length===1?'alarm':'trip',direction:directionFor(level),
-      tag:'',tripValue:null,resetValue:null,delaySeconds:0,resetMode:level.length===1?'automatic':'manual',expectedAlarm:'',expectedActions:''});
+      tag:'',tripValue:null,resetValue:null,delaySeconds:0,resetMode:level.length===1?'automatic':'manual',expectedActions:''});
     limitsEdited(true);
     $('extraLimits').lastElementChild.querySelector('[data-key="tripValue"]').focus();
   });
@@ -505,8 +503,7 @@ function expectedAt(p, instrument, lock) {
   const rules=rulesFor(instrument,lock);
   const lines=rules.map(r=>roleTitle(r)+' · '+phaseText(p.levelStates[r.level],r));
   for(const r of rules.filter(r=>p.activated.includes(r.level))){
-    if(r.expectedAlarm)lines.push(r.level+' · '+t(r.expectedAlarm));
-    if(r.expectedActions)lines.push(r.level+' · '+t(r.expectedActions));
+    for(const action of actionLines(r.expectedActions).filter(Boolean)) lines.push(r.level+' · '+action);
   }
   return lines.join('\n');
 }
@@ -532,7 +529,7 @@ function reportLimits(i,lock) {
   return '<div class="report-section"><h3>'+t('Alarm- og tripgrænser')+'</h3>'+rulesFor(i,lock).map(r=>
     `<section class="limit-report"><h4>${esc(roleTitle(r))}${r.tag?' · '+esc(r.tag):''}</h4><p>${t('Aktiveringsgrænse')} ${format(r.tripValue)} · ${t('Resetgrænse')} ${format(r.resetValue)}</p>
     <p>${t(r.direction==='rising'?'Stigende':'Faldende')} · ${fmt(r.delaySeconds??0,0,6)} s · ${t(r.resetMode==='manual'?'Manuel reset':'Automatisk reset')}</p>
-    ${r.expectedAlarm?'<p>'+t('Forventet alarm')+' · '+esc(t(r.expectedAlarm))+'</p>':''}${r.expectedActions?'<p>'+t('Forventede handlinger')+' · '+esc(t(r.expectedActions))+'</p>':''}</section>`
+    ${r.expectedActions?'<p><b>'+t('Forventet handling')+'</b><br>'+reportAction(r.expectedActions)+'</p>':''}</section>`
   ).join('')+'</div>';
 }
 
@@ -551,7 +548,7 @@ function pointInput(point, instrument) {
   if (point.checkType) return esc(t(functionalChecks[point.checkType]));
   if (range.r0) return fmt(point.processValue, 2, 10) + ' °C<br><small>' + ohms(point.signalValue) + ' Ω</small>' + holdText(point);
   const digital = range.digital;
-  const values = digital && point.rawValue === null
+  const values = digital && !point.legacyDigitalPoint
     ? `${actuationLabel(point.processValue)} · ${contactLabel(point.signalValue)}`
     : `${fmt(point.processValue, 2, 10)} ${esc(instrument.unit)}<br><small>${fmt(point.signalValue, 2, 10)} ${esc(t(signalRanges[instrument.signalType]?.unit || ''))}</small>`;
   return values + holdText(point);
@@ -608,12 +605,12 @@ function bindSequence(){
     const processValue = checkType ? null : numericValue($('customValue'));
     if (!label || !expected || (!checkType && (processValue === null || !$('customValue').checkValidity())))
       return showToast('Udfyld de obligatoriske felter');
-    const calc = checkType ? {signal:null,raw:null} : calculateFromProcess(processValue,i);
+    const calc = checkType ? null : calculateFromProcess(processValue,i);
     if (!checkType && !Number.isFinite(calc.signal)) return showToast('Kontrollér måleområdet');
     const after = $('customAfter').value;
     const position = after === ':start' ? 0 : after ? state.points.findIndex(p=>p.id===after)+1 : state.points.length;
     state.points.splice(position,0,{id:'custom-'+crypto.randomUUID(),order:position+1,label,processValue,
-      signalValue:calc.signal,rawValue:calc.raw,...(checkType ? {checkType} : {}),
+      signalValue:calc?.signal??null,...(checkType ? {checkType} : {}),
       expectedResult:expected,observedResult:'',status:'not-tested',comment:'',testedBy:'',testedAt:''});
     state.points.forEach((p,n)=>{p.order=n+1});
     save();$('customForm').reset();$('customForm').closest('details').open=false;renderSequence();showToast('Testpunkt tilføjet');
@@ -638,7 +635,7 @@ function statusLabel(status){return t(status==='passed'?'BESTÅET':status==='fai
 function renderReport(){
   const i=state.instrumentSnapshot||state.instrument;const lock=state.interlockSnapshot||state.interlock;const status=overallStatus(state.points);const completed=state.points.filter(p=>p.status!=='not-tested').length;
   const multi=usesLimitPlan(i,lock);
-  const digital = signalRanges[i.signalType]?.digital && state.points.every(point => point.rawValue === null);
+  const digital = signalRanges[i.signalType]?.digital && !state.points.some(point => point.legacyDigitalPoint);
   const limitSummary = digital
     ? `<div><span>Trip</span><b>${actuationLabel(Number(lock.direction === 'rising'))}</b></div><div><span>Reset</span><b>${actuationLabel(Number(lock.direction === 'falling'))}</b></div>`
     : `<div><span>Trip</span><b>${fmt(lock.tripValue, 2, 10)} ${esc(i.unit)}</b></div><div><span>Reset</span><b>${fmt(lock.resetValue, 2, 10)} ${esc(i.unit)}</b></div>`;
@@ -647,8 +644,7 @@ function renderReport(){
   const rtdLimits = rtd ? ['tripValue','resetValue'].map((key,index) =>
     `<div><span>${index === 0 ? 'Trip' : 'Reset'}</span><b>${fmt(lock[key], 2, 10)} °C<br>${resistanceAt(lock[key])}</b></div>`
   ).join('') : '';
-  const plcSummary = digital || rtd ? '' : `<div><span>PLC råområde</span><b>${fmt(i.rawMin, 0)}–${fmt(i.rawMax, 0)}</b></div>`;
-  const rangeSummary = digital ? '' : `<div><span>Måleområde</span><b>${fmt(i.processMin, 2, 10)}–${fmt(i.processMax, 2, 10)} ${esc(i.unit)}</b></div>` + plcSummary;
+  const rangeSummary = digital ? '' : `<div><span>Måleområde</span><b>${fmt(i.processMin, 2, 10)}–${fmt(i.processMax, 2, 10)} ${esc(i.unit)}</b></div>`;
   const inputHeaders = rtd ? '<th>Temperatur (°C)</th><th>Modstand (Ω)</th>' : '<th>Input</th>';
   const inputCells = point => point.checkType
     ? '<td'+(rtd?' colspan="2"':'')+'>'+pointInput(point,i)+'</td>'
@@ -656,7 +652,7 @@ function renderReport(){
     : `<td>${pointInput(point,i)}</td>`;
   $('reportContent').innerHTML=`<div class="report-top"><div><p class="eyebrow">Interlock testprotokol</p><h2>${esc(i.tag)} · ${esc(lock.tag)}</h2><p>${esc(t(i.description))}${i.location?' — '+esc(t(i.location)):''}</p></div><span class="overall ${status}">${statusLabel(status)}</span></div>
   <div class="report-meta"><div><span>Signal</span><b>${esc(signalRanges[i.signalType]?.label||i.signalType)}${rtd ? ' · IEC 60751' : ''}</b></div>${rangeSummary}<div><span>Gennemført</span><b>${completed} ${t('af')} ${state.points.length}</b></div></div>
-  ${multi ? reportLimits(i,lock) : `<div class="report-section"><h3>Interlockdefinition</h3><div class="report-meta"><div><span>Niveau / retning</span><b>${esc(lock.level)} · ${t(lock.direction==='rising'?'Stigende':'Faldende')}</b></div>${rtd ? rtdLimits : limitSummary}<div><span>Resettype</span><b>${t(lock.resetMode==='manual'?'Manuel':'Automatisk')}</b></div><div><span>Forsinkelse (sek.)</span><b>${fmt(lock.delaySeconds, 0, 10)}</b></div></div><p><b>${t('Forventet alarm')}:</b> ${esc(t(lock.expectedAlarm))}</p><p><b>${t('Forventede handlinger')}:</b> ${esc(t(lock.expectedActions))}</p></div>`}
+  ${multi ? reportLimits(i,lock) : `<div class="report-section"><h3>Interlockdefinition</h3><div class="report-meta"><div><span>Niveau / retning</span><b>${esc(lock.level)} · ${t(lock.direction==='rising'?'Stigende':'Faldende')}</b></div>${rtd ? rtdLimits : limitSummary}<div><span>Resettype</span><b>${t(lock.resetMode==='manual'?'Manuel':'Automatisk')}</b></div><div><span>Forsinkelse (sek.)</span><b>${fmt(lock.delaySeconds, 0, 10)}</b></div></div><p><b>${t('Forventet handling')}</b><br>${reportAction(lock.expectedActions)}</p></div>`}
   <div class="report-section"><h3>Testresultater</h3><table class="report-table"><thead><tr><th>Punkt</th>${inputHeaders}<th>Forventet</th><th>Observeret</th><th>Tekniker / tid</th><th>Status</th></tr></thead><tbody>${state.points.map(p=>`<tr><td><b>${esc(pointTitle(p))}</b></td>${inputCells(p)}<td>${esc(expectedAt(p,i,lock)).replaceAll('\n','<br>')}</td><td>${reportObserved(p,i)}</td><td>${esc(p.testedBy)||'—'}<br>${formatDate(p.testedAt)}</td><td><b>${statusLabel(p.status)}</b></td></tr>`).join('')}</tbody></table></div>
   `;
   const context = linkedContext();
@@ -819,19 +815,21 @@ function localizePresetData(locale){
   const presets={
     description:{da:'Tryktransmitter',no:'Trykktransmitter',en:'Pressure transmitter'},
     location:{da:'Proceslinje 1',no:'Prosesslinje 1',en:'Process line 1'},
-    expectedAlarm:{da:'Højt tryk — HH alarm',no:'Høyt trykk — HH-alarm',en:'High pressure — HH alarm'},
-    expectedActions:{da:'Stop P-101, luk XV-101, blokér genstart',no:'Stopp P-101, lukk XV-101, blokker omstart',en:'Stop P-101, close XV-101, inhibit restart'}
   };
   for (const [field, values] of [
-    ['description', {da:'Temperaturmåling',no:'Temperaturmåling',en:'Temperature measurement'}],
-    ['expectedAlarm', {da:'Høj temperatur — HH alarm',no:'Høy temperatur — HH-alarm',en:'High temperature — HH alarm'}]
+    ...Object.entries(presets),
+    ['description', {da:'Temperaturmåling',no:'Temperaturmåling',en:'Temperature measurement'}]
   ]) {
-    const target = field === 'description' ? state.instrument : state.interlock;
-    if (Object.values(values).includes(target[field])) target[field] = values[locale];
+    if (Object.values(values).includes(state.instrument[field])) state.instrument[field] = values[locale];
   }
-  for(const [field,values] of Object.entries(presets)){
-    const target=field.startsWith('expected')?state.interlock:state.instrument;
-    if(Object.values(values).includes(target[field]))target[field]=values[locale];
+  const pressureActions = {
+    da: defaultInterlock.expectedActions,
+    no: 'Høyt trykk — HH-alarm\nStopp P-101, lukk XV-101, blokker omstart',
+    en: 'High pressure — HH alarm\nStop P-101, close XV-101, inhibit restart'
+  };
+  const temperatureActions = {da:'Høj temperatur — HH alarm',no:'Høy temperatur — HH-alarm',en:'High temperature — HH alarm'};
+  for (const values of [pressureActions, temperatureActions]) {
+    if (Object.values(values).includes(state.interlock.expectedActions)) state.interlock.expectedActions = values[locale];
   }
 }
 function rememberLocale() {

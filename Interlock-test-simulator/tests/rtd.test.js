@@ -4,12 +4,12 @@ import {calculateFromField,calculateFromProcess,generateSequence,advanceSimulati
 import {parseProject} from '../project.js';
 
 for (const [type,factor] of [['pt100',1],['pt1000',10]]) {
-  const instrument={tag:'TT-101', signalType:type, unit:'°C', processMin:-200, processMax:850, normalMin:null, normalMax:null, rawMin:null, rawMax:null};
+  const instrument={tag:'TT-101', signalType:type, unit:'°C', processMin:-200, processMax:850, normalMin:null, normalMax:null};
   test(type+' temperature, resistance, percentage and domain',()=>{
     for(const [temp,ohms] of [[-200,18.52008],[-100,60.25584],[0,100],[100,138.5055],[850,390.481125]]){
       const calc=calculateFromProcess(temp,instrument);
       assert.ok(Math.abs(calc.signal-ohms*factor)<0.00006*factor);
-      assert.equal(calc.raw,null);
+      assert.ok(!Object.hasOwn(calc, 'raw'));
       assert.ok(Math.abs(calculateFromField('signal',calc.signal,instrument).process-temp)<1e-9);
       assert.ok(Math.abs(calculateFromField('percent',calc.percent,instrument).process-temp)<1e-9);
     }
@@ -38,7 +38,8 @@ for (const [type,factor] of [['pt100',1],['pt1000',10]]) {
       const restored=parseProject(JSON.stringify(report));
       assert.equal(restored.instrumentSnapshot.signalType,type);
       assert.deepEqual(restored.points,points);
-      assert.ok(restored.points.every(p=>p.rawValue===null && p.signalValue===calculateFromProcess(p.processValue,instrument).signal));
+      assert.ok(restored.points.every(p=>!Object.hasOwn(p, 'rawValue') &&
+        p.signalValue===calculateFromProcess(p.processValue,instrument).signal));
       const mismatch={...report,instrumentSnapshot:report.instrument};
       assert.throws(()=>parseProject(JSON.stringify(mismatch)),TypeError);
     });

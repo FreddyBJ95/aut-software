@@ -7,8 +7,8 @@ const scope = 'https://example.test/aut-software/Interlock-test-simulator/';
 const cachePrefix = `interlock-test-simulator:${scope}:`;
 const source = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const releaseAssets = [
-  'styles.css?v=11',
-  'app.js?v=11',
+  'styles.css?v=12',
+  'app.js?v=12',
   'catalog.css',
   'catalog.js',
   'catalog-ui.js',
@@ -80,7 +80,7 @@ function startWorker(cacheKeys = []) {
 }
 
 test('updating Interlock removes only its old cache entries', async () => {
-  const olderReleases = [5, 6, 7, 8, 9, 10].map(release => `${cachePrefix}v${release}`);
+  const olderReleases = [5, 6, 7, 8, 9, 10, 11].map(release => `${cachePrefix}v${release}`);
   const worker = startWorker([
     'pipe-bend-v45',
     'another-app',
@@ -88,7 +88,7 @@ test('updating Interlock removes only its old cache entries', async () => {
     'interlock-other-app',
     'interlock-test-simulator:https://example.test/another-scope/:v5',
     ...olderReleases,
-    `${cachePrefix}v11`
+    `${cachePrefix}v12`
   ]);
 
   await worker.lifecycle('activate');
@@ -101,13 +101,18 @@ test('precache serves the app and its scripts offline under the Pages subpath', 
   const worker = startWorker();
   await worker.lifecycle('install');
 
+  const appShell = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const entryAssets = [...appShell.matchAll(/(?:href|src)="((?:styles\.css|app\.js)\?v=\d+)"/g)]
+    .map(([, path]) => path);
+  assert.deepEqual(entryAssets.sort(), releaseAssets.slice(0, 2).sort());
+
   const index = await worker.request(`${scope}?from=homescreen`, { mode: 'navigate' });
   assert.equal(index.url, `${scope}index.html`);
   for (const asset of releaseAssets) {
     const request = await worker.request(new URL(asset, scope).href);
     assert.equal(request.cache, 'reload');
   }
-  assert.deepEqual([...worker.opened], [`${cachePrefix}v11`]);
+  assert.deepEqual([...worker.opened], [`${cachePrefix}v12`]);
   assert.equal(worker.skipped,true);
 });
 
@@ -121,13 +126,13 @@ test('Interlock does not intercept sibling apps, external requests, or missing s
   assert.equal(worker.request(`${scope}index.html`, { method: 'POST' }), undefined);
 });
 
-test('the update launcher can identify the active catalog-capable release', async () => {
+test('the update launcher waits for the active release', async () => {
   const worker = startWorker();
   await worker.lifecycle('install');
   let answer;
   worker.message('interlock-release', [{ postMessage(data) { answer = data; } }]);
   assert.equal(answer.app, 'interlock');
-  assert.equal(answer.release, 11);
+  assert.equal(answer.release, 12);
   const launcher = readFileSync(new URL('../opdater.html', import.meta.url), 'utf8');
-  assert.match(launcher, /event\.data\.release >= 11\b/);
+  assert.match(launcher, /event\.data\.release >= 12\b/);
 });

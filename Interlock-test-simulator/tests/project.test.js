@@ -26,9 +26,35 @@ function legacyProject() {
   };
 }
 
-test('parses an existing project without altering its results or settings', () => {
+test('removes legacy PLC fields and preserves results and expected text', () => {
   const project = legacyProject();
-  assert.deepEqual(parseProject(JSON.stringify(project)), project);
+  const parsed = parseProject(JSON.stringify(project));
+  for (const key of ['instrument', 'instrumentSnapshot']) {
+    const { rawMin, rawMax, ...instrument } = project[key];
+    assert.deepEqual(parsed[key], instrument);
+  }
+  for (const key of ['interlock', 'interlockSnapshot']) {
+    const { expectedAlarm, expectedActions, ...settings } = project[key];
+    assert.deepEqual(parsed[key], { ...settings, expectedActions: 'HH alarm\nStop P-101' });
+  }
+  const { rawValue, ...point } = project.points[0];
+  assert.deepEqual(parsed.points, [point]);
+  assert.deepEqual(parseProject(JSON.stringify(parsed)), parsed);
+});
+
+test('merges expected text in every extra limit and keeps its snapshot separate', () => {
+  const project = legacyProject();
+  const limit = {
+    level: 'H', kind: 'alarm', tag: 'PSH-101', direction: 'rising',
+    tripValue: 8, resetValue: 7.5, delaySeconds: 0, resetMode: 'automatic'
+  };
+  project.interlock.extraLimits = [{ ...limit, expectedAlarm: 'H alarm', expectedActions: 'Registrer alarm\nKontroller lampe' }];
+  project.interlockSnapshot.extraLimits = [{ ...limit, expectedAlarm: 'Registreret alarm', expectedActions: '' }];
+  const parsed = parseProject(JSON.stringify(project));
+  assert.deepEqual(parsed.interlock.extraLimits, [{ ...limit, expectedActions: 'H alarm\nRegistrer alarm\nKontroller lampe' }]);
+  assert.deepEqual(parsed.interlockSnapshot.extraLimits, [{ ...limit, expectedActions: 'Registreret alarm' }]);
+  parsed.interlock.expectedActions = 'Kontroller lampe\n';
+  assert.equal(parseProject(JSON.stringify(parsed)).interlock.expectedActions, 'Kontroller lampe\n');
 });
 
 test('copies missing snapshots from the imported configuration', () => {
@@ -50,15 +76,33 @@ test('preserves incomplete draft fields and older measurements with out-of-range
   project.instrument.processMin = null;
   project.interlock.tripValue = null;
   project.points[0].signalValue = 20.16;
-  assert.deepEqual(parseProject(JSON.stringify(project)), project);
+  const parsed = parseProject(JSON.stringify(project));
+  assert.equal(parsed.instrument.processMin, null);
+  assert.equal(parsed.interlock.tripValue, null);
+  assert.equal(parsed.points[0].signalValue, 20.16);
 });
 
-test('accepts null digital raw values and positive hold times', () => {
+test('accepts digital points and positive hold times without PLC fields', () => {
   const project = legacyProject();
   project.instrument.signalType = 'digital-nc';
   project.instrumentSnapshot.signalType = 'digital-no';
-  Object.assign(project.points[0], { processValue: 1, signalValue: 1, rawValue: null, holdSeconds: 2 });
-  assert.deepEqual(parseProject(JSON.stringify(project)), project);
+  Object.assign(project.points[0], { processValue: 1, signalValue: 1, holdSeconds: 2 });
+  delete project.points[0].rawValue;
+  const parsed = parseProject(JSON.stringify(project));
+  assert.deepEqual(parsed.points, project.points);
+});
+
+test('old fractional digital measurements survive a normalized export and reload', () => {
+  const project = legacyProject();
+  project.instrument.signalType = 'digital-nc';
+  project.instrumentSnapshot.signalType = 'digital-no';
+  Object.assign(project.points[0], { processValue: 9.25, signalValue: 1 });
+  const parsed = parseProject(JSON.stringify(project));
+  assert.equal(parsed.points[0].processValue, 9.25);
+  assert.equal(parsed.points[0].signalValue, 1);
+  assert.equal(parsed.points[0].legacyDigitalPoint, true);
+  assert.equal(Object.hasOwn(parsed.points[0], 'rawValue'), false);
+  assert.deepEqual(parseProject(JSON.stringify(parsed)), parsed);
 });
 
 test('rejects malformed project data before writing or replacing the existing project', () => {
@@ -67,11 +111,15 @@ test('rejects malformed project data before writing or replacing the existing pr
   let active = parseProject(stored);
   const rejectedChanges = [
     project => { project.points = [null]; },
-    project => { project.points[0].rawValue = null; },
     project => {
       project.instrumentSnapshot.signalType = 'digital-no';
       Object.assign(project.points[0], { processValue: 1, signalValue: 2, rawValue: null });
     },
+    project => {
+      project.instrumentSnapshot.signalType = 'digital-no';
+      delete project.points[0].rawValue;
+    },
+    project => { project.interlock.expectedActions = 123; },
     project => { project.points[0].status = 'unfinished'; },
     project => { project.points[0].testedAt = 'not a date'; },
     project => { project.points[0].signalValue = '18.4'; },
@@ -88,7 +136,7 @@ test('rejects malformed project data before writing or replacing the existing pr
       active = importProject(JSON.stringify(project), candidate => { stored = JSON.stringify(candidate); });
     }, TypeError);
     assert.equal(stored, saved);
-    assert.deepEqual(active, legacyProject());
+    assert.deepEqual(active, parseProject(saved));
   }
 });
 
