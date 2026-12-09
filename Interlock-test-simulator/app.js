@@ -103,6 +103,7 @@ function activateProject(project, view) {
   populateForms();
   renderAll();
   showView(view);
+  $(view).querySelector('h1[tabindex]')?.focus({preventScroll:true});
 }
 
 function openSequence(id, view = 'sequence') {
@@ -174,6 +175,7 @@ function save() {
 }
 function showToast(message){$('toast').textContent=t(message);$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2400)}
 function showView(id) {
+  document.body.classList.toggle('catalog-active', id === 'catalog');
   document.querySelectorAll('.view').forEach(view => view.classList.toggle('active', view.id === id));
   document.querySelectorAll('.nav-item').forEach(button => {
     const selected = button.dataset.view === id;
@@ -698,7 +700,12 @@ function bindCatalog() {
     translate: (key, replacements = {}) =>
       t(key).replace(/\{(\w+)\}/g, (match, name) => String(replacements[name] ?? match))
   });
-  $('backToCatalog').addEventListener('click', () => showView('catalog'));
+  $('backToCatalog').addEventListener('click', () => {
+    showView('catalog');
+    const selected = $('catalogRoot').querySelector('[data-catalog-action="pick-sequence"][aria-pressed="true"]');
+    if (selected?.getClientRects().length) selected.focus({preventScroll:true});
+    else $('catalogTitle').focus({preventScroll:true});
+  });
   $('standaloneBtn').addEventListener('click', () => openStandalone());
   $('exportCatalogBtn').addEventListener('click', () => {
     try {

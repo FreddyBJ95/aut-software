@@ -8,13 +8,6 @@ img.brand-mark{object-fit:cover;padding:0;background:transparent}
 .catalog-file-button{position:relative;cursor:pointer}
 .catalog-file-button:focus-within{outline:2px solid var(--teal);outline-offset:2px}
 .catalog-file-button input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
-#catalog .report-actions{max-width:100%}
-#catalog .report-actions .button{white-space:normal}
-@media(max-width:560px){
-  #catalog .report-actions{width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
-  #catalog #standaloneBtn{grid-column:1/-1}
-  #catalog .catalog-file-button{text-align:center}
-}
 @media print{.sequence-context{display:none!important}}
 .form-footer .profile-error{color:#a71b31;font-weight:700}
 #digitalDirectionHint{display:block;margin-top:7px;color:var(--muted)}

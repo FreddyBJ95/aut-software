@@ -8,11 +8,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=12">
-  <link rel="stylesheet" href="catalog.css">
+  <link rel="stylesheet" href="styles.css?v=13">
+  <link rel="stylesheet" href="catalog.css?v=13">
   <title>Interlock Test Simulator</title>
 </head>
-<body>
+<body class="catalog-active">
   <header class="app-header">
     <div class="brand">
       <img class="brand-mark" src="icons/icon-192.png" alt="">
@@ -27,21 +27,21 @@
   </header>
 
   <nav class="main-nav" aria-label="Hovednavigation">
-    <button class="nav-item active" data-view="catalog">Testplan</button>
-    <button class="nav-item" data-view="instruments"><span>01</span>Instrumenter</button>
-    <button class="nav-item" data-view="simulator"><span>02</span>Simulator</button>
-    <button class="nav-item" data-view="sequence"><span>03</span>Testsekvens</button>
-    <button class="nav-item" data-view="report"><span>04</span>Rapport</button>
+    <button class="nav-item active" data-view="catalog" aria-current="page">Testplan</button>
+    <button class="nav-item" data-view="instruments">Instrumenter</button>
+    <button class="nav-item" data-view="simulator">Simulator</button>
+    <button class="nav-item" data-view="sequence">Testsekvens</button>
+    <button class="nav-item" data-view="report">Rapport</button>
   </nav>
 
   <main>
     <section id="catalog" class="view active" aria-labelledby="catalogTitle">
-      <div class="page-heading report-heading">
-        <div><h1 id="catalogTitle">Testplan</h1><p>Find koblinger og testsekvenser fra både indgange og udgange.</p></div>
-        <div class="report-actions">
+      <div class="catalog-toolbar">
+        <h1 id="catalogTitle" tabindex="-1">Testplan</h1>
+        <div class="catalog-toolbar-actions">
           <button id="standaloneBtn" type="button" class="button button-ghost">Åbn enkeltstående test</button>
-          <button id="exportCatalogBtn" type="button" class="button button-ghost">Eksportér testplan</button>
           <label class="button button-ghost catalog-file-button">Importér testplan<input id="importCatalogInput" type="file" accept=".json,application/json"></label>
+          <button id="exportCatalogBtn" type="button" class="button button-ghost">Eksportér testplan</button>
         </div>
       </div>
       <div id="catalogRoot"></div>
@@ -54,7 +54,7 @@
 
     <section id="instruments" class="view" aria-labelledby="instrumentTitle">
       <div class="page-heading">
-        <div><p class="eyebrow">Opsætning</p><h1 id="instrumentTitle">Instrumentprofil</h1><p>Kontrollér skalering og signaltype før testpunkterne genereres.</p></div>
+        <div><p class="eyebrow">Opsætning</p><h1 id="instrumentTitle" tabindex="-1">Instrumentprofil</h1><p>Kontrollér skalering og signaltype før testpunkterne genereres.</p></div>
         <div class="status-chip"><span></span><b id="profileStatus">Profil klar</b></div>
       </div>
 
@@ -128,7 +128,7 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
 
     <section id="sequence" class="view" aria-labelledby="sequenceTitle">
       <div class="page-heading">
-        <div><p class="eyebrow">Udførelse</p><h1 id="sequenceTitle">Testsekvens</h1><p>Registrér den faktiske anlægsreaktion for hvert punkt.</p></div>
+        <div><p class="eyebrow">Udførelse</p><h1 id="sequenceTitle" tabindex="-1">Testsekvens</h1><p>Registrér den faktiske anlægsreaktion for hvert punkt.</p></div>
         <div class="progress-summary"><strong id="progressText">0 / 7</strong><span>gennemført</span></div>
       </div>
       <div id="safetyConfirm" class="panel safety-confirm">
@@ -161,6 +161,6 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=12"></script>
+  <script type="module" src="app.js?v=13"></script>
 </body>
 </html>

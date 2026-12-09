@@ -6,10 +6,9 @@ import { runInNewContext } from 'node:vm';
 const scope = 'https://example.test/aut-software/Interlock-test-simulator/';
 const cachePrefix = `interlock-test-simulator:${scope}:`;
 const source = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+const releaseEntryAssets = ['styles.css?v=13', 'app.js?v=13', 'catalog.css?v=13'];
 const releaseAssets = [
-  'styles.css?v=12',
-  'app.js?v=12',
-  'catalog.css',
+  ...releaseEntryAssets,
   'catalog.js',
   'catalog-ui.js',
   'core.js',
@@ -80,7 +79,7 @@ function startWorker(cacheKeys = []) {
 }
 
 test('updating Interlock removes only its old cache entries', async () => {
-  const olderReleases = [5, 6, 7, 8, 9, 10, 11].map(release => `${cachePrefix}v${release}`);
+  const olderReleases = [5, 6, 7, 8, 9, 10, 11, 12].map(release => `${cachePrefix}v${release}`);
   const worker = startWorker([
     'pipe-bend-v45',
     'another-app',
@@ -88,7 +87,7 @@ test('updating Interlock removes only its old cache entries', async () => {
     'interlock-other-app',
     'interlock-test-simulator:https://example.test/another-scope/:v5',
     ...olderReleases,
-    `${cachePrefix}v12`
+    `${cachePrefix}v13`
   ]);
 
   await worker.lifecycle('activate');
@@ -102,9 +101,9 @@ test('precache serves the app and its scripts offline under the Pages subpath', 
   await worker.lifecycle('install');
 
   const appShell = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const entryAssets = [...appShell.matchAll(/(?:href|src)="((?:styles\.css|app\.js)\?v=\d+)"/g)]
+  const entryAssets = [...appShell.matchAll(/(?:href|src)="((?:styles\.css|catalog\.css|app\.js)\?v=\d+)"/g)]
     .map(([, path]) => path);
-  assert.deepEqual(entryAssets.sort(), releaseAssets.slice(0, 2).sort());
+  assert.deepEqual(entryAssets.sort(), [...releaseEntryAssets].sort());
 
   const index = await worker.request(`${scope}?from=homescreen`, { mode: 'navigate' });
   assert.equal(index.url, `${scope}index.html`);
@@ -112,7 +111,7 @@ test('precache serves the app and its scripts offline under the Pages subpath', 
     const request = await worker.request(new URL(asset, scope).href);
     assert.equal(request.cache, 'reload');
   }
-  assert.deepEqual([...worker.opened], [`${cachePrefix}v12`]);
+  assert.deepEqual([...worker.opened], [`${cachePrefix}v13`]);
   assert.equal(worker.skipped,true);
 });
 
@@ -132,7 +131,7 @@ test('the update launcher waits for the active release', async () => {
   let answer;
   worker.message('interlock-release', [{ postMessage(data) { answer = data; } }]);
   assert.equal(answer.app, 'interlock');
-  assert.equal(answer.release, 12);
+  assert.equal(answer.release, 13);
   const launcher = readFileSync(new URL('../opdater.html', import.meta.url), 'utf8');
-  assert.match(launcher, /event\.data\.release >= 12\b/);
+  assert.match(launcher, /event\.data\.release >= 13\b/);
 });
