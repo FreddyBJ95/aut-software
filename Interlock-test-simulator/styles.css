@@ -1013,12 +1013,31 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--teal); }
 }
 
 .action-list-title { margin: 0 0 12px; font-size: 1.35rem; line-height: 1.2; }
+.action-jump { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.action-jump a {
+  padding: 4px 8px;
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--radius);
+  font-size: .8125rem;
+  font-weight: 650;
+}
 .action-section-title {
   margin: 0 0 10px;
   padding-bottom: 4px;
   border-bottom: 1px solid #75838a;
   font-size: 1rem;
 }
+.action-output-sections { margin-top: 16px; }
+.action-input-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .8125rem; }
+.action-input-table :is(th, td) {
+  padding: 4px 6px;
+  border: 1px solid var(--workspace-line);
+  text-align: start;
+  vertical-align: top;
+}
+.action-input-table thead th { background: var(--workspace-bar); }
+.action-input-table th:first-child { width: 34%; }
+.action-input-description { display: block; font-weight: 400; }
 
 .action-output { margin: 0 0 13px; overflow-x: auto; }
 .action-output-title { margin: 0 0 4px; font-size: .9rem; line-height: 1.25; }
@@ -1055,6 +1074,12 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--teal); }
   .action-list { max-width: none; padding: 0; border: 0; border-radius: 0; color: #111; font-size: 10pt; }
   .action-list-title { margin-bottom: 10pt; font-size: 16pt; break-after: avoid; }
   .action-section-title { margin-bottom: 7pt; font-size: 12pt; break-after: avoid; }
+  .action-jump { display: none; }
+  .action-input-table { font-size: 9pt; }
+  .action-input-table thead { display: table-header-group; }
+  .action-input-table thead th { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .action-input-table tr { break-inside: avoid; }
+  .action-output-print-start { margin-top: 0; break-before: page; }
   .action-output { margin-bottom: 9pt; overflow: visible; break-inside: avoid; page-break-inside: avoid; }
   .action-output-title { margin-bottom: 3pt; font-size: 10pt; }
   .action-reference { margin-bottom: 3pt; color: #222; font-size: 9pt; }
