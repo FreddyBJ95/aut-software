@@ -615,9 +615,16 @@ export function mountTestGroups({dialog, getCatalog, updateCatalog, onChange, sh
     .sort((a, b) => collator.compare(a.tag, b.tag));
   const feedback = key => { find('#groupFeedback').textContent = key ? translate(key) : ''; };
 
-  function command(key, action, id, accessibleName, disabled = false) {
-    return `<button type="button" class="button button-ghost" data-group-command="${action}" data-id="${escape(id)}"
-      aria-label="${escape(accessibleName)}"${disabled ? ' disabled' : ''}>${label(key)}</button>`;
+  function moveButtons(kind, id, name, position, count) {
+    const directions = [
+      ['up', '↑', 'Flyt op', position === 0],
+      ['down', '↓', 'Flyt ned', position === count - 1]
+    ];
+    return `<div class="group-move-buttons">${directions.map(([direction, arrow, key, disabled]) =>
+      `<button type="button" class="button button-ghost group-move-button" data-group-command="${kind}-${direction}"
+        data-id="${escape(id)}" aria-label="${escape(translate(key) + ' ' + name)}"${disabled ? ' disabled' : ''}>
+        <span aria-hidden="true">${arrow}</span>
+      </button>`).join('')}</div>`;
   }
 
   function updateAssignButton() {
@@ -647,22 +654,20 @@ export function mountTestGroups({dialog, getCatalog, updateCatalog, onChange, sh
     list.innerHTML = groups.map((group, index) => {
       const tags = orderedInputTags(catalog, group.id);
       const done = tags.filter(tag => tagTestFor(catalog, tag.id).closed).length;
-      const move = (key, action, disabled) => command(key, action, group.id, translate(key) + ' ' + group.name, disabled);
       return `<li><div class="group-order-entry">
         <span><b>${escape(group.name)}</b><small>${escape(translate('{done} af {total} tags afsluttet', {done, total:tags.length}))}</small></span>
-        <div class="catalog-actions">
-          ${move('Flyt op', 'group-up', index === 0)}
-          ${move('Flyt ned', 'group-down', index === groups.length - 1)}
-          ${command('Vis gruppe', 'show-group', group.id, translate('Vis gruppe') + ' ' + group.name)}
+        <div class="group-order-actions">
+          <button type="button" class="button button-ghost" data-group-command="show-group" data-id="${escape(group.id)}"
+            aria-label="${escape(translate('Vis gruppe') + ' ' + group.name)}">${label('Vis gruppe')}</button>
+          ${moveButtons('group', group.id, group.name, index, groups.length)}
         </div>
       </div>
       ${tags.length ? `<details data-id="${escape(group.id)}"${open.has(group.id) ? ' open' : ''}>
         <summary>${label('Indgange')}</summary>
-        <ol>${tags.map((tag, position) => `<li><span class="catalog-tag-code">${escape(tag.tag)}</span>
-          <div class="catalog-actions">
-            ${command('Flyt op', 'tag-up', tag.id, translate('Flyt op') + ' ' + tag.tag, position === 0)}
-            ${command('Flyt ned', 'tag-down', tag.id, translate('Flyt ned') + ' ' + tag.tag, position === tags.length - 1)}
-          </div></li>`).join('')}</ol>
+        <ol>${tags.map((tag, position) => `<li><div class="group-tag-order-row">
+          <span class="catalog-tag-code">${escape(tag.tag)}</span>
+          ${moveButtons('tag', tag.id, tag.tag, position, tags.length)}
+        </div></li>`).join('')}</ol>
       </details>` : ''}</li>`;
     }).join('');
     const empty = find('#groupOrderEmpty');
@@ -729,9 +734,11 @@ export function mountTestGroups({dialog, getCatalog, updateCatalog, onChange, sh
       showGroup(id);
       return;
     }
-    const move = action.startsWith('group-') ? moveGroup : moveGroupTag;
+    const isGroup = action.startsWith('group-');
+    const move = isGroup ? moveGroup : moveGroupTag;
     if (change(catalog => move(catalog, id, action.endsWith('-up') ? -1 : 1), 'Rækkefølgen er gemt.')) {
-      const controls = [...dialog.querySelectorAll('[data-group-command]')].filter(button => button.dataset.id === id && !button.disabled);
+      const controls = [...dialog.querySelectorAll('.group-move-button:not(:disabled)')]
+        .filter(button => button.dataset.id === id && button.dataset.groupCommand.startsWith(isGroup ? 'group-' : 'tag-'));
       (controls.find(button => button.dataset.groupCommand === action) ?? controls[0])?.focus();
     }
   });
