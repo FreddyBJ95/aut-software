@@ -57,14 +57,24 @@ function readExpectedActions(value, field) {
   return { ...rule, expectedActions: expectedActions.trim() ? `${alarm}\n${expectedActions}` : alarm };
 }
 
+function readResetSettings(rule, field) {
+  requireField(typeof rule.includeReset === 'boolean', `${field}.includeReset`);
+  if (!rule.includeReset) {
+    // Keep an omitted threshold blank. Only supply a dormant default for the mode selector.
+    if (rule.resetValue === undefined) rule.resetValue = null;
+    if (rule.resetMode === undefined) rule.resetMode = rule.kind === 'alarm' ? 'automatic' : 'manual';
+  }
+  requireField(['manual', 'automatic'].includes(rule.resetMode), `${field}.resetMode`);
+  readNumericFields(rule, ['resetValue'], field);
+}
+
 function readInterlock(value, field) {
   const interlock = { tag: '', includeReset: true, delaySeconds: null, ...readExpectedActions(readRecord(value, field), field) };
   readTextFields(interlock, ['tag'], field);
-  requireField(typeof interlock.includeReset === 'boolean', `${field}.includeReset`);
   requireField(['L', 'LL', 'H', 'HH'].includes(interlock.level), `${field}.level`);
   requireField(['rising', 'falling'].includes(interlock.direction), `${field}.direction`);
-  requireField(['manual', 'automatic'].includes(interlock.resetMode), `${field}.resetMode`);
-  readNumericFields(interlock, ['tripValue', 'resetValue', 'delaySeconds', 'testDelta'], field);
+  readResetSettings(interlock, field);
+  readNumericFields(interlock, ['tripValue', 'delaySeconds', 'testDelta'], field);
   if (interlock.kind !== undefined) requireField(['alarm','trip'].includes(interlock.kind), field + '.kind');
   if (interlock.extraLimits !== undefined) {
     requireField(Array.isArray(interlock.extraLimits) && interlock.extraLimits.length <= 3, field + '.extraLimits');
@@ -72,18 +82,38 @@ function readInterlock(value, field) {
       const key = field + '.extraLimits[' + index + ']';
       const rule = { tag: '', includeReset: true, ...readExpectedActions(readRecord(entry,key), key) };
       requireField(levels.includes(rule.level) && ['trip','alarm'].includes(rule.kind) && rule.direction === directionFor(rule.level), key);
-      requireField(['manual','automatic'].includes(rule.resetMode),key);
-      readNumericFields(rule,['tripValue','resetValue','delaySeconds'],key);
+      readResetSettings(rule, key);
+      readNumericFields(rule,['tripValue','delaySeconds'],key);
       readTextFields(rule,['tag'],key);
-      requireField(typeof rule.includeReset === 'boolean', key + '.includeReset');
       return rule;
     });
   }
   return interlock;
 }
 
-function readPoints(value, range) {
+function readPreparation(point, instrument, field) {
+  const reset = Object.hasOwn(point, 'prepareResetLevels');
+  const inactivity = Object.hasOwn(point, 'prepareInactiveLevels');
+  if (!reset && !inactivity && !Object.hasOwn(point, 'prepareProcessValue')) return;
+  requireField(reset !== inactivity, `${field}.prepareProcessValue`);
+
+  const sourceField = reset ? 'prepareResetLevels' : 'prepareInactiveLevels';
+  const sources = point[sourceField];
+  requireField(Number.isFinite(point.prepareProcessValue) && Array.isArray(sources)
+    && sources.length > 0 && new Set(sources).size === sources.length
+    && sources.every(level => levels.includes(level) && Object.hasOwn(point.levelStates ?? {}, level)),
+  `${field}.${sourceField}`);
+  if (inactivity) {
+    requireField(!signalRanges[instrument.signalType].digital
+      && Number.isFinite(instrument.processMin) && Number.isFinite(instrument.processMax)
+      && point.prepareProcessValue >= instrument.processMin && point.prepareProcessValue <= instrument.processMax,
+    `${field}.prepareProcessValue`);
+  }
+}
+
+function readPoints(value, instrument) {
   requireField(Array.isArray(value), 'points');
+  const range = signalRanges[instrument.signalType];
   const ids = new Set();
   return value.map((entry, index) => {
     const field = `points[${index}]`;
@@ -93,6 +123,9 @@ function readPoints(value, range) {
     requireField(point.id.trim() && !ids.has(point.id), `${field}.id`);
     ids.add(point.id);
     requireField(Number.isSafeInteger(point.order) && point.order > 0, `${field}.order`);
+    if (Object.hasOwn(point, 'valueCheck')) {
+      requireField(point.valueCheck === true && point.checkType === undefined && !range.digital, `${field}.valueCheck`);
+    }
     if (point.checkType !== undefined) {
       requireField(Object.hasOwn(functionalChecks, point.checkType), field + '.checkType');
       requireField(point.processValue === null && point.signalValue === null, field);
@@ -128,13 +161,7 @@ function readPoints(value, range) {
     if (Object.hasOwn(point, 'holdSeconds')) {
       requireField(Number.isFinite(point.holdSeconds) && point.holdSeconds > 0, `${field}.holdSeconds`);
     }
-    if (Object.hasOwn(point, 'prepareResetLevels') || Object.hasOwn(point, 'prepareProcessValue')) {
-      const sources = point.prepareResetLevels;
-      requireField(Number.isFinite(point.prepareProcessValue) && Array.isArray(sources)
-        && sources.length > 0 && new Set(sources).size === sources.length
-        && sources.every(level => levels.includes(level) && Object.hasOwn(point.levelStates ?? {}, level)),
-      `${field}.prepareResetLevels`);
-    }
+    readPreparation(point, instrument, field);
     return point;
   });
 }
@@ -145,7 +172,7 @@ export function parseProject(jsonText) {
   const interlock = readInterlock(data.interlock, 'interlock');
   const instrumentSnapshot = readInstrument(data.instrumentSnapshot ?? instrument, 'instrumentSnapshot');
   const interlockSnapshot = readInterlock(data.interlockSnapshot ?? interlock, 'interlockSnapshot');
-  const points = readPoints(data.points, signalRanges[instrumentSnapshot.signalType]);
+  const points = readPoints(data.points, instrumentSnapshot);
   const {
     safetyConfirmed = false,
     simulatorValue = instrument.processMin ?? 0,

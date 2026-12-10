@@ -3,14 +3,18 @@ import assert from 'node:assert/strict';
 import {
   addGroup, addLink, addSequence, addTag, assignGroup, emptyCatalog, findTag, finishTagTest,
   linkById, linksForTag, moveGroup, moveGroupTag, nextOpenTag, orderedInputTags, parseCatalog,
-  reopenTagTest, saveSequence, sequenceById, sequencesForLink, sequencesForTag, tagTestFor, tagTestProgress
+  reopenTagTest, reportSettingsFor, reportTitleMaxLength, saveSequence, sequenceById, sequencesForLink,
+  sequencesForTag, setReportSettings, tagTestFor, tagTestProgress
 } from '../catalog.js';
 import { parseProject } from '../project.js';
+import { normalizeReportImage } from '../report-branding.js';
 
 const timestamp = '2026-12-09T12:00:00.000Z';
 const input = { id: 'input-1', kind: 'input', tag: 'PT-101', description: 'Tryktransmitter' };
 const output = { id: 'output-1', kind: 'output', tag: 'XV-102', description: 'Afspærringsventil' };
 const link = { id: 'link-1', inputId: input.id, outputId: output.id };
+const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQdjRgAAABdACFWlMkJAAAAABJRU5ErkJggg==';
+const png = `data:image/png;base64,${pngBase64}`;
 
 function project() {
   const instrument = {
@@ -95,6 +99,56 @@ test('workspace JSON round-trips the relation and full result record', () => {
   const imported = parseCatalog(JSON.stringify(updated));
   assert.deepEqual(imported, updated);
   assert.deepEqual(sequencesForTag(imported, output.id), sequencesForTag(imported, input.id));
+});
+
+test('report branding round-trips with the test plan and preserves optional legacy shape', () => {
+  const legacy = withSequence();
+  const defaults = { title: '', logo: null, signatureMode: 'manual', signatureImage: null };
+  assert.equal(Object.hasOwn(legacy, 'reportSettings'), false);
+  assert.deepEqual(reportSettingsFor(parseCatalog(JSON.stringify(legacy))), defaults);
+  assert.deepEqual(parseCatalog(JSON.stringify(legacy)), legacy);
+
+  const branded = setReportSettings(legacy, {
+    title: '  Linje 3  ', logo: png, signatureMode: 'upload', signatureImage: png
+  });
+  assert.equal(branded.sequences, legacy.sequences);
+  assert.deepEqual(reportSettingsFor(legacy), defaults);
+  assert.deepEqual(reportSettingsFor(branded), {
+    title: 'Linje 3', logo: png, signatureMode: 'upload', signatureImage: png
+  });
+  assert.deepEqual(parseCatalog(JSON.stringify(branded)), branded);
+
+  const manual = setReportSettings(branded, { signatureMode: 'manual' });
+  assert.equal(reportSettingsFor(manual).signatureImage, png);
+  assert.deepEqual(setReportSettings(manual, defaults), legacy);
+});
+
+test('report branding rejects unsafe, oversized and corrupted imported images', () => {
+  const catalog = withSequence();
+  const invalidImages = [
+    'https://example.com/logo.png',
+    `data:image/svg+xml;base64,${pngBase64}`,
+    `data:image/png;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg"></svg>')}`,
+    'data:image/png;base64,%%%%',
+    `data:image/png;base64,${pngBase64.slice(0, -4)}`,
+    png.replace('dACF', 'cACF'),
+    `data:image/png;base64,${'AAAA'.repeat(55_000)}`
+  ];
+  for (const image of invalidImages) {
+    assert.throws(() => setReportSettings(catalog, { logo: image }), { code: 'invalid-report-settings' });
+    const candidate = { ...catalog, reportSettings: { signatureMode: 'upload', signatureImage: image } };
+    assert.throws(() => parseCatalog(JSON.stringify(candidate)), { code: 'invalid-report-settings' });
+  }
+  assert.throws(() => setReportSettings(catalog, { signatureMode: 'unknown' }), { code: 'invalid-report-settings' });
+  assert.throws(() => setReportSettings(catalog, { title: 'A'.repeat(reportTitleMaxLength + 1) }), {
+    code: 'invalid-report-settings'
+  });
+  assert.equal(Object.hasOwn(catalog, 'reportSettings'), false);
+});
+
+test('report image uploads identify PNG, JPEG or WebP by content', async () => {
+  const disguisedSvg = new Blob(['<svg xmlns="http://www.w3.org/2000/svg"></svg>'], { type: 'image/png' });
+  await assert.rejects(normalizeReportImage(disguisedSvg), /Choose a PNG, JPEG or WebP image/);
 });
 
 test('older workspace projects normalize obsolete fields on both tag views', () => {

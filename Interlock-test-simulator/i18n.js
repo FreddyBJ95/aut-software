@@ -101,6 +101,10 @@ const simulationTranslations = {
   'Reset i testen': ['Reset i testen', 'Reset in test'],
   'Medtaget': ['Inkludert', 'Included'],
   'Ikke medtaget': ['Ikke inkludert', 'Excluded'],
+  'Start en ny deltest ved {value}. Bekræft, at {levels} er inaktive før start.': [
+    'Start en ny deltest ved {value}. Bekreft at {levels} er inaktive før start.',
+    'Start a new test run at {value}. Confirm that {levels} are inactive before starting.'
+  ],
   'Klargøring før punktet: Før signalet tilbage til {value}, og kontrollér reset af {levels}.': [
     'Klargjøring før punktet: Før signalet tilbake til {value}, og kontroller reset av {levels}.',
     'Before this point: Return the signal to {value} and verify reset of {levels}.'
@@ -109,6 +113,7 @@ const simulationTranslations = {
   'Vælg en gyldig tripretning og resettype': ['Velg gyldig tripretning og resettype', 'Select a valid trip direction and reset type'],
   'Forsinkelsen må ikke være negativ': ['Forsinkelsen må ikke være negativ', 'The delay must be zero or greater'],
   'Indtast en afstand større end nul': ['Oppgi en avstand større enn null', 'Enter an offset greater than zero'],
+  'Tripgrænsen skal ligge inden for måleområdet': ['Tripgrensen må ligge innenfor måleområdet', 'The trip limit must be within the measurement range'],
   'Trip- og resetgrænsen skal ligge inden for måleområdet': ['Trip- og resetgrensen må ligge innenfor måleområdet', 'Trip and reset limits must be within the measurement range'],
   'Resetgrænsen ligger på den forkerte side af tripgrænsen': ['Resetgrensen ligger på feil side av tripgrensen', 'The reset limit is on the wrong side of the trip limit'],
   'Testpunkterne ligger uden for måleområdet. Justér grænserne eller testafstanden': [
@@ -142,7 +147,27 @@ addTranslations({
   'Indgangstag': ['Inngangstagg', 'Input tag'],
   'Udgangstag': ['Utgangstagg', 'Output tag'],
   'Kunne ikke læse den gemte testplan': ['Kunne ikke lese den lagrede testplanen', 'Could not read the saved test plan'],
+  'Tilføj Value check': ['Legg til Value check', 'Add Value check'],
+  'Navn (valgfrit)': ['Navn (valgfritt)', 'Name (optional)'],
+  'Notér eventuelle afvigelser': ['Noter eventuelle avvik', 'Note any discrepancies'],
+  'Value check tilføjet': ['Value check lagt til', 'Value check added'],
+  'Erstat testsekvensen? Value checks, der ikke passer til den nye måleopsætning, fjernes.': [
+    'Erstatte testsekvensen? Value checks som ikke passer til det nye måleoppsettet, fjernes.',
+    'Replace the test sequence? Checks incompatible with the new measurement setup will be removed.'
+  ],
   'Testplan eksporteret': ['Testplan eksportert', 'Test plan exported'],
+  'Projektrapport': ['Prosjektrapport', 'Project report'],
+  'Samlet forriglingstest': ['Samlet forriglingstest', 'Full interlock test'],
+  'Rapportdato {date}': ['Rapportdato {date}', 'Report date {date}'],
+  'Afsluttede indgangstags': ['Avsluttede inngangstagger', 'Closed input tags'],
+  'Testsekvenser': ['Testsekvenser', 'Test sequences'],
+  'Beståede punkter': ['Beståtte punkter', 'Passed checks'],
+  'Fejlede punkter': ['Feilede punkter', 'Failed checks'],
+  'Tagtest afsluttet': ['Taggtest avsluttet', 'Tag test closed'],
+  'Tagtest åben': ['Taggtest åpen', 'Tag test open'],
+  'Ingen testsekvenser for dette tag.': ['Ingen testsekvenser for denne taggen.', 'No test sequences for this tag.'],
+  'Udgange uden testsekvens': ['Utganger uten testsekvens', 'Outputs without a test sequence'],
+  'Testplanen indeholder ingen tags endnu.': ['Testplanen inneholder ingen tagger ennå.', 'The test plan has no tags yet.'],
   'Testplan importeret': ['Testplan importert', 'Test plan imported'],
   'Filen er ikke en gyldig testplan': ['Filen er ikke en gyldig testplan', 'The file is not a valid test plan'],
   'Erstat den gemte testplan med den importerede?': ['Erstatte den lagrede testplanen med den importerte?', 'Replace the saved test plan with the imported plan?'],

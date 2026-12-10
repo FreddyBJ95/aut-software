@@ -101,7 +101,22 @@ export function isTripped(value, interlock, instrument) {
   return interlock.direction === 'rising' ? comparison >= 0 : comparison <= 0;
 }
 
+function inMeasurementRange(value, instrument) {
+  return Number.isFinite(value) && value >= instrument.processMin && value <= instrument.processMax;
+}
+
+function validResetMode(interlock) {
+  return ['automatic', 'manual'].includes(interlock.resetMode ?? 'automatic');
+}
+
+export function hasConfiguredReset(instrument, interlock) {
+  return validResetMode(interlock) && (isDigital(instrument) ||
+    (inMeasurementRange(interlock.tripValue, instrument) && inMeasurementRange(interlock.resetValue, instrument)
+      && !isTripped(interlock.resetValue, interlock, instrument)));
+}
+
 function canReset(value, interlock, instrument) {
+  if (!hasConfiguredReset(instrument, interlock)) return false;
   if (isDigital(instrument)) return value === 1 - tripActuation(interlock);
   const comparison = compare(value, interlock.resetValue, comparisonSpan(instrument));
   return interlock.direction === 'rising' ? comparison <= 0 : comparison >= 0;
@@ -123,16 +138,18 @@ export function validateInstrument(instrument) {
 
 export function validateInterlock(instrument, interlock) {
   if (!interlock || !['rising', 'falling'].includes(interlock.direction)
-    || !['automatic', 'manual'].includes(interlock.resetMode ?? 'automatic')) {
+    || ((interlock.includeReset !== false || isDigital(instrument)) && !validResetMode(interlock))) {
     return 'Vælg en gyldig tripretning og resettype';
   }
   const delay = interlock.delaySeconds ?? 0;
   if (!Number.isFinite(delay) || !Number.isFinite(delay * 1000) || delay < 0) return 'Forsinkelsen må ikke være negativ';
   if (isDigital(instrument)) return null;
-  const { processMin, processMax } = instrument;
   const { tripValue, resetValue } = interlock;
-  const inRange = value => Number.isFinite(value) && value >= processMin && value <= processMax;
-  if (!inRange(tripValue) || !inRange(resetValue)) return 'Trip- og resetgrænsen skal ligge inden for måleområdet';
+  if (interlock.includeReset === false) return inMeasurementRange(tripValue, instrument)
+    ? null : 'Tripgrænsen skal ligge inden for måleområdet';
+  if (!inMeasurementRange(tripValue, instrument) || !inMeasurementRange(resetValue, instrument)) {
+    return 'Trip- og resetgrænsen skal ligge inden for måleområdet';
+  }
   if (isTripped(resetValue, interlock, instrument)) return 'Resetgrænsen ligger på den forkerte side af tripgrænsen';
   return null;
 }
@@ -141,10 +158,11 @@ function sequenceValues(instrument, interlock, deltaPercent) {
   const { tripValue, resetValue } = interlock;
   const sign = interlock.direction === 'rising' ? 1 : -1;
   const offset = processSpan(instrument) * (deltaPercent / 100);
+  const tripPoints = { beforeTrip: tripValue - sign * offset, afterTrip: tripValue + sign * offset };
+  if (interlock.includeReset === false) return tripPoints;
   const resetApproach = Math.min(offset, Math.abs(tripValue - resetValue) / 2);
   return {
-    beforeTrip: tripValue - sign * offset,
-    afterTrip: tripValue + sign * offset,
+    ...tripPoints,
     beforeReset: resetValue + sign * resetApproach,
     afterReset: resetValue - sign * offset
   };
