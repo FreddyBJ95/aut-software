@@ -8,8 +8,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=18">
-  <link rel="stylesheet" href="catalog.css?v=18">
+  <link rel="stylesheet" href="styles.css?v=19">
+  <link rel="stylesheet" href="catalog.css?v=19">
   <link rel="stylesheet" href="instrument-tool.css?v=16">
   <title>Interlock Test Simulator</title>
 </head>
@@ -31,7 +31,6 @@
   <nav class="main-nav" aria-label="Hovednavigation">
     <button class="nav-item active" data-view="catalog" aria-current="page">Testplan</button>
     <button class="nav-item" data-view="instruments">Instrumenter</button>
-    <button class="nav-item" data-view="simulator">Simulator</button>
     <button class="nav-item" data-view="sequence">Testsekvens</button>
     <button class="nav-item" data-view="report">Rapport</button>
     <button class="nav-item" data-view="actions">Aktionsliste</button>
@@ -70,9 +69,11 @@
             <div class="panel-heading"><h2>Instrumentdata</h2></div>
             <div class="form-grid instrument-identity">
               <label>Tag<input id="tag" required value="PT-101" autocomplete="off"></label>
-              <label>Signaltype<select id="signalType"><option value="4-20mA">4–20 mA</option><option value="0-20mA">0–20 mA</option><option value="0-10V">0–10 V</option><option value="2-10V">2–10 V</option><option value="pt100">Pt100</option><option value="pt1000">Pt1000</option><option value="digital-no">Digital NO</option><option value="digital-nc">Digital NC</option></select><small id="rtdHint" class="hidden">IEC 60751 · −200 til 850 °C</small></label>
+              <label>Signaltype<select id="signalType"><option value="4-20mA">4–20 mA</option><option value="0-20mA">0–20 mA</option><option value="0-10V">0–10 V</option><option value="2-10V">2–10 V</option><option value="pt100">Pt100</option><option value="pt1000">Pt1000</option><option value="digital">Digital (0/1)</option><option value="digital-no">Digital NO</option><option value="digital-nc">Digital NC</option></select><small id="rtdHint" class="hidden">IEC 60751 · −200 til 850 °C</small></label>
               <label>Beskrivelse<input id="description" value="Tryktransmitter" autocomplete="off"></label>
               <label>Placering<input id="location" value="Proceslinje 1" autocomplete="off"></label>
+              <label data-status-profile class="hidden">Navn for 0 <span class="optional">valgfrit</span><input id="digitalStateZero" maxlength="80" autocomplete="off"></label>
+              <label data-status-profile class="hidden">Navn for 1 <span class="optional">valgfrit</span><input id="digitalStateOne" maxlength="80" autocomplete="off"></label>
             </div>
             <section class="instrument-scaling" data-analog-profile aria-labelledby="instrumentRangeTitle">
               <h3 id="instrumentRangeTitle">Måleområde</h3>
@@ -88,20 +89,32 @@
           </form>
 
           <form id="interlockForm" class="panel form-panel">
-            <div class="panel-heading"><h2>Interlockdefinition</h2><span>Primær grænse</span></div>
+            <div class="panel-heading"><h2 id="interlockDefinitionTitle">Interlockdefinition</h2><span data-analog-profile>Primær grænse</span></div>
             <div class="form-grid interlock-settings">
               <label>Interlock-ID <span class="optional">valgfrit</span><input id="interlockTag" value="PSHH-101" autocomplete="off"></label>
-              <label>Niveau<select id="level"><option>HH</option><option>H</option><option>L</option><option>LL</option></select></label>
+              <label data-analog-profile>Niveau<select id="level"><option>HH</option><option>H</option><option>L</option><option>LL</option></select></label>
               <label data-analog-profile>Funktion<select id="kind"><option value="trip">Trip</option><option value="alarm">Alarm</option></select></label>
-              <label>Retning<select id="direction"><option value="rising">Stigende</option><option value="falling">Faldende</option></select><small id="digitalDirectionHint" class="hidden">Stigende: trip ved aktivering. Faldende: trip ved deaktivering.</small></label>
+              <label data-analog-profile>Retning<select id="direction"><option value="rising">Stigende</option><option value="falling">Faldende</option></select></label>
               <label data-analog-profile><span id="setpointLabel">Tripgrænse</span><input id="tripValue" type="number" step="any" value="9"></label>
-              <label>Forsinkelse (sek.)<input id="delaySeconds" type="number" min="0" step="any" value="2"></label>
+              <label data-analog-profile>Forsinkelse (sek.)<input id="delaySeconds" type="number" min="0" step="any" value="2"></label>
               <label data-analog-profile>Afstand omkring grænse (% span)<input id="testDelta" type="number" min="0.1" step="any" value="1"></label>
-              <label class="wide reset-option"><input id="includeReset" type="checkbox" checked>Medtag reset i testen</label>
+              <label data-analog-profile class="wide reset-option"><input id="includeReset" type="checkbox" checked>Medtag reset i testen</label>
               <label data-reset-setting data-analog-profile>Resetgrænse<input id="resetValue" type="number" step="any" value="8.5"></label>
-              <label data-reset-setting>Resettype<select id="resetMode"><option value="manual">Manuel</option><option value="automatic">Automatisk</option></select></label>
+              <label data-reset-setting data-analog-profile>Resettype<select id="resetMode"><option value="manual">Manuel</option><option value="automatic">Automatisk</option></select></label>
+              <label data-digital-profile class="hidden">Forriglingen udløses ved<select id="digitalTripState"></select></label>
               <label class="wide">Forventet handling<textarea id="expectedActions" rows="2">Højt tryk — HH alarm
 Stop P-101, luk XV-101, blokér genstart</textarea></label>
+              <div class="wide digital-test-options hidden" data-digital-profile>
+                <label class="reset-option"><input id="digitalCheckOpposite" type="checkbox">Kontrollér også den modsatte tilstand</label>
+                <div class="digital-test-option">
+                  <label class="reset-option"><input id="digitalIncludeDelay" type="checkbox" aria-controls="digitalDelayField">Medtag forsinkelse i testen</label>
+                  <label id="digitalDelayField" hidden>Forventet forsinkelse (sek.)<input id="digitalDelaySeconds" type="number" min="0" step="any" disabled></label>
+                </div>
+                <div class="digital-test-option">
+                  <label class="reset-option"><input id="digitalIncludeReset" type="checkbox" aria-controls="digitalResetField">Medtag reset i testen</label>
+                  <label id="digitalResetField" hidden>Resettype<select id="digitalResetMode" disabled><option value="automatic">Automatisk</option><option value="manual">Manuel</option></select></label>
+                </div>
+              </div>
             </div>
             <section id="extraSection" class="extra-section" aria-labelledby="limitsHeading">
               <div class="panel-heading">
@@ -114,39 +127,6 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
           </form>
         </div>
         <div class="instrument-utility"><a href="./opdater.html">Tjek for appopdatering</a></div>
-      </div>
-    </section>
-
-    <section id="simulator" class="view" aria-labelledby="simulatorTitle">
-      <div class="page-heading">
-        <h1 id="simulatorTitle" tabindex="-1">Signalsimulator</h1>
-        <div class="instrument-pill"><b id="simTag">PT-101</b><span id="simInterlock">PSHH-101 · HH</span></div>
-      </div>
-      <div class="workspace-body simulator-workspace">
-        <div class="sim-layout">
-          <div class="panel hero-panel" data-analog-simulator>
-            <label for="processValue" class="panel-heading panel-label">Procesværdi</label>
-            <div class="hero-controls">
-              <div class="hero-input"><input id="processValue" type="number" step="any" value="9" aria-label="Procesværdi"><span id="heroUnit">bar</span></div>
-              <input id="processSlider" type="range" min="0" max="10" step="0.01" value="9" aria-label="Procesværdi, skyder">
-              <div class="range-labels"><span id="rangeMin">0 bar</span><span id="rangeMax">10 bar</span></div>
-              <div class="trip-marker"><span id="markerLabel">Trip</span><b id="tripMarkerText">9,00 bar</b></div>
-            </div>
-          </div>
-          <div id="digitalSimulator" class="panel hero-panel hidden">
-            <label for="actuationValue" class="panel-heading panel-label">Aktivering</label>
-            <div class="hero-controls">
-              <select id="actuationValue"><option value="0">Inaktiv</option><option value="1">Aktiv</option></select>
-            </div>
-          </div>
-          <div class="metric-grid">
-            <label class="panel metric-card accent" data-analog-simulator><span class="metric-title">Indstil kalibrator til</span><span class="metric-readout"><input id="signalValue" type="number" step="any" aria-label="Fysisk signal"><b id="signalUnit">mA</b></span><small id="calibratorHint">Ekstern kalibrator</small></label>
-            <label class="panel metric-card" data-analog-simulator><span class="metric-title">Procent af span</span><span class="metric-readout"><input id="percentValue" type="number" step="any" aria-label="Procent"><b>%</b></span><small id="percentHint">Inden for måleområde</small></label>
-            <div id="contactCard" class="panel metric-card accent status-card hidden"><span class="metric-title">Kontaktstilling</span><strong id="contactState">—</strong></div>
-            <div id="singleState" class="panel metric-card status-card"><span class="metric-title">Forventet interlock</span><strong id="interlockState" aria-live="polite">—</strong><small id="interlockDetail"></small><button id="manualResetBtn" type="button" class="button button-ghost hidden" disabled>Simulér manuel reset</button></div>
-          </div>
-        </div>
-        <section id="limitsLive" class="panel hidden" aria-label="Alarm / trip"></section>
       </div>
     </section>
 
@@ -163,7 +143,7 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
       <div class="workspace-body sequence-workspace">
         <div id="safetyConfirm" class="panel safety-confirm">
           <div class="safety-message"><span class="safety-icon" aria-hidden="true">!</span><div><h2>Bekræft før teststart</h2><p>Godkendt procedure, korrekt arbejdsområde og ansvarlig tekniker skal være på plads.</p></div></div>
-          <label class="check"><input id="safetyCheck" type="checkbox"><span id="confirmSignal">Jeg har verificeret instrumentområde og signaltype.</span><span id="confirmRtd" class="hidden">Jeg har verificeret følertype, temperaturområde og målepunkt.</span></label>
+          <label class="check"><input id="safetyCheck" type="checkbox"><span id="confirmSignal">Jeg har verificeret instrumentområde og signaltype.</span><span id="confirmRtd" class="hidden">Jeg har verificeret følertype, temperaturområde og målepunkt.</span><span id="confirmDigital" class="hidden">Jeg har verificeret signaltype og de digitale tilstande.</span></label>
         </div>
         <p id="sequenceSensor" class="hidden"></p>
         <div class="sequence-point-actions">
@@ -176,6 +156,7 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
               <label>Placering i sekvensen<select id="customAfter"></select></label>
               <label><span id="customLabelTitle">Testpunkt</span><input id="customLabel" required></label>
               <label><span id="customValueLabel">Procesværdi</span><input type="number" step="any" id="customValue" required></label>
+              <label class="hidden">Signaltilstand<select id="customDigitalValue" disabled></select></label>
               <label class="wide">Forventet resultat<textarea id="customExpected" rows="2" required></textarea></label>
             </div>
             <div class="limit-add"><button type="submit" class="button button-primary">Tilføj til sekvens</button></div>
@@ -287,7 +268,7 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
     </div>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=18"></script>
+  <script type="module" src="app.js?v=19"></script>
   <script type="module" src="instrument-tool.js?v=16"></script>
 </body>
 </html>

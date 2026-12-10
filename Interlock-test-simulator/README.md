@@ -5,8 +5,9 @@ Mobilvenlig PWA til beregning og dokumentation af interlock-tests.
 ## Funktioner
 
 - Instrumentprofiler for analoge og digitale signaler
-- Tovejsskalering mellem procesværdi, procent og fysisk signal
-- Pt100 og Pt1000 efter IEC 60751 fra −200 til 850 °C. Simulatoren omregner mellem °C og Ω. Testsekvens og udskriftsrapport viser begge værdier for den valgte føler.
+- Åbn **Instrumentværktøj** fra topbjælken for at omregne mellem procesværdi, procent og fysisk signal.
+- Pt100 og Pt1000 fra −200 til 850 °C. Testsekvens og udskriftsrapport viser °C og Ω for den valgte føler.
+- Digitale profiler bruger 0/1 eller åben/lukket som udløsningstilstand. Kontrol af modsat tilstand, forsinkelse og reset kan tilvælges.
 - Automatisk testsekvens for stigende og faldende interlocks
 - Kombinér LL, L, H og HH i en analog profil. Hvert niveau har funktion (alarm/trip), egne aktiverings- og resetgrænser, forsinkelse, resettype og ét felt til forventet handling. Feltet kan beskrive både alarmer og anlæggets reaktion. Pt100/Pt1000-starteksemplet bruger H-alarm ved 80 °C og HH-trip ved 100 °C.
 - Gem flere input- og udgangstags i tagoversigten. Et input kan knyttes til flere udgange, og en udgang kan have flere input som årsag.
