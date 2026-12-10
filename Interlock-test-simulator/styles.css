@@ -1151,12 +1151,27 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--teal); }
 .group-edit-line label { flex: 1 1 9rem; min-width: 0; }
 .group-order-list { margin: 9px 0 0; padding-inline-start: 1.5em; }
 .group-order-list > li { padding: 7px 0; border-bottom: 1px solid var(--workspace-line); }
-.group-order-entry { display: grid; gap: 5px; overflow-wrap: anywhere; }
+.group-order-entry, .group-tag-order-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.group-order-actions, .group-move-buttons { display: flex; align-items: center; gap: 5px; }
+.group-order-actions > .button { min-height: 28px; }
+.group-move-button {
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1;
+}
 .group-order-entry small { display: block; color: var(--muted); font-size: .75rem; }
 .group-order-list details { margin-top: 5px; font-size: .8125rem; }
 .group-order-list summary { width: fit-content; cursor: pointer; }
-.group-order-list details li { padding: 4px 0; }
-.group-order-list details .catalog-actions { display: inline-flex; margin-inline-start: 4px; }
+.group-order-list details ol { padding-inline-start: 1.5em; }
+.group-order-list details li { padding: 3px 0; }
 .group-order-list button:disabled, .group-edit-line button:disabled, .catalog-group-controls button:disabled { opacity: .55; }
 #groupOrderEmpty, .group-tag-list > p { color: var(--muted); font-size: .8125rem; }
 
@@ -1187,6 +1202,11 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--teal); }
 
 @media (max-width: 650px) {
   .test-groups-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (pointer: coarse) {
+  .group-move-button, .group-order-actions > .button { min-height: 36px; }
+  .group-move-button { width: 36px; }
 }
 
 @media print {
