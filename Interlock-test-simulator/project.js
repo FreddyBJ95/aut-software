@@ -1,6 +1,6 @@
 import { levels, directionFor } from './limits.js';
 import { resistance } from './rtd.js';
-import { signalRanges } from './core.js';
+import { calculateFromProcess, signalRanges } from './core.js';
 
 const locales = ['da', 'no', 'en'];
 export const functionalChecks = Object.freeze({
@@ -9,6 +9,9 @@ export const functionalChecks = Object.freeze({
 });
 
 const statuses = ['not-tested', 'passed', 'failed'];
+const digitalStates = [0, 1];
+const digitalSteps = ['opposite', 'delay', 'trigger', 'reset'];
+const resetModes = ['manual', 'automatic'];
 
 function requireField(valid, field) {
   if (!valid) throw new TypeError(`Invalid project field: ${field}`);
@@ -46,6 +49,12 @@ function readInstrument(value, field) {
   requireField(typeof instrument.signalType === 'string' && Object.hasOwn(signalRanges, instrument.signalType), `${field}.signalType`);
   if (signalRanges[instrument.signalType].r0) instrument.unit = '°C';
   readNumericFields(instrument, ['processMin', 'processMax'], field);
+  if (Object.hasOwn(instrument, 'digitalStateLabels')) {
+    const labels = instrument.digitalStateLabels;
+    requireField(Array.isArray(labels) && labels.length === 2 &&
+      labels.every(label => typeof label === 'string' && label.length <= 80), `${field}.digitalStateLabels`);
+    instrument.digitalStateLabels = [...labels];
+  }
   return instrument;
 }
 
@@ -64,8 +73,19 @@ function readResetSettings(rule, field) {
     if (rule.resetValue === undefined) rule.resetValue = null;
     if (rule.resetMode === undefined) rule.resetMode = rule.kind === 'alarm' ? 'automatic' : 'manual';
   }
-  requireField(['manual', 'automatic'].includes(rule.resetMode), `${field}.resetMode`);
+  requireField(resetModes.includes(rule.resetMode), `${field}.resetMode`);
   readNumericFields(rule, ['resetValue'], field);
+}
+
+function readDigitalSettings(value, field) {
+  const settings = readRecord(value, field);
+  requireField(digitalStates.includes(settings.tripState), `${field}.tripState`);
+  for (const name of ['checkOpposite', 'includeDelay', 'includeReset']) {
+    requireField(typeof settings[name] === 'boolean', `${field}.${name}`);
+  }
+  readNumericFields(settings, ['delaySeconds'], field);
+  requireField(resetModes.includes(settings.resetMode), `${field}.resetMode`);
+  return { ...settings };
 }
 
 function readInterlock(value, field) {
@@ -76,6 +96,9 @@ function readInterlock(value, field) {
   readResetSettings(interlock, field);
   readNumericFields(interlock, ['tripValue', 'delaySeconds', 'testDelta'], field);
   if (interlock.kind !== undefined) requireField(['alarm','trip'].includes(interlock.kind), field + '.kind');
+  if (Object.hasOwn(interlock, 'digitalSettings')) {
+    interlock.digitalSettings = readDigitalSettings(interlock.digitalSettings, `${field}.digitalSettings`);
+  }
   if (interlock.extraLimits !== undefined) {
     requireField(Array.isArray(interlock.extraLimits) && interlock.extraLimits.length <= 3, field + '.extraLimits');
     interlock.extraLimits = interlock.extraLimits.map((entry,index) => {
@@ -111,6 +134,19 @@ function readPreparation(point, instrument, field) {
   }
 }
 
+function readDigitalPointFields(point, instrument, field) {
+  const { digital } = signalRanges[instrument.signalType];
+  if (Object.hasOwn(point, 'observedDigitalState')) {
+    requireField(digital && (point.observedDigitalState === null || digitalStates.includes(point.observedDigitalState)),
+      `${field}.observedDigitalState`);
+  }
+  if (Object.hasOwn(point, 'digitalStep')) {
+    requireField(digital && digitalSteps.includes(point.digitalStep) && point.checkType === undefined &&
+      digitalStates.includes(point.processValue) &&
+      point.signalValue === calculateFromProcess(point.processValue, instrument).signal, `${field}.digitalStep`);
+  }
+}
+
 function readPoints(value, instrument) {
   requireField(Array.isArray(value), 'points');
   const range = signalRanges[instrument.signalType];
@@ -138,7 +174,7 @@ function readPoints(value, instrument) {
         requireField(Math.abs(point.signalValue - nominal) <= 0.005001, field);
       }
       if (range.digital) {
-        const binary = [0, 1].includes(point.processValue) && [0, 1].includes(point.signalValue);
+        const binary = digitalStates.includes(point.processValue) && digitalStates.includes(point.signalValue);
         const legacy = Number.isFinite(rawValue) || legacyDigitalPoint === true;
         requireField(binary || legacy, field);
         // Older digital plans used analog process values. Keep them readable on later imports.
@@ -161,6 +197,7 @@ function readPoints(value, instrument) {
     if (Object.hasOwn(point, 'holdSeconds')) {
       requireField(Number.isFinite(point.holdSeconds) && point.holdSeconds > 0, `${field}.holdSeconds`);
     }
+    readDigitalPointFields(point, instrument, field);
     readPreparation(point, instrument, field);
     return point;
   });

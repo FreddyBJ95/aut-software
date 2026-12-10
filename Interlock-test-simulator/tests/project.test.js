@@ -26,6 +26,29 @@ function legacyProject() {
   };
 }
 
+function digitalProject() {
+  const project = legacyProject();
+  Object.assign(project.instrument, { signalType: 'digital', digitalStateLabels: [' Fra ', 'Til'] });
+  Object.assign(project.instrumentSnapshot, { signalType: 'digital', digitalStateLabels: ['Åben', 'Lukket'] });
+  project.interlock.digitalSettings = {
+    tripState: 0, checkOpposite: false, includeDelay: false, delaySeconds: null, includeReset: false, resetMode: 'automatic'
+  };
+  project.interlockSnapshot.digitalSettings = {
+    tripState: 1, checkOpposite: true, includeDelay: true, delaySeconds: 2, includeReset: true, resetMode: 'manual'
+  };
+  const { rawValue, ...legacyPoint } = project.points[0];
+  project.points = ['opposite', 'delay', 'trigger', 'reset'].map((digitalStep, index) => {
+    const expectedState = Number(digitalStep === 'delay' || digitalStep === 'trigger');
+    return {
+      ...legacyPoint, id: `tp-${index + 1}`, order: index + 1, digitalStep,
+      processValue: expectedState, signalValue: expectedState, observedDigitalState: expectedState,
+      ...(digitalStep === 'delay' ? { holdSeconds: 2, observedDelay: 2.1 } : {})
+    };
+  });
+  project.points[3].observedDigitalState = null;
+  return project;
+}
+
 test('removes legacy PLC and normal range fields while preserving results and expected text', () => {
   const project = legacyProject();
   const parsed = parseProject(JSON.stringify(project));
@@ -186,6 +209,79 @@ test('accepts digital points and positive hold times without PLC fields', () => 
   delete project.points[0].rawValue;
   const parsed = parseProject(JSON.stringify(project));
   assert.deepEqual(parsed.points, project.points);
+});
+
+test('round-trips generic digital labels, settings, steps and observations alongside dormant analog fields', () => {
+  const project = digitalProject();
+  const parsed = parseProject(JSON.stringify(project));
+  for (const [instrument, interlock] of [['instrument', 'interlock'], ['instrumentSnapshot', 'interlockSnapshot']]) {
+    assert.equal(parsed[instrument].signalType, 'digital');
+    assert.deepEqual(parsed[instrument].digitalStateLabels, project[instrument].digitalStateLabels);
+    assert.deepEqual(parsed[interlock].digitalSettings, project[interlock].digitalSettings);
+    assert.equal(parsed[interlock].tripValue, project[interlock].tripValue);
+    assert.equal(parsed[interlock].resetValue, project[interlock].resetValue);
+  }
+  assert.deepEqual(parsed.points, project.points);
+  assert.deepEqual(parseProject(JSON.stringify(parsed)), parsed);
+
+  parsed.instrument.signalType = '4-20mA';
+  assert.deepEqual(parseProject(JSON.stringify(parsed)), parsed);
+});
+
+test('digital settings and labels remain optional and fallback snapshots get independent copies', () => {
+  const project = digitalProject();
+  delete project.instrumentSnapshot;
+  delete project.interlockSnapshot;
+  const parsed = parseProject(JSON.stringify(project));
+  assert.deepEqual(parsed.instrumentSnapshot.digitalStateLabels, parsed.instrument.digitalStateLabels);
+  assert.notEqual(parsed.instrumentSnapshot.digitalStateLabels, parsed.instrument.digitalStateLabels);
+  assert.deepEqual(parsed.interlockSnapshot.digitalSettings, parsed.interlock.digitalSettings);
+  assert.notEqual(parsed.interlockSnapshot.digitalSettings, parsed.interlock.digitalSettings);
+
+  delete project.instrument.digitalStateLabels;
+  delete project.interlock.digitalSettings;
+  const withoutSettings = parseProject(JSON.stringify(project));
+  assert.equal(Object.hasOwn(withoutSettings.instrument, 'digitalStateLabels'), false);
+  assert.equal(Object.hasOwn(withoutSettings.interlock, 'digitalSettings'), false);
+});
+
+test('legacy NC uses inverted raw signal for canonical digital steps', () => {
+  const project = digitalProject();
+  project.instrumentSnapshot.signalType = 'digital-nc';
+  for (const point of project.points) point.signalValue = 1 - point.processValue;
+  assert.deepEqual(parseProject(JSON.stringify(project)).points, project.points);
+
+  project.points[0].signalValue = project.points[0].processValue;
+  assert.throws(() => parseProject(JSON.stringify(project)), /\.digitalStep/);
+});
+
+test('rejects invalid digital profile shapes and step metadata', () => {
+  const changes = [
+    [p => { p.instrument.digitalStateLabels = ['Only one']; }, /\.digitalStateLabels/],
+    [p => { p.instrument.digitalStateLabels = ['A'.repeat(81), '']; }, /\.digitalStateLabels/],
+    [p => { p.instrumentSnapshot.digitalStateLabels = ['', 1]; }, /\.digitalStateLabels/],
+    [p => { p.interlock.digitalSettings.tripState = '1'; }, /\.tripState/],
+    [p => { p.interlock.digitalSettings.checkOpposite = 0; }, /\.checkOpposite/],
+    [p => { p.interlockSnapshot.digitalSettings.includeDelay = null; }, /\.includeDelay/],
+    [p => { p.interlockSnapshot.digitalSettings.delaySeconds = '2'; }, /\.delaySeconds/],
+    [p => { p.interlock.digitalSettings.includeReset = 'false'; }, /\.includeReset/],
+    [p => { p.interlockSnapshot.digitalSettings.resetMode = 'other'; }, /\.resetMode/],
+    [p => { p.points[1].observedDigitalState = 2; }, /\.observedDigitalState/],
+    [p => { p.points[1].digitalStep = 'unknown'; }, /\.digitalStep/],
+    [p => { p.points[1].signalValue = 0; }, /\.digitalStep/],
+    [p => { Object.assign(p.points[1], { processValue: 3.25, rawValue: 1 }); }, /\.digitalStep/],
+    [p => { Object.assign(p.points[1], { checkType: 'openCircuit', processValue: null, signalValue: null }); }, /\.digitalStep/],
+    [p => { p.instrumentSnapshot.signalType = '4-20mA'; }, /\.observedDigitalState/],
+    [p => {
+      p.instrumentSnapshot.signalType = '4-20mA';
+      delete p.points[0].observedDigitalState;
+    }, /\.digitalStep/]
+  ];
+  for (const [change, error] of changes) {
+    const project = digitalProject();
+    change(project);
+    assert.throws(() => parseProject(JSON.stringify(project)), error);
+  }
 });
 
 test('round-trips a numeric value check and its measured readings', () => {

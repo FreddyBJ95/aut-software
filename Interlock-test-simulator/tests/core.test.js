@@ -4,9 +4,11 @@ import {
   advanceSimulation,
   calculateFromField,
   calculateFromProcess,
+  digitalSettingsFor,
   generateSequence,
   hasConfiguredReset,
   isTripped,
+  newDigitalSettings,
   overallStatus,
   validateProfile
 } from '../core.js';
@@ -83,14 +85,92 @@ test('digital contact state is binary, with opposite NO/NC states', () => {
   assert.ok(Number.isNaN(calculateFromProcess(0.5, nc).signal));
   assert.equal(calculateFromField('signal', 0, nc).process, 1);
   assert.ok(Number.isNaN(calculateFromField('raw', 1, no).process));
-  for (const direction of ['rising', 'falling']) {
-    const interlock = { direction, level: 'HH', resetMode: 'automatic' };
-    const points = generateSequence(nc, interlock);
-    const tripsOn = direction === 'rising' ? 1 : 0;
-    assert.deepEqual(points.map(point => point.processValue), [tripsOn, 1 - tripsOn]);
-    assert.deepEqual(points.map(point => point.signalValue), [1 - tripsOn, tripsOn]);
-    assert.ok(points.every(point => !Object.hasOwn(point, 'rawValue')));
+  for (const sensor of [no, nc]) {
+    for (const direction of ['rising', 'falling']) {
+      const interlock = { direction, level: 'HH', resetMode: 'automatic' };
+      const points = generateSequence(sensor, interlock);
+      const tripsOn = direction === 'rising' ? 1 : 0;
+      const rawTripState = sensor === nc ? 1 - tripsOn : tripsOn;
+      assert.equal(digitalSettingsFor(sensor, interlock).tripState, rawTripState);
+      assert.deepEqual(points.map(point => point.processValue), [tripsOn, 1 - tripsOn]);
+      assert.deepEqual(points.map(point => point.signalValue), [rawTripState, 1 - rawTripState]);
+      assert.ok(points.every(point => !Object.hasOwn(point, 'rawValue')));
+    }
   }
+});
+
+test('new digital profiles generate just the chosen PLC or contact state and its expected action', () => {
+  for (const [signalType, defaultState] of [['digital', 1], ['digital-no', 1], ['digital-nc', 0]]) {
+    const sensor = { signalType };
+    const profile = newDigitalSettings(sensor);
+    assert.deepEqual(profile, {
+      tripState: defaultState, checkOpposite: false, includeDelay: false, delaySeconds: null,
+      includeReset: false, resetMode: 'automatic'
+    });
+    for (const tripState of [0, 1]) {
+      const interlock = { digitalSettings: { ...profile, tripState }, expectedActions: ' Luk ventilen\nKontrollér tilbagemelding ' };
+      const points = generateSequence(sensor, interlock);
+      assert.equal(points.length, 1);
+      const [point] = points;
+      assert.equal(point.digitalStep, 'trigger');
+      assert.equal(point.expectedResult, 'Luk ventilen\nKontrollér tilbagemelding');
+      assert.equal(point.signalValue, tripState);
+      assert.equal(point.processValue, signalType === 'digital-nc' ? 1 - tripState : tripState);
+      assert.equal(calculateFromField('signal', tripState, sensor).process, point.processValue);
+      assert.equal(advanceSimulation(null, 1 - point.processValue, sensor, interlock).phase, 'normal');
+      assert.equal(advanceSimulation(null, point.processValue, sensor, interlock).phase, 'tripped');
+    }
+  }
+});
+
+test('optional digital tests verify the opposite state, measure delay, then verify action and manual reset', () => {
+  const sensor = { signalType: 'digital-nc' };
+  const digitalSettings = {
+    ...newDigitalSettings(sensor), tripState: 1, checkOpposite: true, includeDelay: true,
+    delaySeconds: 1.25, includeReset: true, resetMode: 'manual'
+  };
+  const interlock = { digitalSettings, direction: 'rising', delaySeconds: 10, resetMode: 'automatic' };
+  const points = generateSequence(sensor, interlock);
+  assert.deepEqual(points.map(point => point.digitalStep), ['opposite', 'delay', 'trigger', 'reset']);
+  assert.deepEqual(points.map(point => point.signalValue), [0, 1, 1, 0]);
+  assert.deepEqual(points.map(point => point.processValue), [1, 0, 0, 1]);
+  assert.deepEqual(points.map(point => point.holdSeconds), [undefined, 1.25, undefined, undefined]);
+  assert.equal(points[2].expectedResult, 'Trip og forventet handling');
+  assert.match(points[3].expectedResult, /manuel reset/);
+
+  const step = (state, value, now, requestReset = false) =>
+    advanceSimulation(state, value, sensor, interlock, { now, requestReset });
+  let state = step(null, 0, 0);
+  assert.deepEqual(state, { phase: 'pending', pendingSince: 0, remainingSeconds: 1.25 });
+  state = step(state, 1, 1000);
+  assert.equal(state.phase, 'normal');
+  state = step(state, 0, 2000);
+  state = step(state, 0, 3249);
+  assert.equal(state.phase, 'pending');
+  state = step(state, 0, 3250, true);
+  assert.equal(state.phase, 'tripped');
+  state = step(state, 1, 3251);
+  assert.equal(state.phase, 'ready-to-reset');
+  assert.equal(step(state, 1, 3252, true).phase, 'normal');
+});
+
+test('digital delay must be positive when enabled and omitted options do not add sequence points', () => {
+  const sensor = { signalType: 'digital' };
+  const digitalSettings = newDigitalSettings(sensor);
+  const lock = { digitalSettings };
+  assert.throws(() => generateSequence(sensor, { digitalSettings: { ...digitalSettings, tripState: '1' } }), /digital testprofil/);
+  for (const delaySeconds of [null, 0, -0.1, NaN, Number.MAX_VALUE]) {
+    const settings = { ...digitalSettings, delaySeconds };
+    assert.deepEqual(generateSequence(sensor, { digitalSettings: settings }).map(point => point.digitalStep), ['trigger']);
+    assert.throws(() => generateSequence(sensor, { digitalSettings: { ...settings, includeDelay: true } }), /tripforsinkelse/);
+  }
+  const immediate = { ...lock, digitalSettings: { ...digitalSettings, delaySeconds: 8 } };
+  const tripped = advanceSimulation(null, 1, sensor, immediate, { now: 0 });
+  assert.equal(tripped.phase, 'tripped');
+  assert.equal(advanceSimulation(tripped, 0, sensor, immediate, { now: 1 }).phase, 'normal');
+  const manual = { digitalSettings: { ...digitalSettings, resetMode: 'manual' } };
+  assert.equal(advanceSimulation(tripped, 0, sensor, manual, { now: 1 }).phase, 'ready-to-reset');
+  assert.deepEqual(generateSequence(sensor, manual).map(point => point.digitalStep), ['trigger']);
 });
 
 test('omitting reset removes only its test points and keeps live reset behavior', () => {
@@ -102,8 +182,14 @@ test('omitting reset removes only its test points and keeps live reset behavior'
   const returnState = advanceSimulation(trip, 0.05, instrument, lock, { now: 2 });
   assert.equal(returnState.phase, 'ready-to-reset');
   assert.equal(advanceSimulation(returnState, 0.05, instrument, lock, { now: 3, requestReset: true }).phase, 'normal');
-  const digital = generateSequence({ signalType: 'digital-nc' }, { ...lock, delaySeconds: 2 });
-  assert.deepEqual(digital.map(point => point.label), ['Skift til triptilstand', 'Trip efter forsinkelse']);
+  const sensor = { signalType: 'digital-nc' };
+  const legacy = { ...lock, delaySeconds: 2 };
+  const digital = generateSequence(sensor, legacy);
+  assert.deepEqual(digital.map(point => point.digitalStep), ['delay', 'trigger']);
+  const digitalPending = advanceSimulation(null, 1, sensor, legacy, { now: 0 });
+  assert.equal(digitalPending.remainingSeconds, 2);
+  const digitalTrip = advanceSimulation(digitalPending, 1, sensor, legacy, { now: 2000 });
+  assert.equal(advanceSimulation(digitalTrip, 0, sensor, legacy, { now: 2001 }).phase, 'ready-to-reset');
 });
 
 test('a skipped reset accepts missing or unusable thresholds and keeps the live trip latched', () => {

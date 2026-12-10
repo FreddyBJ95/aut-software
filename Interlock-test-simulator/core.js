@@ -7,6 +7,7 @@ export const signalRanges = {
   '2-10V': { min: 2, max: 10, unit: 'V', label: '2–10 V' },
   pt100: { r0: 100, unit: 'Ω', label: 'Pt100' },
   pt1000: { r0: 1000, unit: 'Ω', label: 'Pt1000' },
+  digital: { min: 0, max: 1, unit: '', label: 'Digital (0/1)', digital: true },
   'digital-no': { min: 0, max: 1, unit: 'kontakt', label: 'Digital NO', digital: true },
   'digital-nc': { min: 0, max: 1, unit: 'kontakt', label: 'Digital NC', digital: true }
 };
@@ -20,12 +21,15 @@ function isDigital(instrument) {
   return Boolean(signalRanges[instrument?.signalType]?.digital);
 }
 
+function digitalMappedValue(value, instrument) {
+  return instrument.signalType === 'digital-nc' ? 1 - value : value;
+}
+
 function digitalResult(actuation, instrument) {
-  const active = actuation === 1;
   return {
     process: actuation,
     percent: actuation * 100,
-    signal: Number(instrument.signalType === 'digital-nc' ? !active : active)
+    signal: digitalMappedValue(actuation, instrument)
   };
 }
 
@@ -53,10 +57,9 @@ export function calculateFromProcess(value, instrument) {
 export function calculateFromField(field, value, instrument) {
   if (field === 'process') return calculateFromProcess(value, instrument);
   if (isDigital(instrument)) {
-    // A digital input reports a contact position, while the process input is actuation.
+    // For contacts, process is actuation and the signal is the contact position.
     if (field === 'signal' && (value === 0 || value === 1)) {
-      const actuation = instrument.signalType === 'digital-nc' ? 1 - value : value;
-      return digitalResult(actuation, instrument);
+      return digitalResult(digitalMappedValue(value, instrument), instrument);
     }
     return { process: NaN, percent: NaN, signal: NaN };
   }
@@ -91,12 +94,33 @@ function comparisonSpan(instrument) {
   return signalRanges[instrument?.signalType]?.r0 ? 1050 : processSpan(instrument);
 }
 
-function tripActuation(interlock) {
-  return interlock.direction === 'rising' ? 1 : 0;
+export function newDigitalSettings(instrument) {
+  return {
+    tripState: digitalMappedValue(1, instrument),
+    checkOpposite: false,
+    includeDelay: false,
+    delaySeconds: null,
+    includeReset: false,
+    resetMode: 'automatic'
+  };
+}
+
+export function digitalSettingsFor(instrument, interlock) {
+  if (interlock.digitalSettings) return interlock.digitalSettings;
+  return {
+    tripState: digitalMappedValue(Number(interlock.direction === 'rising'), instrument),
+    checkOpposite: false,
+    includeDelay: interlock.delaySeconds > 0,
+    delaySeconds: interlock.delaySeconds ?? null,
+    includeReset: interlock.includeReset !== false,
+    resetMode: interlock.resetMode ?? 'automatic'
+  };
 }
 
 export function isTripped(value, interlock, instrument) {
-  if (isDigital(instrument)) return value === tripActuation(interlock);
+  if (isDigital(instrument)) {
+    return calculateFromProcess(value, instrument).signal === digitalSettingsFor(instrument, interlock).tripState;
+  }
   const comparison = compare(value, interlock.tripValue, comparisonSpan(instrument));
   return interlock.direction === 'rising' ? comparison >= 0 : comparison <= 0;
 }
@@ -110,14 +134,16 @@ function validResetMode(interlock) {
 }
 
 export function hasConfiguredReset(instrument, interlock) {
-  return validResetMode(interlock) && (isDigital(instrument) ||
-    (inMeasurementRange(interlock.tripValue, instrument) && inMeasurementRange(interlock.resetValue, instrument)
-      && !isTripped(interlock.resetValue, interlock, instrument)));
+  if (isDigital(instrument)) return validResetMode(digitalSettingsFor(instrument, interlock));
+  return validResetMode(interlock) && inMeasurementRange(interlock.tripValue, instrument)
+    && inMeasurementRange(interlock.resetValue, instrument) && !isTripped(interlock.resetValue, interlock, instrument);
 }
 
 function canReset(value, interlock, instrument) {
   if (!hasConfiguredReset(instrument, interlock)) return false;
-  if (isDigital(instrument)) return value === 1 - tripActuation(interlock);
+  if (isDigital(instrument)) {
+    return calculateFromProcess(value, instrument).signal === 1 - digitalSettingsFor(instrument, interlock).tripState;
+  }
   const comparison = compare(value, interlock.resetValue, comparisonSpan(instrument));
   return interlock.direction === 'rising' ? comparison <= 0 : comparison >= 0;
 }
@@ -136,14 +162,37 @@ export function validateInstrument(instrument) {
   return null;
 }
 
+function validateDigitalInterlock(interlock) {
+  if (!interlock) return 'Vælg en gyldig digital testprofil';
+  if (interlock.digitalSettings === undefined) {
+    if (!['rising', 'falling'].includes(interlock.direction) || !validResetMode(interlock)) {
+      return 'Vælg en gyldig tripretning og resettype';
+    }
+    const delay = interlock.delaySeconds ?? 0;
+    return Number.isFinite(delay) && Number.isFinite(delay * 1000) && delay >= 0
+      ? null : 'Forsinkelsen må ikke være negativ';
+  }
+  const settings = interlock.digitalSettings;
+  if (!settings || ![0, 1].includes(settings.tripState)
+    || !['checkOpposite', 'includeDelay', 'includeReset'].every(key => typeof settings[key] === 'boolean')
+    || !['automatic', 'manual'].includes(settings.resetMode)) {
+    return 'Vælg en gyldig digital testprofil';
+  }
+  const { includeDelay, delaySeconds } = settings;
+  if (includeDelay && !(Number.isFinite(delaySeconds) && delaySeconds > 0 && Number.isFinite(delaySeconds * 1000))) {
+    return 'Indtast en tripforsinkelse større end nul';
+  }
+  return null;
+}
+
 export function validateInterlock(instrument, interlock) {
+  if (isDigital(instrument)) return validateDigitalInterlock(interlock);
   if (!interlock || !['rising', 'falling'].includes(interlock.direction)
-    || ((interlock.includeReset !== false || isDigital(instrument)) && !validResetMode(interlock))) {
+    || (interlock.includeReset !== false && !validResetMode(interlock))) {
     return 'Vælg en gyldig tripretning og resettype';
   }
   const delay = interlock.delaySeconds ?? 0;
   if (!Number.isFinite(delay) || !Number.isFinite(delay * 1000) || delay < 0) return 'Forsinkelsen må ikke være negativ';
-  if (isDigital(instrument)) return null;
   const { tripValue, resetValue } = interlock;
   if (interlock.includeReset === false) return inMeasurementRange(tripValue, instrument)
     ? null : 'Tripgrænsen skal ligge inden for måleområdet';
@@ -191,7 +240,9 @@ export function validateProfile(instrument, interlock, deltaPercent = 1) {
 
 export function advanceSimulation(previous, process, instrument, interlock, options = {}) {
   const now = options.now ?? Date.now();
-  const delayMs = (interlock.delaySeconds ?? 0) * 1000;
+  const digital = isDigital(instrument) ? digitalSettingsFor(instrument, interlock) : null;
+  const delaySeconds = digital ? (digital.includeDelay ? digital.delaySeconds : 0) : interlock.delaySeconds;
+  const delayMs = (delaySeconds ?? 0) * 1000;
   const pendingSince = previous?.phase === 'pending' ? previous.pendingSince : now;
   const elapsed = Math.max(0, now - pendingSince);
   const latched = previous?.phase === 'tripped' || previous?.phase === 'ready-to-reset'
@@ -200,7 +251,7 @@ export function advanceSimulation(previous, process, instrument, interlock, opti
   // Once the trip is latched, the reset condition and mode govern its release.
   if (latched) {
     if (!canReset(process, interlock, instrument)) return { phase: 'tripped', pendingSince: null, remainingSeconds: 0 };
-    if (interlock.resetMode === 'manual' && !options.requestReset) {
+    if ((digital ?? interlock).resetMode === 'manual' && !options.requestReset) {
       return { phase: 'ready-to-reset', pendingSince: null, remainingSeconds: 0 };
     }
   } else if (isTripped(process, interlock, instrument)) {
@@ -210,46 +261,71 @@ export function advanceSimulation(previous, process, instrument, interlock, opti
   return { phase: 'normal', pendingSince: null, remainingSeconds: 0 };
 }
 
-export function generateSequence(instrument, interlock, deltaPercent = 1) {
-  const error = validateProfile(instrument, interlock, deltaPercent);
-  if (error) throw new RangeError(error);
-  const digital = isDigital(instrument);
-  const trip = digital ? tripActuation(interlock) : interlock.tripValue;
+function digitalSequenceEntries(instrument, interlock) {
+  const profile = digitalSettingsFor(instrument, interlock);
+  const trip = digitalMappedValue(profile.tripState, instrument);
+  const opposite = 1 - trip;
+  const entries = [];
+  if (profile.checkOpposite) entries.push({
+    value: opposite, digitalStep: 'opposite', label: 'Kontrollér modsat signal',
+    expectedResult: 'Dette signal udløser ikke forriglingen'
+  });
+  if (profile.includeDelay) entries.push({
+    value: trip, digitalStep: 'delay', label: 'Mål tripforsinkelsen',
+    expectedResult: 'Trip efter forsinkelse', holdSeconds: profile.delaySeconds
+  });
+  entries.push({
+    value: trip, digitalStep: 'trigger', label: 'Kontrollér tripsignal',
+    expectedResult: interlock.expectedActions?.trim() || 'Trip og forventet handling'
+  });
+  if (profile.includeReset) entries.push({
+    value: opposite, digitalStep: 'reset', label: 'Kontrollér reset',
+    expectedResult: profile.resetMode === 'manual'
+      ? 'Udfør manuel reset og kontrollér, at interlock nulstilles' : 'Interlock reset'
+  });
+  return entries;
+}
+
+function analogSequenceEntries(instrument, interlock, deltaPercent) {
+  const trip = interlock.tripValue;
   const automatic = interlock.resetMode !== 'manual';
   const delaySeconds = interlock.delaySeconds ?? 0;
   const expectedTrip = `${interlock.level} trip forventet`;
   const expectedReset = automatic ? 'Interlock reset' : 'Reset mulig — afventer manuel reset';
-  const values = digital
-    ? { afterReset: 1 - trip }
-    : sequenceValues(instrument, interlock, deltaPercent);
-  const entries = [];
-  if (!digital) entries.push({ value: values.beforeTrip, label: 'Lige før trip', expectedResult: 'Ingen alarm' });
-  entries.push({
+  const values = sequenceValues(instrument, interlock, deltaPercent);
+  const entries = [{ value: values.beforeTrip, label: 'Lige før trip', expectedResult: 'Ingen alarm' }, {
     value: trip,
-    label: digital ? 'Skift til triptilstand' : 'På tripgrænsen',
+    label: 'På tripgrænsen',
     expectedResult: delaySeconds ? 'Forsinkelse aktiv — intet trip endnu' : expectedTrip
-  });
+  }];
   if (delaySeconds) {
     entries.push({ value: trip, label: 'Trip efter forsinkelse', expectedResult: expectedTrip, holdSeconds: delaySeconds });
   }
-  if (!digital) entries.push({
+  entries.push({
     value: values.afterTrip, label: 'Lige efter trip', expectedResult: `${interlock.level} aktiv — handlinger udført`
   });
   if (interlock.includeReset !== false) {
-    if (!digital) entries.push(
+    entries.push(
       { value: values.beforeReset, label: 'Tilbage mod reset', expectedResult: `${interlock.level} fortsat aktiv` },
       { value: interlock.resetValue, label: 'På resetgrænsen', expectedResult: expectedReset }
     );
     entries.push({
       value: values.afterReset,
-      label: digital ? 'Tilbage til normal kontaktposition' : automatic ? 'Efter reset' : 'Forbi resetgrænsen',
+      label: automatic ? 'Efter reset' : 'Forbi resetgrænsen',
       expectedResult: expectedReset
     });
     if (!automatic) entries.push({ value: values.afterReset, label: 'Manuel reset', expectedResult: 'Interlock reset' });
   }
+  return entries;
+}
 
+export function generateSequence(instrument, interlock, deltaPercent = 1) {
+  const error = validateProfile(instrument, interlock, deltaPercent);
+  if (error) throw new RangeError(error);
+  const digital = isDigital(instrument);
+  const entries = digital ? digitalSequenceEntries(instrument, interlock) : analogSequenceEntries(instrument, interlock, deltaPercent);
   const timestamp = Date.now();
-  return entries.map(({ value, label, expectedResult, holdSeconds }, index) => {
+  return entries.map(({ value, label, expectedResult, holdSeconds, digitalStep }, index) => {
     // Clamp round-off at the nominal span endpoints, after validating every offset.
     const processValue = digital ? value : Math.min(instrument.processMax, Math.max(instrument.processMin, value));
     const calc = calculateFromProcess(processValue, instrument);
@@ -261,6 +337,7 @@ export function generateSequence(instrument, interlock, deltaPercent = 1) {
       signalValue: calc.signal,
       expectedResult,
       ...(holdSeconds === undefined ? {} : { holdSeconds }),
+      ...(digitalStep === undefined ? {} : { digitalStep }),
       observedResult: '',
       status: 'not-tested',
       comment: '',
