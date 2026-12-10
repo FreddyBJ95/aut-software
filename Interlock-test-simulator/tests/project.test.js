@@ -77,6 +77,82 @@ test('allows blank or missing interlock IDs and retains saved normal points and 
   assert.equal(parsed.points[0].status, 'passed');
 });
 
+test('normalizes omitted disabled reset settings in a draft and keeps snapshot choices', () => {
+  const project = legacyProject();
+  const alarm = {
+    level: 'H', kind: 'alarm', direction: 'rising', tripValue: 8,
+    delaySeconds: null, includeReset: false
+  };
+  project.interlock.includeReset = false;
+  delete project.interlock.resetValue;
+  delete project.interlock.resetMode;
+  project.interlock.extraLimits = [{ ...alarm, resetValue: null }];
+  project.interlockSnapshot.includeReset = false;
+  project.interlockSnapshot.extraLimits = [{ ...alarm, resetValue: 7.5, resetMode: 'manual' }];
+
+  const parsed = parseProject(JSON.stringify(project));
+  assert.equal(parsed.interlock.resetValue, null);
+  assert.equal(parsed.interlock.resetMode, 'manual');
+  assert.equal(parsed.interlock.extraLimits[0].resetValue, null);
+  assert.equal(parsed.interlock.extraLimits[0].resetMode, 'automatic');
+  assert.equal(parsed.interlockSnapshot.resetValue, 8.5);
+  assert.equal(parsed.interlockSnapshot.resetMode, 'manual');
+  assert.equal(parsed.interlockSnapshot.extraLimits[0].resetValue, 7.5);
+  assert.equal(parsed.interlockSnapshot.extraLimits[0].resetMode, 'manual');
+  assert.deepEqual(parseProject(JSON.stringify(parsed)), parsed);
+});
+
+test('continues to accept a blank threshold in an enabled reset draft', () => {
+  const project = legacyProject();
+  project.interlock.resetValue = null;
+  project.interlock.extraLimits = [{
+    level: 'H', kind: 'alarm', direction: 'rising', tripValue: 8,
+    resetValue: null, resetMode: 'automatic', delaySeconds: 0
+  }];
+
+  const parsed = parseProject(JSON.stringify(project));
+  assert.equal(parsed.interlock.includeReset, true);
+  assert.equal(parsed.interlock.resetValue, null);
+  assert.equal(parsed.interlock.extraLimits[0].includeReset, true);
+  assert.equal(parsed.interlock.extraLimits[0].resetValue, null);
+});
+
+test('preserves old reset preparation and new inactive preparation on separate points', () => {
+  const project = legacyProject();
+  // Archived point metadata belongs to the snapshot even if the draft span changes.
+  project.instrument.processMin = 8;
+  const { rawValue, ...point } = project.points[0];
+  const combinedPoint = { ...point, levelStates: { HH: 'normal', LL: 'normal' }, focusLevel: 'LL', activated: [] };
+  project.points = [
+    { ...combinedPoint, prepareResetLevels: ['HH'], prepareProcessValue: 6 },
+    { ...combinedPoint, id: 'tp-2', order: 2, prepareInactiveLevels: ['HH'], prepareProcessValue: 6 }
+  ];
+
+  const parsed = parseProject(JSON.stringify(project));
+  assert.deepEqual(parsed.points, project.points);
+  assert.deepEqual(parseProject(JSON.stringify(parsed)), parsed);
+});
+
+test('rejects inconsistent inactive preparation metadata', () => {
+  const changes = [
+    { prepareResetLevels: ['HH'] },
+    { prepareInactiveLevels: [] },
+    { prepareInactiveLevels: ['HH', 'HH'] },
+    { prepareInactiveLevels: ['L'] },
+    { prepareProcessValue: undefined },
+    { prepareProcessValue: 11 }
+  ];
+  for (const change of changes) {
+    const project = legacyProject();
+    Object.assign(project.points[0], {
+      levelStates: { HH: 'normal', LL: 'normal' }, focusLevel: 'LL', activated: [],
+      prepareInactiveLevels: ['HH'], prepareProcessValue: 6,
+      ...change
+    });
+    assert.throws(() => parseProject(JSON.stringify(project)), /Invalid project field: points\[0\]\.prepare/);
+  }
+});
+
 test('copies missing snapshots from the imported configuration', () => {
   const project = legacyProject();
   delete project.instrumentSnapshot;
@@ -110,6 +186,25 @@ test('accepts digital points and positive hold times without PLC fields', () => 
   delete project.points[0].rawValue;
   const parsed = parseProject(JSON.stringify(project));
   assert.deepEqual(parsed.points, project.points);
+});
+
+test('round-trips a numeric value check and its measured readings', () => {
+  const project = legacyProject();
+  const { rawValue, ...point } = project.points[0];
+  const valueCheck = {
+    ...point, id: 'custom-value-check', label: 'Value check', valueCheck: true,
+    processValue: 3, signalValue: 8.8, expectedResult: '', observedProcess: 3.1, observedSignal: 8.9
+  };
+  project.points = [valueCheck];
+  const parsed = parseProject(JSON.stringify(project));
+  assert.deepEqual(parsed.points, [valueCheck]);
+  assert.deepEqual(parseProject(JSON.stringify(parsed)), parsed);
+
+  project.points[0] = { ...valueCheck, checkType: 'custom', processValue: null, signalValue: null };
+  assert.throws(() => parseProject(JSON.stringify(project)), /\.valueCheck/);
+  project.points[0] = { ...valueCheck, processValue: 0, signalValue: 0 };
+  project.instrumentSnapshot.signalType = 'digital-no';
+  assert.throws(() => parseProject(JSON.stringify(project)), /\.valueCheck/);
 });
 
 test('old fractional digital measurements survive a normalized export and reload', () => {

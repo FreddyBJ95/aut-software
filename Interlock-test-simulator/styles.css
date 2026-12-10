@@ -847,6 +847,8 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--teal); }
 
 #sequence .custom-point[open] summary { border-bottom: 1px solid var(--workspace-line); background: var(--workspace-bar); }
 #sequence .custom-point .limit-add { display: flex; justify-content: flex-end; padding: 9px 12px; border-top: 1px solid var(--workspace-line); }
+.sequence-point-actions { display: flex; justify-content: flex-start; }
+.sequence-point-actions:has(> .hidden) { display: none; }
 
 #report .report-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 #report .file-button { position: relative; overflow: hidden; }
@@ -855,6 +857,78 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--teal); }
 
 #report .report-context { margin: 0; color: #475762; font-size: .8125rem; }
 #report .report-sheet { min-width: 0; padding: clamp(10px, 2vw, 20px); }
+
+.project-report-settings {
+  display: grid;
+  gap: 12px;
+  padding: clamp(12px, 2vw, 20px);
+}
+
+.project-report-settings [hidden], .project-report-settings[hidden] { display: none; }
+.project-report-settings :is(h2, h3, legend, p) { margin: 0; }
+.project-report-settings h2 { font-size: 1rem; }
+.project-report-settings :is(h3, legend), .project-report-name { font-size: .875rem; font-weight: 700; }
+.project-report-name { display: grid; gap: 5px; max-width: 36rem; }
+.project-report-name input {
+  min-height: var(--workspace-control);
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.project-report-branding {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.project-report-branding > section, .project-report-signature {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--radius);
+}
+
+.project-report-signature legend { padding: 0 3px; }
+.project-report-image { display: grid; justify-items: start; gap: 8px; }
+.project-report-image img {
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  max-height: 60px;
+  object-fit: contain;
+}
+
+.project-report-branding-actions, .project-report-signature-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.project-report-signature-options { margin-bottom: 6px; }
+.project-report-signature-options label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  font-size: .875rem;
+}
+
+.project-report-branding-hint, .project-report-settings-status { color: var(--muted); font-size: .875rem; }
+.project-report-settings-status[data-error="true"] { color: var(--red); }
+
+@media (max-width: 560px) {
+  .project-report-branding { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media print {
+  .project-report-settings { display: none !important; }
+}
 
 #report .report-top {
   display: flex;
@@ -1107,6 +1181,43 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--teal); }
 .archived-sequence { margin-top: 20px; }
 .archived-sequence .report-top h3 { margin: 0; font-size: 1.08rem; }
 
+#report .project-report-brand { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
+#report .project-report-logo { display: block; max-width: min(150px, 100%); max-height: 62px; object-fit: contain; }
+#report .project-report-totals { grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); }
+#report .project-report-tag { margin-top: 20px; }
+#report .project-tag-heading {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--workspace-line);
+  background: var(--workspace-bar);
+  overflow-wrap: anywhere;
+}
+#report .project-tag-heading h2, #report .project-report-unlinked h2,
+#report .project-report-document .project-report-signature h2 { margin: 0; font-size: 1rem; }
+#report .project-tag-heading p { margin: 3px 0 0; }
+#report .project-tag-state { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+#report .project-tag-state, #report .project-tag-heading p,
+#report .project-report-gap, #report .project-report-unlinked ul { color: var(--muted); font-size: .8125rem; }
+#report .project-report-sequence { margin: 12px 0 18px; }
+#report .project-report-sequence .report-top { border-bottom-width: 1px; }
+#report .project-report-draft { margin-top: 10px; }
+#report .project-report-draft h3 { margin: 0; font-size: .9375rem; overflow-wrap: anywhere; }
+#report .project-report-draft p { margin: 3px 0 0; color: var(--muted); font-size: .8125rem; }
+#report .project-report-unlinked ul { margin: 7px 0 0; padding-inline-start: 20px; }
+#report .project-report-document .project-report-signature { margin-top: 28px; }
+#report .project-report-document .project-report-signature img {
+  display: block;
+  margin-top: 8px;
+  max-width: min(240px, 100%);
+  max-height: 76px;
+  object-fit: contain;
+}
+#report .project-signature-line { width: min(280px, 100%); height: 44px; border-bottom: 1px solid #304653; }
+
 .test-groups-dialog {
   width: min(910px, calc(100% - 24px));
   max-height: calc(100dvh - 24px);
@@ -1212,4 +1323,15 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--teal); }
 @media print {
   .test-groups-dialog { display: none !important; }
   .archived-sequence .report-top h3 { font-size: 12pt; break-after: avoid; }
+  #projectReportSettings { display: none !important; }
+  #report .project-report-heading, #report .project-tag-heading { break-after: avoid; }
+  #report .project-report-logo { max-width: 38mm; max-height: 15mm; }
+  #report .project-report-totals { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  #report .project-tag-heading { break-inside: avoid; }
+  #report .project-tag-heading + .project-report-sequence { break-before: avoid; }
+  #report .project-report-sequence .sequence-report-intro { break-inside: avoid; }
+  #report .project-report-sequence .report-table-rtd thead th:nth-child(3) { width: 13%; }
+  #report .project-report-draft, #report .project-report-document .project-report-signature { break-inside: avoid; }
+  #report .project-report-document .project-report-signature img { max-width: 55mm; max-height: 20mm; }
+  #report .project-signature-line { width: 75mm; height: 13mm; }
 }

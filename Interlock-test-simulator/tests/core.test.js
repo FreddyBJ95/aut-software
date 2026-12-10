@@ -5,6 +5,7 @@ import {
   calculateFromField,
   calculateFromProcess,
   generateSequence,
+  hasConfiguredReset,
   isTripped,
   overallStatus,
   validateProfile
@@ -103,6 +104,24 @@ test('omitting reset removes only its test points and keeps live reset behavior'
   assert.equal(advanceSimulation(returnState, 0.05, instrument, lock, { now: 3, requestReset: true }).phase, 'normal');
   const digital = generateSequence({ signalType: 'digital-nc' }, { ...lock, delaySeconds: 2 });
   assert.deepEqual(digital.map(point => point.label), ['Skift til triptilstand', 'Trip efter forsinkelse']);
+});
+
+test('a skipped reset accepts missing or unusable thresholds and keeps the live trip latched', () => {
+  for (const resetValue of [undefined, null, 9.5, -0.1]) {
+    const lock = { ...rising, resetValue, resetMode: 'manual', includeReset: false };
+    assert.equal(validateProfile(instrument, lock), null);
+    assert.ok(validateProfile(instrument, { ...lock, includeReset: true }));
+    assert.equal(hasConfiguredReset(instrument, lock), false);
+    const points = generateSequence(instrument, lock);
+    assert.deepEqual(points.map(point => point.label), ['Lige før trip', 'På tripgrænsen', 'Lige efter trip']);
+    const trip = advanceSimulation(null, 9, instrument, lock, { now: 1 });
+    const after = advanceSimulation(trip, 0, instrument, lock, { now: 2, requestReset: true });
+    assert.equal(after.phase, 'tripped');
+  }
+  const valid = { ...rising, resetMode: 'automatic', includeReset: false };
+  assert.equal(hasConfiguredReset(instrument, valid), true);
+  const trip = advanceSimulation(null, 9, instrument, valid, { now: 1 });
+  assert.equal(advanceSimulation(trip, 8.5, instrument, valid, { now: 2 }).phase, 'normal');
 });
 
 test('the live simulator honors trip delay, hysteresis and a separate manual reset', () => {

@@ -1,4 +1,5 @@
 import { parseProject } from './project.js';
+import { isReportImage } from './report-branding.js';
 
 export class CatalogError extends Error {
   constructor(code, cause) {
@@ -14,6 +15,37 @@ export function emptyCatalog() {
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+export const reportTitleMaxLength = 160;
+const defaultReportSettings = Object.freeze({ title: '', logo: null, signatureMode: 'manual', signatureImage: null });
+
+export function reportSettingsFor(catalog) {
+  return catalog.reportSettings ?? defaultReportSettings;
+}
+
+function readReportSettings(value) {
+  const { title, logo, signatureMode, signatureImage } = value;
+  if (typeof title !== 'string' || title.length > reportTitleMaxLength ||
+      !['manual', 'upload'].includes(signatureMode) ||
+      (logo !== null && !isReportImage(logo, 'logo')) ||
+      (signatureImage !== null && !isReportImage(signatureImage, 'signature'))) {
+    throw new CatalogError('invalid-report-settings');
+  }
+  return Object.freeze({ title: title.trim(), logo, signatureMode, signatureImage });
+}
+
+export function setReportSettings(catalog, changes) {
+  if (!isRecord(changes)) throw new CatalogError('invalid-report-settings');
+  const current = reportSettingsFor(catalog);
+  const reportSettings = readReportSettings({ ...current, ...changes });
+  const keys = Object.keys(defaultReportSettings);
+  if (keys.every(key => reportSettings[key] === current[key])) return catalog;
+  if (keys.every(key => reportSettings[key] === defaultReportSettings[key])) {
+    const { reportSettings: removed, ...updated } = catalog;
+    return updated;
+  }
+  return { ...catalog, reportSettings };
 }
 
 function readId(value, errorCode) {
@@ -350,5 +382,6 @@ export function parseCatalog(text) {
   for (const sequence of data.sequences) catalog = addSequence(catalog, sequence);
   if (Object.hasOwn(data, 'groups')) catalog = readGroups(catalog, data.groups);
   if (Object.hasOwn(data, 'tagTests')) catalog.tagTests = readTagTests(catalog, data.tagTests);
+  if (Object.hasOwn(data, 'reportSettings')) catalog = setReportSettings(catalog, data.reportSettings);
   return catalog;
 }

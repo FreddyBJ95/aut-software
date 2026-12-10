@@ -8,8 +8,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=17">
-  <link rel="stylesheet" href="catalog.css?v=17">
+  <link rel="stylesheet" href="styles.css?v=18">
+  <link rel="stylesheet" href="catalog.css?v=18">
   <link rel="stylesheet" href="instrument-tool.css?v=16">
   <title>Interlock Test Simulator</title>
 </head>
@@ -42,6 +42,7 @@
       <div class="catalog-toolbar">
         <h1 id="catalogTitle" tabindex="-1">Testplan</h1>
         <div class="catalog-toolbar-actions">
+          <button id="projectReportBtn" type="button" class="button button-ghost">Projektrapport</button>
           <button id="standaloneBtn" type="button" class="button button-ghost">Åbn enkeltstående test</button>
           <label class="button button-ghost catalog-file-button">Importér testplan<input id="importCatalogInput" type="file" accept=".json,application/json"></label>
           <button id="exportCatalogBtn" type="button" class="button button-ghost">Eksportér testplan</button>
@@ -94,11 +95,11 @@
               <label data-analog-profile>Funktion<select id="kind"><option value="trip">Trip</option><option value="alarm">Alarm</option></select></label>
               <label>Retning<select id="direction"><option value="rising">Stigende</option><option value="falling">Faldende</option></select><small id="digitalDirectionHint" class="hidden">Stigende: trip ved aktivering. Faldende: trip ved deaktivering.</small></label>
               <label data-analog-profile><span id="setpointLabel">Tripgrænse</span><input id="tripValue" type="number" step="any" value="9"></label>
-              <label data-analog-profile>Resetgrænse<input id="resetValue" type="number" step="any" value="8.5"></label>
               <label>Forsinkelse (sek.)<input id="delaySeconds" type="number" min="0" step="any" value="2"></label>
-              <label>Resettype<select id="resetMode"><option value="manual">Manuel</option><option value="automatic">Automatisk</option></select></label>
               <label data-analog-profile>Afstand omkring grænse (% span)<input id="testDelta" type="number" min="0.1" step="any" value="1"></label>
               <label class="wide reset-option"><input id="includeReset" type="checkbox" checked>Medtag reset i testen</label>
+              <label data-reset-setting data-analog-profile>Resetgrænse<input id="resetValue" type="number" step="any" value="8.5"></label>
+              <label data-reset-setting>Resettype<select id="resetMode"><option value="manual">Manuel</option><option value="automatic">Automatisk</option></select></label>
               <label class="wide">Forventet handling<textarea id="expectedActions" rows="2">Højt tryk — HH alarm
 Stop P-101, luk XV-101, blokér genstart</textarea></label>
             </div>
@@ -165,22 +166,25 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
           <label class="check"><input id="safetyCheck" type="checkbox"><span id="confirmSignal">Jeg har verificeret instrumentområde og signaltype.</span><span id="confirmRtd" class="hidden">Jeg har verificeret følertype, temperaturområde og målepunkt.</span></label>
         </div>
         <p id="sequenceSensor" class="hidden"></p>
-        <div class="panel sequence-grid">
-          <div class="test-columns" aria-hidden="true"><span>#</span><span>Punkt</span><span>Forventet</span><span>Input</span><span>Status</span><span></span></div>
-          <div id="testList" class="test-list"></div>
+        <div class="sequence-point-actions">
+          <button id="openValueCheck" type="button" class="button button-ghost" aria-controls="customPointEditor">Tilføj Value check</button>
         </div>
-        <details class="panel custom-point"><summary>Tilføj eget testpunkt</summary>
+        <details id="customPointEditor" class="panel custom-point"><summary>Tilføj eget testpunkt</summary>
           <form id="customForm">
             <div class="form-grid">
               <label>Type af testpunkt<select id="customType"></select></label>
               <label>Placering i sekvensen<select id="customAfter"></select></label>
-              <label>Testpunkt<input id="customLabel" required></label>
+              <label><span id="customLabelTitle">Testpunkt</span><input id="customLabel" required></label>
               <label><span id="customValueLabel">Procesværdi</span><input type="number" step="any" id="customValue" required></label>
               <label class="wide">Forventet resultat<textarea id="customExpected" rows="2" required></textarea></label>
             </div>
             <div class="limit-add"><button type="submit" class="button button-primary">Tilføj til sekvens</button></div>
           </form>
         </details>
+        <div class="panel sequence-grid">
+          <div class="test-columns" aria-hidden="true"><span>#</span><span>Punkt</span><span>Forventet</span><span>Input</span><span>Status</span><span></span></div>
+          <div id="testList" class="test-list"></div>
+        </div>
       </div>
     </section>
 
@@ -191,6 +195,38 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
       </div>
       <div class="workspace-body report-workspace">
         <p id="reportContextNote" class="report-context">Konfigurationen i rapporten er et øjebliksbillede af den aktuelle test.</p>
+        <section id="projectReportSettings" class="panel project-report-settings" aria-labelledby="projectReportSettingsTitle" hidden>
+          <h2 id="projectReportSettingsTitle">Rapportopsætning</h2>
+          <label class="project-report-name">Projektnavn<input id="projectReportName" type="text" maxlength="160" autocomplete="off"></label>
+          <div class="project-report-branding">
+            <section class="project-report-image" aria-labelledby="projectReportLogoTitle">
+              <h3 id="projectReportLogoTitle">Firmalogo</h3>
+              <img id="projectReportLogoPreview" alt="Firmalogo" hidden>
+              <div class="project-report-branding-actions">
+                <button id="projectReportLogoUpload" type="button" class="button button-ghost">Upload logo</button>
+                <button id="projectReportLogoRemove" type="button" class="button button-ghost" hidden>Fjern logo</button>
+                <input id="projectReportLogoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+              </div>
+            </section>
+            <fieldset class="project-report-signature">
+              <legend>Underskrift</legend>
+              <div class="project-report-signature-options">
+                <label><input name="projectReportSignatureMode" type="radio" value="manual" checked><span>Manuel underskrift</span></label>
+                <label><input name="projectReportSignatureMode" type="radio" value="upload"><span>Billede af underskrift</span></label>
+              </div>
+              <div id="projectReportSignatureOptions" class="project-report-image" hidden>
+                <img id="projectReportSignaturePreview" alt="Underskrift" hidden>
+                <div class="project-report-branding-actions">
+                  <button id="projectReportSignatureUpload" type="button" class="button button-ghost">Upload underskrift</button>
+                  <button id="projectReportSignatureRemove" type="button" class="button button-ghost" hidden>Fjern underskrift</button>
+                  <input id="projectReportSignatureFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+                </div>
+              </div>
+            </fieldset>
+          </div>
+          <p class="project-report-branding-hint">Logo og underskrift gemmes i testplanen og følger med ved JSON-eksport.</p>
+          <p id="projectReportSettingsStatus" class="project-report-settings-status" role="status" aria-live="polite" hidden></p>
+        </section>
         <div id="reportContent" class="panel report-sheet"></div>
       </div>
     </section>
@@ -251,7 +287,7 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
     </div>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=17"></script>
+  <script type="module" src="app.js?v=18"></script>
   <script type="module" src="instrument-tool.js?v=16"></script>
 </body>
 </html>
