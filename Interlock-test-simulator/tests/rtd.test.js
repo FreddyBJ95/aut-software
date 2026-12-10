@@ -4,7 +4,7 @@ import {calculateFromField,calculateFromProcess,generateSequence,advanceSimulati
 import {parseProject} from '../project.js';
 
 for (const [type,factor] of [['pt100',1],['pt1000',10]]) {
-  const instrument={tag:'TT-101', signalType:type, unit:'°C', processMin:-200, processMax:850, normalMin:null, normalMax:null};
+  const instrument={tag:'TT-101', signalType:type, unit:'°C', processMin:-200, processMax:850};
   test(type+' temperature, resistance, percentage and domain',()=>{
     for(const [temp,ohms] of [[-200,18.52008],[-100,60.25584],[0,100],[100,138.5055],[850,390.481125]]){
       const calc=calculateFromProcess(temp,instrument);

@@ -4,7 +4,7 @@ import {advanceLimits, buildSequence, validatePlan, rulesFor} from '../limits.js
 import {calculateFromProcess, generateSequence} from '../core.js';
 import {parseProject} from '../project.js';
 
-const sensor = {tag:'TT-101',signalType:'pt100',unit:'°C',processMin:-100,processMax:150,normalMin:20,normalMax:60};
+const sensor = {tag:'TT-101',signalType:'pt100',unit:'°C',processMin:-100,processMax:150};
 function limit(level,kind,tripValue,resetValue,delaySeconds=0,resetMode='automatic'){
   return {level,kind,tripValue,resetValue,delaySeconds,resetMode,tag:'T'+level,expectedActions:'',direction:level.includes('H')?'rising':'falling'};
 }
@@ -16,6 +16,7 @@ const point=(points,level,label)=>points.find(p=>p.focusLevel===level && p.label
 
 test('H alarm stays active through HH trip delay, release and manual reset',()=>{
   const points=buildSequence(sensor,lock);
+  assert.equal(points[0].label, 'Før aktivering');
   assert.deepEqual(points[0].levelStates,{HH:'normal',H:'normal'});
   assert.deepEqual(point(points,'H','På aktiveringsgrænsen').levelStates,{HH:'normal',H:'tripped'});
   const pending=point(points,'HH','På aktiveringsgrænsen');
@@ -70,7 +71,22 @@ test('invalid ordering and missing common healthy range are rejected',()=>{
   assert.ok(validatePlan(sensor,{...lock,extraLimits:[{...high,tripValue:105}]}));
   assert.ok(validatePlan(sensor,{...lock,extraLimits:[{...high,level:'HH'}]}));
   assert.ok(validatePlan(sensor,{...lock,extraLimits:[{...high,direction:'falling'}]}));
-  assert.ok(validatePlan({...sensor,normalMin:null,normalMax:null},{...lock,extraLimits:[high,{...low,resetValue:82}]}));
+  assert.match(validatePlan(sensor,{...lock,extraLimits:[high,{...low,resetValue:82}]}), /fælles område/);
+});
+
+test('unchecked resets are omitted from results while the next excursion has reset preparation', () => {
+  const cfg = { ...lock, includeReset: false, extraLimits: [high, { ...low, includeReset: false }] };
+  const points = buildSequence(sensor, cfg);
+  assert.ok(!points.some(p => p.label.includes('reset') && ['HH', 'L'].includes(p.focusLevel)));
+  const highReset = point(points, 'H', 'På resetgrænsen');
+  assert.deepEqual(highReset.levelStates, { H: 'normal', L: 'normal' });
+  const lowStart = point(points, 'L', 'Før aktivering');
+  assert.deepEqual(lowStart.prepareResetLevels, ['HH']);
+  assert.ok(lowStart.prepareProcessValue >= low.resetValue && lowStart.prepareProcessValue <= lock.resetValue);
+  assert.deepEqual(lowStart.levelStates, { HH: 'normal', H: 'normal', L: 'normal' });
+  assert.equal(points.at(-1).label, 'Efter aktivering');
+  const parsed = parseProject(JSON.stringify({ instrument: sensor, interlock: cfg, points }));
+  assert.deepEqual(parsed.points, points);
 });
 
 test('legacy trip sequences retain their existing steps, and a single alarm is selectable',()=>{

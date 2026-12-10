@@ -8,17 +8,19 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=15">
-  <link rel="stylesheet" href="catalog.css?v=15">
+  <link rel="stylesheet" href="styles.css?v=16">
+  <link rel="stylesheet" href="catalog.css?v=16">
+  <link rel="stylesheet" href="instrument-tool.css?v=16">
   <title>Interlock Test Simulator</title>
 </head>
 <body class="catalog-active">
-  <header class="app-header">
+  <header class="app-header instrument-tool-header">
     <div class="brand">
       <img class="brand-mark" src="icons/icon-192.png" alt="">
       <div><strong>Interlock</strong><span>Test Simulator</span></div>
     </div>
     <div class="header-actions">
+      <button id="openInstrumentTool" class="button button-ghost instrument-tool-button" type="button" aria-haspopup="dialog" aria-controls="instrumentToolDialog">Instrumentværktøj</button>
       <label class="language-picker"><span class="sr-only">Sprog / språk / language</span><select id="languageSelect" aria-label="Sprog / språk / language"><option value="da">DA</option><option value="no">NO</option><option value="en">EN</option></select></label>
       <span id="saveState" class="save-state">Gemt lokalt</span>
       <button id="applyUpdate" class="button button-ghost hidden">Åbn ny version</button>
@@ -43,6 +45,7 @@
           <button id="standaloneBtn" type="button" class="button button-ghost">Åbn enkeltstående test</button>
           <label class="button button-ghost catalog-file-button">Importér testplan<input id="importCatalogInput" type="file" accept=".json,application/json"></label>
           <button id="exportCatalogBtn" type="button" class="button button-ghost">Eksportér testplan</button>
+          <button id="testGroupsBtn" type="button" class="button button-ghost">Testgrupper</button>
         </div>
       </div>
       <div id="catalogRoot"></div>
@@ -51,6 +54,7 @@
     <div id="sequenceContext" class="sequence-context hidden">
       <button id="backToCatalog" type="button" class="button button-ghost">Til testplan</button>
       <div data-no-translate><strong id="sequenceContextTitle"></strong><span id="sequenceContextTags"></span></div>
+      <span id="sequenceClosed" class="tag-state-badge hidden">Afsluttet</span>
     </div>
 
     <section id="instruments" class="view" aria-labelledby="instrumentTitle">
@@ -75,8 +79,6 @@
                 <label data-analog-profile>Procesminimum<input id="processMin" type="number" step="any" value="0"></label>
                 <label data-analog-profile>Procesmaksimum<input id="processMax" type="number" step="any" value="10"></label>
                 <label class="instrument-unit" data-analog-profile>Enhed<input id="unit" value="bar" autocomplete="off"></label>
-                <label data-analog-profile>Normalt min. <span class="optional">valgfrit</span><input id="normalMin" type="number" step="any" value="2"></label>
-                <label data-analog-profile>Normalt maks. <span class="optional">valgfrit</span><input id="normalMax" type="number" step="any" value="8"></label>
               </div>
             </section>
             <div class="form-grid instrument-comment">
@@ -87,7 +89,7 @@
           <form id="interlockForm" class="panel form-panel">
             <div class="panel-heading"><h2>Interlockdefinition</h2><span>Primær grænse</span></div>
             <div class="form-grid interlock-settings">
-              <label>Interlock-tag<input id="interlockTag" value="PSHH-101" autocomplete="off"></label>
+              <label>Interlock-ID <span class="optional">valgfrit</span><input id="interlockTag" value="PSHH-101" autocomplete="off"></label>
               <label>Niveau<select id="level"><option>HH</option><option>H</option><option>L</option><option>LL</option></select></label>
               <label data-analog-profile>Funktion<select id="kind"><option value="trip">Trip</option><option value="alarm">Alarm</option></select></label>
               <label>Retning<select id="direction"><option value="rising">Stigende</option><option value="falling">Faldende</option></select><small id="digitalDirectionHint" class="hidden">Stigende: trip ved aktivering. Faldende: trip ved deaktivering.</small></label>
@@ -96,6 +98,7 @@
               <label>Forsinkelse (sek.)<input id="delaySeconds" type="number" min="0" step="any" value="2"></label>
               <label>Resettype<select id="resetMode"><option value="manual">Manuel</option><option value="automatic">Automatisk</option></select></label>
               <label data-analog-profile>Afstand omkring grænse (% span)<input id="testDelta" type="number" min="0.1" step="any" value="1"></label>
+              <label class="wide reset-option"><input id="includeReset" type="checkbox" checked>Medtag reset i testen</label>
               <label class="wide">Forventet handling<textarea id="expectedActions" rows="2">Højt tryk — HH alarm
 Stop P-101, luk XV-101, blokér genstart</textarea></label>
             </div>
@@ -149,6 +152,11 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
     <section id="sequence" class="view" aria-labelledby="sequenceTitle">
       <div class="page-heading">
         <h1 id="sequenceTitle" tabindex="-1">Testsekvens</h1>
+        <div id="activeTagWorkflow" class="tag-workflow hidden">
+          <span id="activeTagProgress"></span>
+          <button id="activeTagReport" type="button" class="button button-ghost hidden">Åbn tagrapport</button>
+          <button id="activeTagToggle" type="button" class="button button-primary">Gem og afslut tagtest</button>
+        </div>
         <div class="progress-summary"><strong id="progressText">0 / 7</strong><span>gennemført</span></div>
       </div>
       <div class="workspace-body sequence-workspace">
@@ -179,10 +187,10 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
     <section id="report" class="view" aria-labelledby="reportTitle">
       <div class="page-heading report-heading">
         <h1 id="reportTitle" tabindex="-1">Testrapport</h1>
-        <div class="report-actions"><button id="exportBtn" type="button" class="button button-ghost">Eksportér JSON</button><label id="standaloneImport" class="button button-ghost file-button">Importér JSON<input id="importInput" type="file" accept="application/json"></label><button id="printBtn" type="button" class="button button-primary">Udskriv / PDF</button></div>
+        <div class="report-actions"><button id="reportBackBtn" type="button" class="button button-ghost hidden">Til tag i testplanen</button><button id="exportBtn" type="button" class="button button-ghost">Eksportér JSON</button><label id="standaloneImport" class="button button-ghost file-button">Importér JSON<input id="importInput" type="file" accept="application/json"></label><button id="printBtn" type="button" class="button button-primary">Udskriv / PDF</button></div>
       </div>
       <div class="workspace-body report-workspace">
-        <p class="report-context">Konfigurationen i rapporten er et øjebliksbillede af den aktuelle test.</p>
+        <p id="reportContextNote" class="report-context">Konfigurationen i rapporten er et øjebliksbillede af den aktuelle test.</p>
         <div id="reportContent" class="panel report-sheet"></div>
       </div>
     </section>
@@ -202,7 +210,48 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
     </section>
   </main>
 
+  <dialog id="testGroupsDialog" class="test-groups-dialog" aria-labelledby="testGroupsTitle">
+    <header class="test-groups-header">
+      <h2 id="testGroupsTitle">Testgrupper</h2>
+      <form method="dialog"><button type="submit" class="button button-ghost">Luk</button></form>
+    </header>
+    <div class="test-groups-grid">
+      <section aria-labelledby="groupOrderTitle">
+        <h3 id="groupOrderTitle">Testrækkefølge</h3>
+        <form id="groupCreateForm" class="group-edit-line">
+          <label>Gruppenavn<input name="name" required autocomplete="off"></label>
+          <button type="submit" class="button button-primary">Opret gruppe</button>
+        </form>
+        <ol id="groupOrderList" class="group-order-list"></ol>
+        <p id="groupOrderEmpty">Ingen grupper endnu.</p>
+      </section>
+      <section aria-labelledby="groupAssignTitle">
+        <h3 id="groupAssignTitle">Fordel indgangstags</h3>
+        <form id="groupAssignForm">
+          <label>Søg efter tag eller beskrivelse<input id="groupTagSearch" type="search" autocomplete="off"></label>
+          <div id="groupTagList" class="group-tag-list"></div>
+          <div class="group-edit-line">
+            <label>Testgruppe<select id="groupDestination" name="group"></select></label>
+            <button id="assignGroupBtn" type="submit" class="button button-primary" disabled>Flyt valgte tags</button>
+          </div>
+        </form>
+      </section>
+    </div>
+    <p id="groupFeedback" class="group-feedback" role="status"></p>
+  </dialog>
+
+  <dialog id="instrumentToolDialog" class="instrument-tool-dialog" aria-labelledby="instrumentToolTitle">
+    <div class="instrument-tool-dialog-header">
+      <h2 id="instrumentToolTitle">Instrumentværktøj</h2>
+      <form method="dialog"><button type="submit" class="button button-ghost" autofocus>Luk</button></form>
+    </div>
+    <div class="instrument-tool-body">
+      <p id="instrumentToolStatus" role="status" hidden></p>
+      <iframe id="instrumentToolFrame" title="Instrumentværktøj" hidden></iframe>
+    </div>
+  </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=15"></script>
+  <script type="module" src="app.js?v=16"></script>
+  <script type="module" src="instrument-tool.js?v=16"></script>
 </body>
 </html>

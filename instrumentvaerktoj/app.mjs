@@ -17,8 +17,14 @@ const state = {
   electric:{pair:'ur',a:'24',b:'1200'}
 };
 const numberLocales = {da:'da-DK',nb:'nb-NO',en:'en-GB'};
+const embedded = document.body.hasAttribute('data-instrument-tool-frame');
 let locale = 'da';
-try { const saved = localStorage.getItem('instrument-tools-language'); if (Object.hasOwn(numberLocales,saved)) locale = saved; } catch {}
+if (embedded) {
+  const preferred = document.body.dataset.instrumentLocale;
+  if (Object.hasOwn(numberLocales, preferred)) locale = preferred;
+} else {
+  try { const saved = localStorage.getItem('instrument-tools-language'); if (Object.hasOwn(numberLocales,saved)) locale = saved; } catch {}
+}
 let t = translator(locale);
 let current = 'rtd';
 let offlineStatus = '';
@@ -71,7 +77,9 @@ function initPage() {
 function setTool() {const target=location.hash.slice(1);current=toolIds.includes(target)?target:'rtd';initPage();}
 el('locale').addEventListener('change',e=>{
   locale=e.target.value;
-  try {localStorage.setItem('instrument-tools-language',locale);} catch {}
+  if (!embedded) {
+    try {localStorage.setItem('instrument-tools-language',locale);} catch {}
+  }
   initPage();
 });
 window.addEventListener('hashchange',setTool);
@@ -259,17 +267,19 @@ function refresh(){
 }
 
 setTool();
-function installed(){return window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;}
-el('install').hidden=installed();
-window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;});
-window.addEventListener('appinstalled',()=>{deferredInstall=null;el('install').hidden=true;});
-el('install').addEventListener('click',async()=>{
-  if(deferredInstall){const event=deferredInstall;deferredInstall=null;try{await event.prompt();await event.userChoice;return;}catch{}}
-  const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  el('install-text').textContent=t(ios?'helpIOS':'helpBrowser');el('install-help').showModal();
-});
-if('serviceWorker' in navigator){
-  navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{
-    offlineStatus='offline';el('offline').textContent=t(offlineStatus);
-  }).catch(()=>{offlineStatus='offlineFail';el('offline').textContent=t(offlineStatus);});
+if (!embedded) {
+  const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  el('install').hidden=installed;
+  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;});
+  window.addEventListener('appinstalled',()=>{deferredInstall=null;el('install').hidden=true;});
+  el('install').addEventListener('click',async()=>{
+    if(deferredInstall){const event=deferredInstall;deferredInstall=null;try{await event.prompt();await event.userChoice;return;}catch{}}
+    const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    el('install-text').textContent=t(ios?'helpIOS':'helpBrowser');el('install-help').showModal();
+  });
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{
+      offlineStatus='offline';el('offline').textContent=t(offlineStatus);
+    }).catch(()=>{offlineStatus='offlineFail';el('offline').textContent=t(offlineStatus);});
+  }
 }

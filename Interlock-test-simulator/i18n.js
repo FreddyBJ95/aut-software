@@ -50,7 +50,7 @@ const simulationTranslations = {
   "Vælg hvert alarmniveau én gang": ["Velg hvert alarmnivå én gang", "Select each level only once"],
   "Kontrollér niveau, funktion og retning": ["Kontroller nivå, funksjon og retning", "Check level, function and direction"],
   "Grænserne skal stige fra LL til L til H til HH": ["Grensene skal stige fra LL til L til H til HH", "Set thresholds in increasing order from LL through L and H to HH"],
-  "Vælg et normalområde hvor alle niveauer kan nulstilles": ["Velg et normalområde der alle nivåer kan tilbakestilles", "Select a normal range where all levels can reset"],
+  "Resetgrænserne skal have et fælles område": ["Resetgrensene må ha et felles område", "Reset thresholds must have a common range"],
   "Tilføj eget testpunkt": ["Legg til eget testpunkt", "Add a custom test point"],
   "Testpunkt": ["Testpunkt", "Test point"],
   "Tilføj til sekvens": ["Legg til i sekvensen", "Append to sequence"],
@@ -96,7 +96,16 @@ const simulationTranslations = {
   'Vælg en gyldig signaltype': ['Velg en gyldig signaltype', 'Select a valid signal type'],
   'Procesmaksimum skal være større end procesminimum': ['Prosessmaksimum må være større enn prosessminimum', 'Process maximum must be greater than process minimum'],
   'Forventet handling': ['Forventet handling', 'Expected action'],
-  'Kontrollér det normale procesområde': ['Kontroller det normale prosessområdet', 'Check the normal process range'],
+  'Interlock-ID': ['Forriglings-ID', 'Interlock ID'],
+  'Medtag reset i testen': ['Inkluder reset i testen', 'Include reset in the test'],
+  'Reset i testen': ['Reset i testen', 'Reset in test'],
+  'Medtaget': ['Inkludert', 'Included'],
+  'Ikke medtaget': ['Ikke inkludert', 'Excluded'],
+  'Klargøring før punktet: Før signalet tilbage til {value}, og kontrollér reset af {levels}.': [
+    'Klargjøring før punktet: Før signalet tilbake til {value}, og kontroller reset av {levels}.',
+    'Before this point: Return the signal to {value} and verify reset of {levels}.'
+  ],
+  'Manuel reset: {levels}.': ['Manuell reset: {levels}.', 'Manual reset: {levels}.'],
   'Vælg en gyldig tripretning og resettype': ['Velg gyldig tripretning og resettype', 'Select a valid trip direction and reset type'],
   'Forsinkelsen må ikke være negativ': ['Forsinkelsen må ikke være negativ', 'The delay must be zero or greater'],
   'Indtast en afstand større end nul': ['Oppgi en avstand større enn null', 'Enter an offset greater than zero'],
@@ -107,7 +116,6 @@ const simulationTranslations = {
     'Test points fall outside the measurement range. Adjust the limits or test offset.'
   ],
   'Testafstanden er for lille til at skelne testpunkterne': ['Testavstanden er for liten til å skille testpunktene', 'The test offset is too small to distinguish the test points'],
-  'Det normale procesområde skal indeholde en værdi på resetsiden': ['Det normale prosessområdet må inneholde en verdi på resetsiden', 'The normal process range must include a value on the reset side'],
   'Kunne ikke gemme lokalt': ['Kunne ikke lagre lokalt', 'Could not save locally']
 };
 export function addTranslations(translations) {

@@ -1,4 +1,7 @@
-import {advanceSimulation, calculateFromProcess, generateSequence, signalRanges, validateProfile} from './core.js';
+import {
+  advanceSimulation, calculateFromProcess, generateSequence, signalRanges,
+  validateInstrument, validateInterlock, validateProfile
+} from './core.js';
 
 export const levels = ['LL', 'L', 'H', 'HH'];
 export const directionFor = level => level.startsWith('H') ? 'rising' : 'falling';
@@ -13,25 +16,36 @@ export function usesLimitPlan(instrument, lock) {
 function normalRange(instrument, rules) {
   const low = rules.filter(r => r.direction === 'falling').map(r => r.resetValue);
   const high = rules.filter(r => r.direction === 'rising').map(r => r.resetValue);
-  return [Math.max(instrument.normalMin ?? instrument.processMin, ...low),
-    Math.min(instrument.normalMax ?? instrument.processMax, ...high)];
+  return [Math.max(instrument.processMin, ...low), Math.min(instrument.processMax, ...high)];
 }
 
-export function validatePlan(instrument, lock, delta = lock.testDelta) {
-  if (!usesLimitPlan(instrument, lock)) return validateProfile(instrument, lock, delta);
+export function validateLimitConfiguration(instrument, lock) {
+  const instrumentError = validateInstrument(instrument);
+  if (instrumentError) return instrumentError;
+  if (!usesLimitPlan(instrument, lock)) return validateInterlock(instrument, lock);
   const rules = rulesFor(instrument, lock);
   const active = new Set();
   for (const rule of rules) {
     if (!levels.includes(rule.level) || active.has(rule.level)) return 'Vælg hvert alarmniveau én gang';
     if (!['alarm','trip'].includes(kindOf(rule)) || rule.direction !== directionFor(rule.level)) return 'Kontrollér niveau, funktion og retning';
     active.add(rule.level);
-    const error = validateProfile(instrument, rule, delta);
+    const error = validateInterlock(instrument, rule);
     if (error) return error;
   }
   const ordered = [...rules].sort((a,b) => levels.indexOf(a.level) - levels.indexOf(b.level));
   if (ordered.some((r,i) => i > 0 && r.tripValue <= ordered[i-1].tripValue)) return 'Grænserne skal stige fra LL til L til H til HH';
   const [min,max] = normalRange(instrument, rules);
-  return min > max ? 'Vælg et normalområde hvor alle niveauer kan nulstilles' : null;
+  return min > max ? 'Resetgrænserne skal have et fælles område' : null;
+}
+
+export function validatePlan(instrument, lock, delta = lock.testDelta) {
+  const configurationError = validateLimitConfiguration(instrument, lock);
+  if (configurationError) return configurationError;
+  for (const rule of rulesFor(instrument, lock)) {
+    const error = validateProfile(instrument, rule, delta);
+    if (error) return error;
+  }
+  return null;
 }
 
 // Every rule sees the same input and clock, but owns its delay, hysteresis and latch.
@@ -57,26 +71,28 @@ export function buildSequence(instrument, lock, delta = lock.testDelta) {
   const points = [];
   const run = Date.now();
   let now = 0;
-  let states = {};
-  function append(value, label, focusLevel = '', holdSeconds = 0, resetLevel) {
+  let states = advanceLimits({}, baseline, instrument, rules, now);
+  function append(value, label, focusLevel = '', holdSeconds = 0, resetLevel, omittedLevels = []) {
     const previous = states;
     now += holdSeconds * 1000;
     states = advanceLimits(states, value, instrument, rules, now, resetLevel);
     const calc = calculateFromProcess(value, instrument);
+    const reportedRules = rules.filter(rule => !omittedLevels.includes(rule.level));
     points.push({
       id: 'tp-' + run + '-' + points.length, order: points.length + 1, label, focusLevel,
       processValue: value, signalValue: calc.signal,
-      levelStates: Object.fromEntries(rules.map(r => [r.level, states[r.level].phase])),
-      activated: rules.filter(r => states[r.level].phase === 'tripped' && !['tripped','ready-to-reset'].includes(previous[r.level]?.phase)).map(r => r.level),
+      levelStates: Object.fromEntries(reportedRules.map(r => [r.level, states[r.level].phase])),
+      activated: reportedRules.filter(r => states[r.level].phase === 'tripped' && !['tripped','ready-to-reset'].includes(previous[r.level]?.phase)).map(r => r.level),
       expectedResult:'', observedResult:'', status:'not-tested', comment:'', testedBy:'', testedAt:'',
       ...(holdSeconds ? {holdSeconds} : {})
     });
   }
-  append(baseline, 'Normaltilstand');
+  let preparation;
   for (const direction of ['rising','falling']) {
     const sign = direction === 'rising' ? 1 : -1;
     const leg = rules.filter(r => r.direction === direction).sort((a,b) => sign * (a.tripValue - b.tripValue));
     if (!leg.length) continue;
+    const firstPoint = points.length;
     for (const rule of leg) {
       const v = rule.tripValue, d = offset(v);
       append(v - sign*d, 'Før aktivering', rule.level);
@@ -84,18 +100,29 @@ export function buildSequence(instrument, lock, delta = lock.testDelta) {
       if (rule.delaySeconds) append(v, 'Efter forsinkelse', rule.level, rule.delaySeconds);
       append(v + sign*d, 'Efter aktivering', rule.level);
     }
+    if (preparation) Object.assign(points[firstPoint], preparation);
     // Equal return thresholds can clear multiple rules on the same input.
-    const resets = [...new Set(leg.map(r => r.resetValue))].sort((a,b) => sign * (b-a));
+    const resetRules = leg.filter(r => r.includeReset !== false);
+    const omittedLevels = leg.filter(r => r.includeReset === false).map(r => r.level);
+    const resets = [...new Set(resetRules.map(r => r.resetValue))].sort((a,b) => sign * (b-a));
     for (const v of resets) {
-      const group = leg.filter(r => r.resetValue === v);
+      const group = resetRules.filter(r => r.resetValue === v);
       const focus = group.map(r => r.level).join(' / ');
       const d = offset(v);
-      append(v + sign*d, 'Tilbage mod reset', focus);
-      append(v, 'På resetgrænsen', focus);
-      for (const rule of group.filter(r => r.resetMode === 'manual')) append(v, 'Manuel reset', rule.level, 0, rule.level);
-      append(v - sign*d, 'Efter reset', focus);
+      append(v + sign*d, 'Tilbage mod reset', focus, 0, undefined, omittedLevels);
+      append(v, 'På resetgrænsen', focus, 0, undefined, omittedLevels);
+      for (const rule of group.filter(r => r.resetMode === 'manual')) {
+        append(v, 'Manuel reset', rule.level, 0, rule.level, omittedLevels);
+      }
+      append(v - sign*d, 'Efter reset', focus, 0, undefined, omittedLevels);
     }
-    append(baseline, 'Tilbage til normalværdi');
+    if (resetRules.length) append(baseline, 'Tilbage til normalværdi', '', 0, undefined, omittedLevels);
+    if (omittedLevels.length && direction === 'rising' && rules.some(rule => rule.direction === 'falling')) {
+      // The second excursion needs a fresh state even when return checks aren't scored.
+      states = advanceLimits(states, baseline, instrument, rules, now);
+      for (const level of omittedLevels) states = advanceLimits(states, baseline, instrument, rules, now, level);
+      preparation = { prepareResetLevels: omittedLevels, prepareProcessValue: baseline };
+    }
   }
   return points;
 }
