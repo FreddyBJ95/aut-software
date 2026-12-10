@@ -26,16 +26,16 @@ function legacyProject() {
   };
 }
 
-test('removes legacy PLC fields and preserves results and expected text', () => {
+test('removes legacy PLC and normal range fields while preserving results and expected text', () => {
   const project = legacyProject();
   const parsed = parseProject(JSON.stringify(project));
   for (const key of ['instrument', 'instrumentSnapshot']) {
-    const { rawMin, rawMax, ...instrument } = project[key];
+    const { rawMin, rawMax, normalMin, normalMax, ...instrument } = project[key];
     assert.deepEqual(parsed[key], instrument);
   }
   for (const key of ['interlock', 'interlockSnapshot']) {
     const { expectedAlarm, expectedActions, ...settings } = project[key];
-    assert.deepEqual(parsed[key], { ...settings, expectedActions: 'HH alarm\nStop P-101' });
+    assert.deepEqual(parsed[key], { ...settings, includeReset: true, expectedActions: 'HH alarm\nStop P-101' });
   }
   const { rawValue, ...point } = project.points[0];
   assert.deepEqual(parsed.points, [point]);
@@ -51,10 +51,30 @@ test('merges expected text in every extra limit and keeps its snapshot separate'
   project.interlock.extraLimits = [{ ...limit, expectedAlarm: 'H alarm', expectedActions: 'Registrer alarm\nKontroller lampe' }];
   project.interlockSnapshot.extraLimits = [{ ...limit, expectedAlarm: 'Registreret alarm', expectedActions: '' }];
   const parsed = parseProject(JSON.stringify(project));
-  assert.deepEqual(parsed.interlock.extraLimits, [{ ...limit, expectedActions: 'H alarm\nRegistrer alarm\nKontroller lampe' }]);
-  assert.deepEqual(parsed.interlockSnapshot.extraLimits, [{ ...limit, expectedActions: 'Registreret alarm' }]);
+  assert.deepEqual(parsed.interlock.extraLimits, [{ ...limit, includeReset: true, expectedActions: 'H alarm\nRegistrer alarm\nKontroller lampe' }]);
+  assert.deepEqual(parsed.interlockSnapshot.extraLimits, [{ ...limit, includeReset: true, expectedActions: 'Registreret alarm' }]);
   parsed.interlock.expectedActions = 'Kontroller lampe\n';
   assert.equal(parseProject(JSON.stringify(parsed)).interlock.expectedActions, 'Kontroller lampe\n');
+});
+
+test('allows blank or missing interlock IDs and retains saved normal points and reset choices', () => {
+  const project = legacyProject();
+  delete project.interlock.tag;
+  project.interlock.includeReset = false;
+  project.interlock.extraLimits = [{
+    level: 'H', kind: 'alarm', direction: 'rising', tripValue: 8, resetValue: 7.5,
+    resetMode: 'automatic', delaySeconds: 0, includeReset: false
+  }];
+  Object.assign(project.points[0], { label: 'Normaltilstand', expectedResult: 'Ingen alarm' });
+  const parsed = parseProject(JSON.stringify(project));
+  assert.equal(parsed.interlock.tag, '');
+  assert.equal(parsed.interlock.extraLimits[0].tag, '');
+  assert.equal(parsed.interlock.includeReset, false);
+  assert.equal(parsed.interlock.extraLimits[0].includeReset, false);
+  assert.equal(parsed.interlockSnapshot.tag, 'PSHH-101');
+  assert.equal(parsed.interlockSnapshot.includeReset, true);
+  assert.equal(parsed.points[0].label, 'Normaltilstand');
+  assert.equal(parsed.points[0].status, 'passed');
 });
 
 test('copies missing snapshots from the imported configuration', () => {
@@ -120,6 +140,7 @@ test('rejects malformed project data before writing or replacing the existing pr
       delete project.points[0].rawValue;
     },
     project => { project.interlock.expectedActions = 123; },
+    project => { project.interlock.includeReset = 'false'; },
     project => { project.points[0].status = 'unfinished'; },
     project => { project.points[0].testedAt = 'not a date'; },
     project => { project.points[0].signalValue = '18.4'; },

@@ -6,9 +6,21 @@ import { runInNewContext } from 'node:vm';
 const scope = 'https://example.test/aut-software/Interlock-test-simulator/';
 const cachePrefix = `interlock-test-simulator:${scope}:`;
 const source = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-const releaseEntryAssets = ['styles.css?v=15', 'app.js?v=15', 'catalog.css?v=15'];
+const releaseEntryAssets = [
+  'styles.css?v=16', 'app.js?v=16', 'catalog.css?v=16', 'instrument-tool.css?v=16', 'instrument-tool.js?v=16'
+];
+const sharedToolAssets = [
+  '../instrumentvaerktoj/index.html',
+  '../instrumentvaerktoj/style.css',
+  '../instrumentvaerktoj/app.mjs?interlock=16',
+  '../instrumentvaerktoj/model.mjs',
+  '../instrumentvaerktoj/language.mjs',
+  '../instrumentvaerktoj/icon-192.png'
+];
 const releaseAssets = [
   ...releaseEntryAssets,
+  ...sharedToolAssets,
+  'instrument-tool-frame.html',
   'catalog.js',
   'catalog-ui.js',
   'action-list.js',
@@ -35,7 +47,7 @@ function startWorker(cacheKeys = []) {
     self: {
       registration: { scope },
       skipWaiting: async () => {
-        for (const path of releaseAssets) assert.ok(precached.has(scope + path), path);
+        for (const path of releaseAssets) assert.ok(precached.has(new URL(path, scope).href), path);
         skipped = true;
       },
       clients: { claim: async () => { claimed = true; } },
@@ -80,7 +92,7 @@ function startWorker(cacheKeys = []) {
 }
 
 test('updating Interlock removes only its old cache entries', async () => {
-  const olderReleases = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(release => `${cachePrefix}v${release}`);
+  const olderReleases = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(release => `${cachePrefix}v${release}`);
   const worker = startWorker([
     'pipe-bend-v45',
     'another-app',
@@ -88,7 +100,7 @@ test('updating Interlock removes only its old cache entries', async () => {
     'interlock-other-app',
     'interlock-test-simulator:https://example.test/another-scope/:v5',
     ...olderReleases,
-    `${cachePrefix}v15`
+    `${cachePrefix}v16`
   ]);
 
   await worker.lifecycle('activate');
@@ -102,7 +114,7 @@ test('precache serves the app and its scripts offline under the Pages subpath', 
   await worker.lifecycle('install');
 
   const appShell = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const entryAssets = [...appShell.matchAll(/(?:href|src)="((?:styles\.css|catalog\.css|app\.js)\?v=\d+)"/g)]
+  const entryAssets = [...appShell.matchAll(/(?:href|src)="((?:styles\.css|catalog\.css|app\.js|instrument-tool\.(?:css|js))\?v=\d+)"/g)]
     .map(([, path]) => path);
   assert.deepEqual(entryAssets.sort(), [...releaseEntryAssets].sort());
 
@@ -112,8 +124,23 @@ test('precache serves the app and its scripts offline under the Pages subpath', 
     const request = await worker.request(new URL(asset, scope).href);
     assert.equal(request.cache, 'reload');
   }
-  assert.deepEqual([...worker.opened], [`${cachePrefix}v15`]);
+  assert.deepEqual([...worker.opened], [`${cachePrefix}v16`]);
   assert.equal(worker.skipped,true);
+});
+
+test('the instrument popup can load offline without intercepting the standalone tool', async () => {
+  const worker = startWorker();
+  await worker.lifecycle('install');
+
+  const frame = await worker.request(`${scope}instrument-tool-frame.html`, { mode: 'navigate' });
+  assert.equal(frame.url, `${scope}instrument-tool-frame.html`);
+  for (const asset of sharedToolAssets) {
+    const url = new URL(asset, scope).href;
+    assert.equal((await worker.request(url)).url, url);
+  }
+  const standaloneIndex = new URL('../instrumentvaerktoj/index.html', scope).href;
+  assert.equal(worker.request(standaloneIndex, { mode: 'navigate' }), undefined);
+  assert.equal(worker.request(new URL('../instrumentvaerktoj/sw.js', scope).href), undefined);
 });
 
 test('Interlock does not intercept sibling apps, external requests, or missing scripts', async () => {
@@ -132,7 +159,7 @@ test('the update launcher waits for the active release', async () => {
   let answer;
   worker.message('interlock-release', [{ postMessage(data) { answer = data; } }]);
   assert.equal(answer.app, 'interlock');
-  assert.equal(answer.release, 15);
+  assert.equal(answer.release, 16);
   const launcher = readFileSync(new URL('../opdater.html', import.meta.url), 'utf8');
-  assert.match(launcher, /event\.data\.release >= 15\b/);
+  assert.match(launcher, /event\.data\.release >= 16\b/);
 });

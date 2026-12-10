@@ -138,20 +138,11 @@ export function validateInterlock(instrument, interlock) {
 }
 
 function sequenceValues(instrument, interlock, deltaPercent) {
-  const { processMin, processMax } = instrument;
-  const normalMin = instrument.normalMin ?? processMin;
-  const normalMax = instrument.normalMax ?? processMax;
   const { tripValue, resetValue } = interlock;
-  const rising = interlock.direction === 'rising';
-  const sign = rising ? 1 : -1;
+  const sign = interlock.direction === 'rising' ? 1 : -1;
   const offset = processSpan(instrument) * (deltaPercent / 100);
   const resetApproach = Math.min(offset, Math.abs(tripValue - resetValue) / 2);
-  const safeMin = rising ? normalMin : Math.max(normalMin, resetValue);
-  const safeMax = rising ? Math.min(normalMax, resetValue) : normalMax;
   return {
-    safeMin,
-    safeMax,
-    normal: safeMin + (safeMax - safeMin) / 2,
     beforeTrip: tripValue - sign * offset,
     afterTrip: tripValue + sign * offset,
     beforeReset: resetValue + sign * resetApproach,
@@ -162,23 +153,19 @@ function sequenceValues(instrument, interlock, deltaPercent) {
 export function validateProfile(instrument, interlock, deltaPercent = 1) {
   const configError = validateInstrument(instrument) || validateInterlock(instrument, interlock);
   if (configError || isDigital(instrument)) return configError;
-  const { processMin, processMax, normalMin, normalMax } = instrument;
+  const { processMin, processMax } = instrument;
   const { tripValue, resetValue } = interlock;
-  if (![normalMin, normalMax].every(value => value == null || (
-    Number.isFinite(value) && value >= processMin && value <= processMax
-  )) || (normalMin ?? processMin) > (normalMax ?? processMax)) {
-    return 'Kontrollér det normale procesområde';
-  }
   if (!Number.isFinite(deltaPercent) || deltaPercent <= 0) return 'Indtast en afstand større end nul';
-  const { safeMin, safeMax, beforeTrip, afterTrip, beforeReset, afterReset } = sequenceValues(instrument, interlock, deltaPercent);
-  if (safeMin > safeMax) return 'Det normale procesområde skal indeholde en værdi på resetsiden';
-  if ([beforeTrip, afterTrip, beforeReset, afterReset].some(value =>
+  const { beforeTrip, afterTrip, beforeReset, afterReset } = sequenceValues(instrument, interlock, deltaPercent);
+  const checkReset = interlock.includeReset !== false;
+  const testValues = checkReset ? [beforeTrip, afterTrip, beforeReset, afterReset] : [beforeTrip, afterTrip];
+  if (testValues.some(value =>
     !Number.isFinite(value) || compare(value, processMin) < 0 || compare(value, processMax) > 0
   )) return 'Testpunkterne ligger uden for måleområdet. Justér grænserne eller testafstanden';
   const span = processSpan(instrument);
   if (compare(beforeTrip, tripValue, span) === 0 || compare(afterTrip, tripValue, span) === 0
-    || compare(beforeReset, resetValue, span) === 0 || compare(afterReset, resetValue, span) === 0
-    || isTripped(beforeReset, interlock, instrument)) {
+    || (checkReset && (compare(beforeReset, resetValue, span) === 0
+      || compare(afterReset, resetValue, span) === 0 || isTripped(beforeReset, interlock, instrument)))) {
     return 'Testafstanden er for lille til at skelne testpunkterne';
   }
   return null;
@@ -215,11 +202,9 @@ export function generateSequence(instrument, interlock, deltaPercent = 1) {
   const expectedTrip = `${interlock.level} trip forventet`;
   const expectedReset = automatic ? 'Interlock reset' : 'Reset mulig — afventer manuel reset';
   const values = digital
-    ? { normal: 1 - trip, afterReset: 1 - trip }
+    ? { afterReset: 1 - trip }
     : sequenceValues(instrument, interlock, deltaPercent);
-  const entries = [
-    { value: values.normal, label: 'Normaltilstand', expectedResult: 'Ingen alarm' }
-  ];
+  const entries = [];
   if (!digital) entries.push({ value: values.beforeTrip, label: 'Lige før trip', expectedResult: 'Ingen alarm' });
   entries.push({
     value: trip,
@@ -229,17 +214,21 @@ export function generateSequence(instrument, interlock, deltaPercent = 1) {
   if (delaySeconds) {
     entries.push({ value: trip, label: 'Trip efter forsinkelse', expectedResult: expectedTrip, holdSeconds: delaySeconds });
   }
-  if (!digital) entries.push(
-    { value: values.afterTrip, label: 'Lige efter trip', expectedResult: `${interlock.level} aktiv — handlinger udført` },
-    { value: values.beforeReset, label: 'Tilbage mod reset', expectedResult: `${interlock.level} fortsat aktiv` },
-    { value: interlock.resetValue, label: 'På resetgrænsen', expectedResult: expectedReset }
-  );
-  entries.push({
-    value: values.afterReset,
-    label: digital ? 'Tilbage til normal kontaktposition' : automatic ? 'Efter reset' : 'Forbi resetgrænsen',
-    expectedResult: expectedReset
+  if (!digital) entries.push({
+    value: values.afterTrip, label: 'Lige efter trip', expectedResult: `${interlock.level} aktiv — handlinger udført`
   });
-  if (!automatic) entries.push({ value: values.afterReset, label: 'Manuel reset', expectedResult: 'Interlock reset' });
+  if (interlock.includeReset !== false) {
+    if (!digital) entries.push(
+      { value: values.beforeReset, label: 'Tilbage mod reset', expectedResult: `${interlock.level} fortsat aktiv` },
+      { value: interlock.resetValue, label: 'På resetgrænsen', expectedResult: expectedReset }
+    );
+    entries.push({
+      value: values.afterReset,
+      label: digital ? 'Tilbage til normal kontaktposition' : automatic ? 'Efter reset' : 'Forbi resetgrænsen',
+      expectedResult: expectedReset
+    });
+    if (!automatic) entries.push({ value: values.afterReset, label: 'Manuel reset', expectedResult: 'Interlock reset' });
+  }
 
   const timestamp = Date.now();
   return entries.map(({ value, label, expectedResult, holdSeconds }, index) => {

@@ -324,3 +324,20 @@
   .catalog-grid[data-catalog-screen="tags"] .catalog-links { display: none; }
   .catalog-links .catalog-compact { display: block; }
 }
+
+.catalog-group-controls {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.catalog-group-controls label { flex: 1 1 8rem; min-width: 0; }
+.catalog-row-end { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; }
+.catalog-row-end .catalog-badge { max-width: none; }
+.catalog-badge-closed, .tag-state-badge { background: #d9f4e9; color: #126147; }
+
+.tag-catalog-workflow { display: grid; gap: 6px; min-width: 0; }
+.tag-catalog-workflow .catalog-badge { margin-inline-end: 4px; }
+.tag-report-history { font-size: .8125rem; }
+.tag-report-history summary { cursor: pointer; }
+.tag-report-history ul { display: grid; gap: 4px; list-style: none; margin: 5px 0 0; padding: 0; }

@@ -3,17 +3,23 @@ import {
   validateInterlock, advanceSimulation, overallStatus
 } from './core.js';
 import { addTranslations, setLocale, getLocale, t, translateDom } from './i18n.js';
-import { levels, directionFor, kindOf, rulesFor, usesLimitPlan, validatePlan, advanceLimits, buildSequence } from './limits.js';
+import {
+  levels, directionFor, kindOf, rulesFor, usesLimitPlan, validateLimitConfiguration,
+  validatePlan, advanceLimits, buildSequence
+} from './limits.js';
 import { functionalChecks, importProject, parseProject } from './project.js';
-import { addSequence, emptyCatalog, findTag, linkById, parseCatalog, saveSequence, sequenceById } from './catalog.js';
-import { catalogTranslations, mountCatalog } from './catalog-ui.js';
+import {
+  addSequence, emptyCatalog, findTag, finishTagTest, linkById, parseCatalog,
+  reopenTagTest, saveSequence, sequenceById, tagTestFor, tagTestProgress
+} from './catalog.js';
+import { catalogTranslations, mountCatalog, mountTestGroups } from './catalog-ui.js';
 import { actionsFromCatalog, renderActionList } from './action-list.js';
 
 const STORAGE_KEY = 'interlock-test-simulator-v1';
 const CATALOG_KEY = 'interlock-test-catalog-v1';
 const LOCALE_KEY = 'interlock-test-locale';
-const defaultInstrument = {tag:'PT-101',description:'Tryktransmitter',location:'Proceslinje 1',signalType:'4-20mA',processMin:0,processMax:10,unit:'bar',normalMin:2,normalMax:8,comment:''};
-const defaultInterlock = {tag:'PSHH-101',level:'HH',direction:'rising',tripValue:9,resetValue:8.5,delaySeconds:2,resetMode:'manual',expectedActions:'Højt tryk — HH alarm\nStop P-101, luk XV-101, blokér genstart',testDelta:1};
+const defaultInstrument = {tag:'PT-101',description:'Tryktransmitter',location:'Proceslinje 1',signalType:'4-20mA',processMin:0,processMax:10,unit:'bar',comment:''};
+const defaultInterlock = {tag:'PSHH-101',level:'HH',direction:'rising',tripValue:9,resetValue:8.5,delaySeconds:2,resetMode:'manual',includeReset:true,expectedActions:'Højt tryk — HH alarm\nStop P-101, luk XV-101, blokér genstart',testDelta:1};
 
 function initialState(){
   const base={instrument:{...defaultInstrument},interlock:{...defaultInterlock},points:[],safetyConfirmed:false,simulatorValue:9,locale:'da',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
@@ -31,9 +37,12 @@ let standalone = load();
 let state = standalone;
 let activeSequenceId = null;
 let activeSequenceTimestamp = null;
+let activeTagReportId = null;
+let saveFailed = false;
 let catalog = emptyCatalog();
 let catalogStorage = null;
 let catalogUi;
+let testGroupsUi;
 let simulation = null;
 let levelSimulation = {};
 let simulatorValuePending = false;
@@ -52,6 +61,8 @@ const formatDate=value=>value?new Intl.DateTimeFormat(numberLocale(),{dateStyle:
 const translateExpected=text=>t(text).replace('trip forventet',t('trip forventet')).replace('aktiv — handlinger udført',t('aktiv — handlinger udført')).replace('fortsat aktiv',t('fortsat aktiv'));
 const actionLines=text=>String(text??'').split('\n').map(t);
 const reportAction=text=>actionLines(text).map(esc).join('<br>');
+const translate = (key, replacements = {}) =>
+  t(key).replace(/\{(\w+)\}/g, (match, name) => String(replacements[name] ?? match));
 
 function readCatalog() {
   const stored = localStorage.getItem(CATALOG_KEY);
@@ -86,17 +97,23 @@ function linkedContext() {
 
 function renderContext(view) {
   const context = linkedContext();
-  $('sequenceContext').classList.toggle('hidden', view === 'catalog' || view === 'actions');
+  const closed = context ? tagTestFor(catalog, context.input.id).closed : false;
+  $('sequenceContext').classList.toggle('hidden', view === 'catalog' || view === 'actions' || Boolean(activeTagReportId));
   $('sequenceContextTitle').textContent = context?.sequence.name ?? t('Enkeltstående test');
   $('sequenceContextTags').textContent = context ? `${context.input.tag} → ${context.output.tag}` : '';
   $('sequenceContextTags').hidden = !context;
+  $('sequenceClosed').classList.toggle('hidden', !closed);
+  document.querySelectorAll('.instrument-workspace, .simulator-workspace, .sequence-workspace')
+    .forEach(workspace => { workspace.inert = closed; });
   $('tag').readOnly = Boolean(context);
-  $('standaloneImport').classList.toggle('hidden', activeSequenceId !== null);
+  $('standaloneImport').classList.toggle('hidden', activeSequenceId !== null || Boolean(activeTagReportId));
+  renderActiveTagWorkflow();
 }
 
 function activateProject(project, view) {
   ++importAttempt;
   state = project;
+  saveFailed = false;
   state.locale = getLocale();
   $('customForm').reset();
   $('customForm').closest('details').open = false;
@@ -108,8 +125,11 @@ function activateProject(project, view) {
 }
 
 function openSequence(id, view = 'sequence') {
-  const sequence = sequenceById(readCatalog(), id);
+  const current = readCatalog();
+  const sequence = sequenceById(current, id);
   if (!sequence) throw new Error('Missing sequence');
+  const {closed, reports} = tagTestFor(current, linkById(current, sequence.linkId).inputId);
+  if (closed) return openTagReport(reports.at(-1).id);
   activeSequenceId = id;
   activeSequenceTimestamp = sequence.project.updatedAt;
   activateProject(structuredClone(sequence.project), view === 'sequence' && !sequence.project.points.length ? 'instruments' : view);
@@ -129,7 +149,7 @@ function createLinkedSequence({ linkId, name }) {
     const input = findTag(current, link.inputId);
     const instrument = {
       ...defaultInstrument, tag: input.tag, description: input.description, location: '', unit: '',
-      processMin: null, processMax: null, normalMin: null, normalMax: null
+      processMin: null, processMax: null
     };
     const interlock = {
       ...defaultInterlock, tag: '', tripValue: null, resetValue: null, delaySeconds: 0,
@@ -166,16 +186,20 @@ function persistProject(project) {
 function save() {
   try {
     persistProject(state);
+    saveFailed = false;
     $('saveState').textContent = t('Gemt lokalt');
+    renderActiveTagWorkflow();
   } catch (error) {
+    saveFailed = true;
     $('saveState').textContent = t('Kunne ikke gemme lokalt');
     showToast(error.cause === 'catalog-conflict'
       ? 'Sekvensen er ændret. Åbn den igen fra testplanen.'
-      : 'Kunne ikke gemme lokalt');
+      : error.code === 'tag-test-closed' ? 'Genåbn tagtesten for at redigere den.' : 'Kunne ikke gemme lokalt');
   }
 }
 function showToast(message){$('toast').textContent=t(message);$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2400)}
-function showView(id) {
+function showView(id, {reportId = null} = {}) {
+  activeTagReportId = id === 'report' ? reportId : null;
   document.body.classList.toggle('catalog-active', id === 'catalog');
   document.body.classList.toggle('print-actions', id === 'actions');
   document.querySelectorAll('.view').forEach(view => view.classList.toggle('active', view.id === id));
@@ -192,18 +216,93 @@ function showView(id) {
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
-const instrumentFields=['tag','description','location','signalType','processMin','processMax','unit','normalMin','normalMax'];
+function findTagReport(id, current = catalog) {
+  for (const test of current.tagTests ?? []) {
+    const report = test.reports.find(entry => entry.id === id);
+    if (report) return report;
+  }
+  return null;
+}
+
+function openTagReport(id) {
+  try {
+    if (!findTagReport(id, readCatalog())) return showToast('Tagrapporten findes ikke i den gemte testplan.');
+    showView('report', {reportId:id});
+    $('reportTitle').focus({preventScroll:true});
+  } catch {
+    showToast('Kunne ikke læse den gemte testplan');
+  }
+}
+
+function renderActiveTagWorkflow() {
+  const context = linkedContext();
+  $('activeTagWorkflow').classList.toggle('hidden', !context);
+  if (!context) return;
+  const {closed, reports} = tagTestFor(catalog, context.input.id);
+  const progress = tagTestProgress(catalog, context.input.id);
+  const latest = reports.at(-1);
+  $('activeTagProgress').textContent = translate('{done} af {total} testpunkter på tværs af {sequences} sekvenser', progress);
+  $('activeTagToggle').textContent = t(closed ? 'Genåbn test' : 'Gem og afslut tagtest');
+  $('activeTagToggle').disabled = !closed && progress.total === 0;
+  $('activeTagReport').classList.toggle('hidden', !latest);
+  $('activeTagReport').dataset.id = latest?.id ?? '';
+}
+
+function toggleTagTest(tagId) {
+  try {
+    const reviewed = readCatalog();
+    const tag = findTag(reviewed, tagId);
+    if (tag?.kind !== 'input') return;
+    if (tagTestFor(reviewed, tagId).closed) {
+      updateCatalog(current => reopenTagTest(current, tagId));
+      const view = document.querySelector('.view.active').id;
+      const context = linkedContext();
+      if (context?.input.id === tagId) {
+        activeSequenceTimestamp = context.sequence.project.updatedAt;
+        state = structuredClone(context.sequence.project);
+        state.locale = getLocale();
+        saveFailed = false;
+        resetLive();
+        populateForms();
+        renderAll();
+      }
+      renderContext(view);
+      showToast('Tagtesten er genåbnet.');
+      return 'reopened';
+    }
+    if (saveFailed && linkedContext()?.input.id === tagId) return showToast('Kunne ikke gemme lokalt');
+    const {total, done, drafts} = tagTestProgress(reviewed, tagId);
+    if (!total) return showToast('Opret mindst ét testpunkt før afslutning.');
+    if ((total > done || drafts) && !window.confirm(translate(
+      '{tag} har {remaining} utestede testpunkter og {drafts} sekvenser uden testpunkter. Vil du gemme rapporten og afslutte tagtesten?',
+      {tag:tag.tag, remaining:total-done, drafts}
+    ))) return;
+    const id = crypto.randomUUID();
+    updateCatalog(current => {
+      if (current !== reviewed) throw new Error('Catalog changed', {cause:'catalog-conflict'});
+      return finishTagTest(current, {tagId, id, finishedAt:new Date().toISOString()});
+    });
+    openTagReport(id);
+    showToast('Tagtesten er afsluttet.');
+  } catch (error) {
+    showToast(error.cause === 'catalog-conflict'
+      ? 'Sekvensen er ændret. Åbn den igen fra testplanen.' : 'Kunne ikke gemme ændringen.');
+  }
+}
+
+const instrumentFields=['tag','description','location','signalType','processMin','processMax','unit'];
 const interlockFields=['interlockTag','level','direction','tripValue','resetValue','delaySeconds','resetMode','expectedActions','testDelta'];
-const numericFields=new Set(['processMin','processMax','normalMin','normalMax','tripValue','resetValue','delaySeconds','testDelta']);
+const numericFields=new Set(['processMin','processMax','tripValue','resetValue','delaySeconds','testDelta']);
 
 function populateForms(){
   renderExtraLimits();
   instrumentFields.forEach(id=>{const key=id;$(id).value=state.instrument[key]??''});$('instrumentComment').value=state.instrument.comment||'';
   interlockFields.forEach(id=>{const key=id==='interlockTag'?'tag':id;$(id).value=state.interlock[key]??''});$('safetyCheck').checked=!!state.safetyConfirmed;
+  $('includeReset').checked = state.interlock.includeReset !== false;
 }
 
 function validateProfile(){
-  const error = state.instrument.tag.trim() && state.interlock.tag.trim()
+  const error = state.instrument.tag.trim()
     ? validatePlan(state.instrument, state.interlock, state.interlock.testDelta)
     : 'Udfyld instrument- og interlockdata først';
   $('profileStatus').textContent = t(error ? 'Kontrollér profil' : 'Profil klar');
@@ -226,14 +325,14 @@ function configureRtd(previousType) {
     const isStarter = Object.entries(defaultInstrument).every(([key, val]) =>
       key === 'signalType' || i[key] === val || (typeof val === 'string' && i[key] === t(val))
     ) && Object.entries(defaultInterlock).every(([key, val]) =>
-      lock[key] === val || (key === 'expectedActions' && lock[key] === actionLines(val).join('\n'))
+      key === 'includeReset' || lock[key] === val || (key === 'expectedActions' && lock[key] === actionLines(val).join('\n'))
     );
     if (isStarter && !lock.extraLimits?.length && kindOf(lock)==='trip') {
-      Object.assign(i, {tag:'TT-101', description:t('Temperaturmåling'), processMax:150, normalMin:20, normalMax:60});
+      Object.assign(i, {tag:'TT-101', description:t('Temperaturmåling'), processMax:150});
       Object.assign(lock, {tag:'TSHH-101', tripValue:100, resetValue:90, expectedActions:t('Høj temperatur — HH alarm')});
       lock.extraLimits = [{level:'H', kind:'alarm', tag:'TAH-101', direction:'rising', tripValue:80, resetValue:75,
-        delaySeconds:0, resetMode:'automatic', expectedActions:''}];
-      state.simulatorValue = (i.normalMin + i.normalMax) / 2;
+        delaySeconds:0, resetMode:'automatic', includeReset:true, expectedActions:''}];
+      state.simulatorValue = 40;
     } else {
       i.previousProcessUnit = i.unit;
     }
@@ -249,7 +348,7 @@ function bindSetting(id, target, key = id) {
   const input = $(id);
   input.addEventListener('input', () => {
     if (id === 'tag' && activeSequenceId !== null) return;
-    const value = numericFields.has(id) ? numericValue(input) : input.value;
+    const value = input.type === 'checkbox' ? input.checked : numericFields.has(id) ? numericValue(input) : input.value;
     if (state[target][key] === value) return;
     const wasDigital = isDigital();
     const previousType = state.instrument.signalType;
@@ -270,6 +369,7 @@ function bindSetting(id, target, key = id) {
 
 function bindForms() {
   bindSetting('kind','interlock');
+  bindSetting('includeReset','interlock');
   bindLimits();
   instrumentFields.forEach(id => bindSetting(id, 'instrument'));
   bindSetting('instrumentComment', 'instrument', 'comment');
@@ -369,7 +469,7 @@ function renderSimulator(source) {
     $(id).classList.toggle('hidden', !digital);
   });
   $('simTag').textContent = instrument.tag;
-  $('simInterlock').textContent = `${interlock.tag} · ${interlock.level}`;
+  $('simInterlock').textContent = [interlock.tag.trim(), interlock.level].filter(Boolean).join(' · ');
   if (digital) {
     $('actuationValue').value = String(process);
     $('contactState').textContent = calc ? contactLabel(calc.signal) : '—';
@@ -442,9 +542,10 @@ function renderExtraLimits() {
   $('extraLimits').innerHTML = extras.map((r,index) => {
     const field = (name,label,type='text',unit='') => `<label>${esc(t(label))}${unit?' ('+esc(unit)+')':''}<input data-key="${name}" type="${type}" ${type==='number'?'step="any"':''} value="${esc(r[name])}"></label>`;
     return `<div data-rule="${index}"><div class="limit-heading"><h3>${esc(roleTitle(r))}</h3><button type="button" class="button button-ghost" data-remove>${esc(t('Fjern grænse'))}</button></div><div class="form-grid">
-      ${field('tag','Tag')}<label>${t('Funktion')}<select data-key="kind">${options([['alarm','Alarm'],['trip','Trip']],r.kind)}</select></label>
+      <label>${t('Interlock-ID')} <span class="optional">${t('valgfrit')}</span><input data-key="tag" value="${esc(r.tag)}"></label><label>${t('Funktion')}<select data-key="kind">${options([['alarm','Alarm'],['trip','Trip']],r.kind)}</select></label>
       ${field('tripValue','Aktiveringsgrænse','number',instrument.unit)}${field('resetValue','Resetgrænse','number',instrument.unit)}
       ${field('delaySeconds','Forsinkelse (sek.)','number')}<label>${t('Resettype')}<select data-key="resetMode">${options([['automatic','Automatisk'],['manual','Manuel']],r.resetMode)}</select></label>
+      <label class="wide reset-option"><input data-key="includeReset" type="checkbox" ${r.includeReset !== false ? 'checked' : ''}>${t('Medtag reset i testen')}</label>
       <label class="wide">${t('Forventet handling')}<textarea data-key="expectedActions" rows="2">${esc(r.expectedActions)}</textarea></label></div></div>`;
   }).join('');
 }
@@ -463,7 +564,7 @@ function bindLimits() {
     const level=$('newLevel').value;
     if(!levels.includes(level)) return;
     (state.interlock.extraLimits ??= []).push({level,kind:level.length===1?'alarm':'trip',direction:directionFor(level),
-      tag:'',tripValue:null,resetValue:null,delaySeconds:0,resetMode:level.length===1?'automatic':'manual',expectedActions:''});
+      tag:'',tripValue:null,resetValue:null,delaySeconds:0,resetMode:level.length===1?'automatic':'manual',includeReset:true,expectedActions:''});
     limitsEdited(true);
     $('extraLimits').lastElementChild.querySelector('[data-key="tripValue"]').focus();
   });
@@ -476,6 +577,12 @@ function bindLimits() {
     const field=event.target,key=field.dataset.key;
     if(!key)return;
     const rule=state.interlock.extraLimits[Number(field.closest('[data-rule]').dataset.rule)];
+    if (key === 'includeReset') {
+      rule.includeReset = field.checked;
+      validateProfile();
+      save();
+      return;
+    }
     rule[key]=field.type==='number'?numericValue(field):field.value;
     if(key==='kind')field.closest('[data-rule]').querySelector('h3').textContent=roleTitle(rule);
     limitsEdited();
@@ -488,7 +595,7 @@ function bindLimits() {
 function renderLevelSimulation(process,resetLevel) {
   const {instrument,interlock}=state;
   const rules=rulesFor(instrument,interlock);
-  const error=validatePlan(instrument,interlock);
+  const error=validateLimitConfiguration(instrument,interlock);
   const valid=!error && Number.isFinite(process) && !simulatorValuePending;
   if(valid)levelSimulation=advanceLimits(levelSimulation,process,instrument,rules,performance.now(),resetLevel);
   const content=rules.map(r=>{
@@ -506,7 +613,8 @@ function pointTitle(p) {
 function expectedAt(p, instrument, lock) {
   if(!p.levelStates || p.expectedResult) return translateExpected(p.expectedResult);
   const rules=rulesFor(instrument,lock);
-  const lines=rules.map(r=>roleTitle(r)+' · '+phaseText(p.levelStates[r.level],r));
+  const lines=rules.filter(r => Object.hasOwn(p.levelStates, r.level))
+    .map(r=>roleTitle(r)+' · '+phaseText(p.levelStates[r.level],r));
   for(const r of rules.filter(r=>p.activated.includes(r.level))){
     for(const action of actionLines(r.expectedActions).filter(Boolean)) lines.push(r.level+' · '+action);
   }
@@ -526,14 +634,18 @@ function reportObserved(p,i) {
   return [p.observedResult, ...measuredFields(p,i).filter(([key])=>Number.isFinite(p[key])).map(([key,label,unit])=>t(label)+' '+fmt(p[key],0,8)+' '+unit),
     p.comment].filter(Boolean).map(esc).join('<br>') || '—';
 }
+function resetCoverageLabel(rule) {
+  return t(rule.includeReset === false ? 'Ikke medtaget' : 'Medtaget');
+}
+
 function reportLimits(i,lock) {
   const format = value => {
     const calc=calculateFromProcess(value,i);
     return fmt(value,2,8)+' '+esc(i.unit)+' · '+fmt(calc.signal,2,6)+' '+esc(signalRanges[i.signalType].unit);
   };
   return '<div class="report-section"><h3>'+t('Alarm- og tripgrænser')+'</h3>'+rulesFor(i,lock).map(r=>
-    `<section class="limit-report"><h4>${esc(roleTitle(r))}${r.tag?' · '+esc(r.tag):''}</h4><p>${t('Aktiveringsgrænse')} ${format(r.tripValue)} · ${t('Resetgrænse')} ${format(r.resetValue)}</p>
-    <p>${t(r.direction==='rising'?'Stigende':'Faldende')} · ${fmt(r.delaySeconds??0,0,6)} s · ${t(r.resetMode==='manual'?'Manuel reset':'Automatisk reset')}</p>
+    `<section class="limit-report"><h4>${esc(roleTitle(r))}${r.tag.trim()?' · '+esc(r.tag.trim()):''}</h4><p>${t('Aktiveringsgrænse')} ${format(r.tripValue)} · ${t('Resetgrænse')} ${format(r.resetValue)}</p>
+    <p>${t(r.direction==='rising'?'Stigende':'Faldende')} · ${fmt(r.delaySeconds??0,0,6)} s · ${t(r.resetMode==='manual'?'Manuel reset':'Automatisk reset')} · ${t('Reset i testen')}: ${resetCoverageLabel(r)}</p>
     ${r.expectedActions?'<p><b>'+t('Forventet handling')+'</b><br>'+reportAction(r.expectedActions)+'</p>':''}</section>`
   ).join('')+'</div>';
 }
@@ -548,15 +660,29 @@ function ohms(value) {
   return fmt(value, 2, 6);
 }
 
-function pointInput(point, instrument) {
+function preparationText(point, instrument, lock) {
+  if (!point.prepareResetLevels) return '';
+  const value = fmt(point.prepareProcessValue, 2, 10) + ' ' + instrument.unit;
+  const manual = rulesFor(instrument, lock).filter(rule =>
+    rule.resetMode === 'manual' && point.prepareResetLevels.includes(rule.level)
+  ).map(rule => rule.level);
+  const instruction = t('Klargøring før punktet: Før signalet tilbage til {value}, og kontrollér reset af {levels}.')
+    .replace('{value}', () => value)
+    .replace('{levels}', point.prepareResetLevels.join(', '));
+  const manualStep = manual.length ? ' ' + t('Manuel reset: {levels}.').replace('{levels}', manual.join(', ')) : '';
+  return '<br><small>' + esc(instruction + manualStep) + '</small>';
+}
+
+function pointInput(point, instrument, lock) {
   const range = signalRanges[instrument.signalType];
   if (point.checkType) return esc(t(functionalChecks[point.checkType]));
-  if (range.r0) return fmt(point.processValue, 2, 10) + ' °C<br><small>' + ohms(point.signalValue) + ' Ω</small>' + holdText(point);
+  const details = holdText(point) + preparationText(point, instrument, lock);
+  if (range.r0) return fmt(point.processValue, 2, 10) + ' °C<br><small>' + ohms(point.signalValue) + ' Ω</small>' + details;
   const digital = range.digital;
   const values = digital && !point.legacyDigitalPoint
     ? `${actuationLabel(point.processValue)} · ${contactLabel(point.signalValue)}`
     : `${fmt(point.processValue, 2, 10)} ${esc(instrument.unit)}<br><small>${fmt(point.signalValue, 2, 10)} ${esc(t(signalRanges[instrument.signalType]?.unit || ''))}</small>`;
-  return values + holdText(point);
+  return values + details;
 }
 
 function updateCustomInputs(){
@@ -600,7 +726,7 @@ function renderSequence(){
         <span class="test-index">${index + 1}</span>
         <strong class="test-title">${esc(pointTitle(p))}</strong>
         <span class="test-expected">${expected}</span>
-        <div class="test-value">${pointInput(p, instrument)}</div>
+        <div class="test-value">${pointInput(p, instrument, lock)}</div>
         <span class="test-status">${esc(t(status))}</span>
         <span class="test-disclosure" aria-hidden="true"></span>
       </div>
@@ -663,10 +789,14 @@ function bindSequence(){
 }
 
 function statusLabel(status){return t(status==='passed'?'BESTÅET':status==='failed'?'FEJLET':'IKKE AFSLUTTET')}
-function renderReport(){
-  const i=state.instrumentSnapshot||state.instrument;const lock=state.interlockSnapshot||state.interlock;const status=overallStatus(state.points);const completed=state.points.filter(p=>p.status!=='not-tested').length;
+function sequenceReport(project, context, resultsId) {
+  const i = project.instrumentSnapshot || project.instrument;
+  const lock = project.interlockSnapshot || project.interlock;
+  const {points} = project;
+  const status = overallStatus(points);
+  const completed = points.filter(point => point.status !== 'not-tested').length;
   const multi=usesLimitPlan(i,lock);
-  const digital = signalRanges[i.signalType]?.digital && !state.points.some(point => point.legacyDigitalPoint);
+  const digital = signalRanges[i.signalType]?.digital && !points.some(point => point.legacyDigitalPoint);
   const limitSummary = digital
     ? `<div><span>Trip</span><b>${actuationLabel(Number(lock.direction === 'rising'))}</b></div><div><span>Reset</span><b>${actuationLabel(Number(lock.direction === 'falling'))}</b></div>`
     : `<div><span>Trip</span><b>${fmt(lock.tripValue, 2, 10)} ${esc(i.unit)}</b></div><div><span>Reset</span><b>${fmt(lock.resetValue, 2, 10)} ${esc(i.unit)}</b></div>`;
@@ -678,39 +808,70 @@ function renderReport(){
   const rangeSummary = digital ? '' : `<div><span>Måleområde</span><b>${fmt(i.processMin, 2, 10)}–${fmt(i.processMax, 2, 10)} ${esc(i.unit)}</b></div>`;
   const inputHeaders = rtd ? '<th scope="col">Temperatur (°C)</th><th scope="col">Modstand (Ω)</th>' : '<th scope="col">Input</th>';
   const inputCells = point => point.checkType
-    ? '<td'+(rtd?' colspan="2"':'')+'>'+pointInput(point,i)+'</td>'
-    : rtd ? `<td>${fmt(point.processValue, 2, 10)}${holdText(point)}</td><td>${ohms(point.signalValue)}</td>`
-    : `<td>${pointInput(point,i)}</td>`;
-  $('reportContent').innerHTML=`<div class="report-top"><div><p class="eyebrow">Interlock testprotokol</p><h2>${esc(i.tag)} · ${esc(lock.tag)}</h2><p>${esc(t(i.description))}${i.location?' — '+esc(t(i.location)):''}</p></div><span class="overall ${status}">${statusLabel(status)}</span></div>
-  <div class="report-meta"><div><span>Signal</span><b>${esc(signalRanges[i.signalType]?.label||i.signalType)}${rtd ? ' · IEC 60751' : ''}</b></div>${rangeSummary}<div><span>Gennemført</span><b>${completed} ${t('af')} ${state.points.length}</b></div></div>
-  ${multi ? reportLimits(i,lock) : `<div class="report-section"><h3>Interlockdefinition</h3><div class="report-meta"><div><span>Niveau / retning</span><b>${esc(lock.level)} · ${t(lock.direction==='rising'?'Stigende':'Faldende')}</b></div>${rtd ? rtdLimits : limitSummary}<div><span>Resettype</span><b>${t(lock.resetMode==='manual'?'Manuel':'Automatisk')}</b></div><div><span>Forsinkelse (sek.)</span><b>${fmt(lock.delaySeconds, 0, 10)}</b></div></div><p><b>${t('Forventet handling')}</b><br>${reportAction(lock.expectedActions)}</p></div>`}
+    ? '<td'+(rtd?' colspan="2"':'')+'>'+pointInput(point,i,lock)+'</td>'
+    : rtd ? `<td>${fmt(point.processValue, 2, 10)}${holdText(point)}${preparationText(point,i,lock)}</td><td>${ohms(point.signalValue)}</td>`
+    : `<td>${pointInput(point,i,lock)}</td>`;
+  const reportTitle = context?.name ?? [i.tag, lock.tag.trim()].filter(Boolean).join(' · ');
+  const metadata = context ? [['Indgangstag', context.input.tag], ['Udgangstag', context.output.tag]] : [];
+  if (context && lock.tag.trim()) metadata.push(['Interlock-ID', lock.tag.trim()]);
+  const tags = metadata.map(([label, value]) =>
+    '<div><span>' + esc(t(label)) + '</span><b data-no-translate>' + esc(value) + '</b></div>').join('');
+  const titleLevel = context?.archived ? 'h3' : 'h2';
+  return `<div class="report-top"><div>${context?.archived ? '' : '<p class="eyebrow">Interlock testprotokol</p>'}<${titleLevel} data-no-translate>${esc(reportTitle)}</${titleLevel}><p>${esc(t(i.description))}${i.location?' — '+esc(t(i.location)):''}</p></div><span class="overall ${status}">${statusLabel(status)}</span></div>
+  <div class="report-meta">${tags}<div><span>Signal</span><b>${esc(signalRanges[i.signalType]?.label||i.signalType)}${rtd ? ' · IEC 60751' : ''}</b></div>${rangeSummary}<div><span>Gennemført</span><b>${completed} ${t('af')} ${points.length}</b></div></div>
+  ${multi ? reportLimits(i,lock) : `<div class="report-section"><h3>Interlockdefinition</h3><div class="report-meta"><div><span>Niveau / retning</span><b>${esc(lock.level)} · ${t(lock.direction==='rising'?'Stigende':'Faldende')}</b></div>${rtd ? rtdLimits : limitSummary}<div><span>Resettype</span><b>${t(lock.resetMode==='manual'?'Manuel':'Automatisk')}</b></div><div><span>Reset i testen</span><b>${resetCoverageLabel(lock)}</b></div><div><span>Forsinkelse (sek.)</span><b>${fmt(lock.delaySeconds, 0, 10)}</b></div></div><p><b>${t('Forventet handling')}</b><br>${reportAction(lock.expectedActions)}</p></div>`}
   <div class="report-section">
-    <h3 id="reportResultsTitle">Testresultater</h3>
-    <div class="report-table-scroll" role="region" aria-labelledby="reportResultsTitle" tabindex="0">
+    <h3 id="${resultsId}">Testresultater</h3>
+    <div class="report-table-scroll" role="region" aria-labelledby="${resultsId}" tabindex="0">
       <table class="report-table${rtd ? ' report-table-rtd' : ''}">
         <thead><tr><th scope="col">Punkt</th>${inputHeaders}<th scope="col">Forventet</th><th scope="col">Observeret</th><th scope="col">Tekniker / tid</th><th scope="col">Status</th></tr></thead>
-        <tbody>${state.points.map(p => `<tr class="${esc(p.status)}">
+        <tbody>${points.map(p => `<tr class="${esc(p.status)}">
           <th scope="row">${esc(pointTitle(p))}</th>${inputCells(p)}<td>${esc(expectedAt(p, i, lock)).replaceAll('\n', '<br>')}</td>
           <td>${reportObserved(p, i)}</td><td>${esc(p.testedBy) || '—'}<br>${formatDate(p.testedAt)}</td>
-          <td class="report-row-status">${statusLabel(p.status)}</td>
+          <td class="report-row-status">${p.status === 'not-tested' ? t('Ikke testet') : statusLabel(p.status)}</td>
         </tr>`).join('')}</tbody>
       </table>
     </div>
+  </div>`;
+}
+
+function archivedReport(report) {
+  const points = report.sequences.flatMap(sequence => sequence.project.points);
+  const drafts = report.sequences.filter(sequence => !sequence.project.points.length).length;
+  const outcome = overallStatus(points);
+  const status = drafts && outcome === 'passed' ? 'not-tested' : outcome;
+  const remaining = points.filter(point => point.status === 'not-tested').length;
+  return `<header class="report-top">
+    <div><p class="eyebrow">Tagrapport</p><h2 data-no-translate>${esc(report.input.tag)}</h2>
+    <p>${esc(translate('Version {version}', report))} · ${esc(translate('Gemt {date}', {date:formatDate(report.finishedAt)}))}</p></div>
+    <span class="overall ${status}">${status === 'not-tested' ? esc(t('Test ikke fuldt gennemført')) : statusLabel(status)}</span>
+  </header>
+  <div class="report-meta">
+    <div><span>Gennemført</span><b>${points.length - remaining} ${t('af')} ${points.length}</b></div>
+    <div><span>Utestede punkter</span><b>${remaining}</b></div>
+    ${drafts ? `<div><span>Sekvenser uden testpunkter</span><b>${drafts}</b></div>` : ''}
   </div>
-  `;
-  const context = linkedContext();
-  if (context) {
-    const report = $('reportContent');
-    const title = report.querySelector('.report-top h2');
-    title.textContent = context.sequence.name;
-    title.setAttribute('data-no-translate', '');
-    const data = [
-      ['Indgangstag', context.input.tag], ['Udgangstag', context.output.tag], ['Interlock-tag', lock.tag]
-    ];
-    report.querySelector('.report-meta').insertAdjacentHTML('afterbegin', data.map(([label, value]) =>
-      '<div><span>' + esc(t(label)) + '</span><b data-no-translate>' + esc(value) + '</b></div>').join(''));
+  ${report.sequences.map(({name, output, project}, index) => `<section class="archived-sequence">
+    ${sequenceReport(project, {name, input:report.input, output, archived:true}, 'tagReportResults-' + index)}
+  </section>`).join('')}`;
+}
+
+function renderReport() {
+  const report = $('reportContent');
+  const saved = Boolean(activeTagReportId);
+  const snapshot = saved ? findTagReport(activeTagReportId) : null;
+  $('reportTitle').textContent = t(saved ? 'Tagrapport' : 'Testrapport');
+  $('reportBackBtn').classList.toggle('hidden', !saved);
+  $('reportContextNote').classList.toggle('hidden', saved);
+  $('exportBtn').classList.toggle('hidden', saved);
+  $('printBtn').disabled = saved && !snapshot;
+  if (saved) {
+    report.innerHTML = snapshot ? archivedReport(snapshot) : `<p>${esc(t('Tagrapporten findes ikke i den gemte testplan.'))}</p>`;
+  } else {
+    const context = linkedContext();
+    report.innerHTML = sequenceReport(state, context && {...context, name:context.sequence.name}, 'reportResultsTitle');
   }
-  translateDom($('reportContent'));
+  translateDom(report);
 }
 
 function downloadJson(value, filename) {
@@ -729,6 +890,7 @@ function refreshCatalog() {
     showToast('Kunne ikke læse den gemte testplan');
   }
   catalogUi?.render();
+  if ($('testGroupsDialog').open) testGroupsUi?.render();
 }
 
 function bindCatalog() {
@@ -738,8 +900,29 @@ function bindCatalog() {
     updateCatalog,
     createSequence: createLinkedSequence,
     openSequence,
-    translate: (key, replacements = {}) =>
-      t(key).replace(/\{(\w+)\}/g, (match, name) => String(replacements[name] ?? match))
+    openTagReport,
+    toggleTagTest,
+    formatDate,
+    translate
+  });
+  testGroupsUi = mountTestGroups({
+    dialog: $('testGroupsDialog'),
+    getCatalog: () => catalog,
+    updateCatalog,
+    onChange: () => catalogUi.render(),
+    showGroup: id => catalogUi.setGroup(id),
+    translate
+  });
+  $('testGroupsBtn').addEventListener('click', () => {
+    refreshCatalog();
+    testGroupsUi.open();
+  });
+  $('activeTagToggle').addEventListener('click', () => toggleTagTest(linkedContext()?.input.id));
+  $('activeTagReport').addEventListener('click', event => openTagReport(event.currentTarget.dataset.id));
+  $('reportBackBtn').addEventListener('click', () => {
+    const snapshot = findTagReport(activeTagReportId);
+    showView('catalog');
+    if (snapshot) catalogUi.showTag(snapshot.input.id);
   });
   $('backToCatalog').addEventListener('click', () => {
     showView('catalog');
@@ -788,8 +971,22 @@ function bindCatalog() {
   });
   window.addEventListener('storage', event => {
     if (event.key !== CATALOG_KEY && event.key !== null) return;
-    if ($('catalog').classList.contains('active')) refreshCatalog();
-    if ($('actions').classList.contains('active')) refreshActionList();
+    const view = document.querySelector('.view.active').id;
+    try {
+      readCatalog();
+      if (activeSequenceId !== null && !linkedContext()) {
+        openStandalone(view === 'actions' ? 'actions' : 'catalog');
+      } else if (view === 'catalog') {
+        refreshCatalog();
+      } else if (view === 'actions') {
+        refreshActionList();
+      } else {
+        renderContext(view);
+        if (view === 'report') renderReport();
+      }
+    } catch {
+      showToast('Kunne ikke læse den gemte testplan');
+    }
   });
 }
 
@@ -938,10 +1135,11 @@ function bindLanguage() {
     localizePresetData(state.locale);
     populateForms();
     rememberLocale();
-    if (view !== 'catalog' && view !== 'actions') save();
+    if (view !== 'catalog' && view !== 'actions' && !activeTagReportId && $('sequenceClosed').classList.contains('hidden')) save();
     renderAll();
     renderContext(view);
     catalogUi.render();
+    if ($('testGroupsDialog').open) testGroupsUi.render();
     if (view === 'actions') refreshActionList();
   });
 }

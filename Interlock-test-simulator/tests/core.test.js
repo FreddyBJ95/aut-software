@@ -10,7 +10,7 @@ import {
   validateProfile
 } from '../core.js';
 
-const instrument = {signalType:'4-20mA',processMin:0,processMax:10,normalMin:2,normalMax:8};
+const instrument = {signalType:'4-20mA',processMin:0,processMax:10};
 
 test('9 bar maps to 90% and 18.4 mA with just the process and signal ranges', () => {
   const result = calculateFromProcess(9, instrument);
@@ -26,13 +26,13 @@ test('9 bar maps to 90% and 18.4 mA with just the process and signal ranges', ()
 
 test('rising HH sequence crosses trip then reset in the correct direction', () => {
   const points = generateSequence(instrument,{level:'HH',direction:'rising',tripValue:9,resetValue:8.5},1);
-  assert.deepEqual(points.map(p=>Number(p.processValue.toFixed(1))),[5,8.9,9,9.1,8.6,8.5,8.4]);
+  assert.deepEqual(points.map(p=>Number(p.processValue.toFixed(1))),[8.9,9,9.1,8.6,8.5,8.4]);
   assert.ok(points.every(point => !Object.hasOwn(point, 'rawValue')));
 });
 
 test('falling LL sequence crosses trip then reset in the correct direction', () => {
   const points = generateSequence(instrument,{level:'LL',direction:'falling',tripValue:1,resetValue:1.5},1);
-  assert.deepEqual(points.map(p=>Number(p.processValue.toFixed(1))),[5,1.1,1,.9,1.4,1.5,1.6]);
+  assert.deepEqual(points.map(p=>Number(p.processValue.toFixed(1))),[1.1,1,.9,1.4,1.5,1.6]);
 });
 
 test('one failed point makes the overall report failed', () => {
@@ -41,16 +41,18 @@ test('one failed point makes the overall report failed', () => {
 
 const rising = { level: 'HH', direction: 'rising', tripValue: 9, resetValue: 8.5 };
 
-test('normal start is chosen on the reset side when the normal range overlaps trip', () => {
+test('analog tests start before the trip and ignore historical normal-range settings', () => {
+  const legacyInstrument = { ...instrument, normalMin: 5, normalMax: 6 };
   const lowTrip = { ...rising, tripValue: 4, resetValue: 3.5 };
-  const [baseline] = generateSequence(instrument, lowTrip);
-  assert.equal(baseline.processValue, 2.75);
-  assert.equal(isTripped(baseline.processValue, lowTrip, instrument), false);
+  const [beforeTrip] = generateSequence(legacyInstrument, lowTrip);
+  assert.equal(beforeTrip.label, 'Lige før trip');
+  assert.equal(beforeTrip.processValue, 3.9);
+  assert.equal(isTripped(beforeTrip.processValue, lowTrip, instrument), false);
 
   const highTrip = { ...rising, direction: 'falling', tripValue: 6, resetValue: 7 };
-  const [fallingBaseline] = generateSequence(instrument, highTrip);
-  assert.equal(fallingBaseline.processValue, 7.5);
-  assert.equal(isTripped(fallingBaseline.processValue, highTrip, instrument), false);
+  const [beforeLowTrip] = generateSequence(legacyInstrument, highTrip);
+  assert.equal(beforeLowTrip.processValue, 6.1);
+  assert.equal(isTripped(beforeLowTrip.processValue, highTrip, instrument), false);
 });
 
 test('sequence refuses invalid scaling, reset order, and out-of-range test points', () => {
@@ -84,10 +86,23 @@ test('digital contact state is binary, with opposite NO/NC states', () => {
     const interlock = { direction, level: 'HH', resetMode: 'automatic' };
     const points = generateSequence(nc, interlock);
     const tripsOn = direction === 'rising' ? 1 : 0;
-    assert.deepEqual(points.map(point => point.processValue), [1 - tripsOn, tripsOn, 1 - tripsOn]);
-    assert.deepEqual(points.map(point => point.signalValue), [tripsOn, 1 - tripsOn, tripsOn]);
+    assert.deepEqual(points.map(point => point.processValue), [tripsOn, 1 - tripsOn]);
+    assert.deepEqual(points.map(point => point.signalValue), [1 - tripsOn, tripsOn]);
     assert.ok(points.every(point => !Object.hasOwn(point, 'rawValue')));
   }
+});
+
+test('omitting reset removes only its test points and keeps live reset behavior', () => {
+  const lock = { ...rising, resetValue: 0.05, resetMode: 'manual', includeReset: false };
+  assert.match(validateProfile(instrument, { ...lock, includeReset: true }), /uden for måleområdet/);
+  const points = generateSequence(instrument, lock);
+  assert.deepEqual(points.map(point => point.label), ['Lige før trip', 'På tripgrænsen', 'Lige efter trip']);
+  const trip = advanceSimulation(null, 9, instrument, lock, { now: 1 });
+  const returnState = advanceSimulation(trip, 0.05, instrument, lock, { now: 2 });
+  assert.equal(returnState.phase, 'ready-to-reset');
+  assert.equal(advanceSimulation(returnState, 0.05, instrument, lock, { now: 3, requestReset: true }).phase, 'normal');
+  const digital = generateSequence({ signalType: 'digital-nc' }, { ...lock, delaySeconds: 2 });
+  assert.deepEqual(digital.map(point => point.label), ['Skift til triptilstand', 'Trip efter forsinkelse']);
 });
 
 test('the live simulator honors trip delay, hysteresis and a separate manual reset', () => {

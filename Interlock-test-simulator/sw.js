@@ -1,14 +1,17 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `interlock-test-simulator:${scope.href}:`;
-const release = 15;
+const release = 16;
 const cacheName = cachePrefix + 'v' + release;
 const legacyCache = /^interlock-v[1-5]$/;
 const indexUrl = new URL('index.html', scope);
 const assets = [
   'index.html',
-  'styles.css?v=15',
-  'app.js?v=15',
-  'catalog.css?v=15',
+  'styles.css?v=16',
+  'app.js?v=16',
+  'catalog.css?v=16',
+  'instrument-tool.css?v=16',
+  'instrument-tool.js?v=16',
+  'instrument-tool-frame.html',
   'catalog.js',
   'catalog-ui.js',
   'action-list.js',
@@ -21,7 +24,13 @@ const assets = [
   'manifest.webmanifest',
   'icons/icon-192.png',
   'icons/icon-512.png',
-  'icons/apple-touch-icon.png'
+  'icons/apple-touch-icon.png',
+  '../instrumentvaerktoj/index.html',
+  '../instrumentvaerktoj/style.css',
+  '../instrumentvaerktoj/app.mjs?interlock=16',
+  '../instrumentvaerktoj/model.mjs',
+  '../instrumentvaerktoj/language.mjs',
+  '../instrumentvaerktoj/icon-192.png'
 ];
 const assetUrls = new Set(assets.map(path => new URL(path, scope).href));
 
@@ -57,7 +66,9 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+  if (url.origin !== scope.origin) return;
+  // The embedded tool uses allowlisted sibling assets. Its standalone page handles its own navigations.
+  if (request.mode === 'navigate' && !url.pathname.startsWith(scope.pathname)) return;
 
   const isAppEntry = request.mode === 'navigate' &&
     (url.pathname === scope.pathname || url.pathname === indexUrl.pathname);
