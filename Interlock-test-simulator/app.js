@@ -13,7 +13,7 @@ import {
 } from './catalog.js';
 import { catalogTranslations, mountCatalog, mountTestGroups } from './catalog-ui.js';
 import { actionsFromCatalog, renderActionList } from './action-list.js';
-import { makeValueCheck, retainValueChecks } from './value-checks.js';
+import { retainValueChecks } from './value-checks.js';
 import { buildProjectReport } from './project-report.js';
 import { bindProjectReportSettings } from './project-report-settings.js';
 
@@ -127,7 +127,6 @@ function activateProject(project, view) {
   state.locale = getLocale();
   $('customForm').reset();
   $('customForm').closest('details').open = false;
-  closeMeasurementPointForm();
   populateForms();
   renderAll();
   showView(view);
@@ -209,7 +208,6 @@ function save() {
 }
 function showToast(message){$('toast').textContent=t(message);$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2400)}
 function showView(id, {reportId = null, projectReport = false} = {}) {
-  if (id !== 'sequence') closeMeasurementPointForm();
   activeTagReportId = id === 'report' ? reportId : null;
   activeProjectReport = id === 'report' && projectReport;
   if (!activeProjectReport) projectReportSettingsUi?.render();
@@ -304,8 +302,8 @@ function toggleTagTest(tagId) {
 }
 
 const instrumentFields=['tag','description','location','signalType','processMin','processMax','unit'];
-const interlockFields=['interlockTag','level','direction','tripValue','resetValue','delaySeconds','resetMode','expectedActions','testDelta'];
-const numericFields=new Set(['processMin','processMax','tripValue','resetValue','delaySeconds','testDelta']);
+const interlockFields=['interlockTag','level','direction','tripValue','resetValue','delaySeconds','resetMode','expectedActions','testDelta','measurementValue'];
+const numericFields=new Set(['processMin','processMax','tripValue','resetValue','delaySeconds','testDelta','measurementValue']);
 const digitalProfileFields = {
   digitalTripState: 'tripState',
   digitalCheckOpposite: 'checkOpposite',
@@ -331,12 +329,21 @@ function updateDigitalTestFields(settings) {
 
 function renderProfileSignalSettings() {
   const digital = isDigital();
+  const measurement = !digital && kindOf(state.interlock) === 'measurement';
+  const hasExtraLimits = Boolean(state.interlock.extraLimits?.length);
   const rtd = Boolean(signalRanges[state.instrument.signalType]?.r0);
   $('unit').readOnly = rtd;
   $('rtdHint').classList.toggle('hidden', !rtd);
   $('interlockForm').classList.toggle('digital-profile', digital);
-  $('interlockDefinitionTitle').textContent = t(digital ? 'Digital forrigling' : 'Interlockdefinition');
-  document.querySelectorAll('[data-analog-profile]').forEach(element => element.classList.toggle('hidden', digital));
+  $('interlockDefinitionTitle').textContent = t(digital ? 'Digital forrigling' : measurement ? 'Testdefinition' : 'Interlockdefinition');
+  $('measurementValueLabel').textContent = measurementValueLabel(state.instrument);
+  document.querySelectorAll('[data-analog-profile], [data-primary-limit]').forEach(element => {
+    const hideForDigital = digital && element.hasAttribute('data-analog-profile');
+    const hideForMeasurement = measurement &&
+      (element.hasAttribute('data-primary-limit') || (element.hasAttribute('data-limit-offset') && !hasExtraLimits));
+    element.classList.toggle('hidden', hideForDigital || hideForMeasurement);
+  });
+  document.querySelectorAll('[data-measurement-profile]').forEach(element => element.classList.toggle('hidden', !measurement));
   document.querySelectorAll('[data-digital-profile]').forEach(element => element.classList.toggle('hidden', !digital));
   document.querySelectorAll('[data-status-profile]').forEach(element => {
     element.classList.toggle('hidden', state.instrument.signalType !== 'digital');
@@ -450,6 +457,7 @@ function bindSetting(id, target, key = id) {
     }
     if (id === 'includeReset') updateResetSettings(input);
     if (['kind','level','unit'].includes(id)) renderExtraLimits();
+    if (id === 'kind' || id === 'unit') renderProfileSignalSettings();
     validateProfile();
     save();
   });
@@ -472,7 +480,7 @@ function bindForms() {
     const generated = buildSequence(state.instrument, state.interlock, state.interlock.testDelta);
     const { points, excluded } = retainValueChecks(state.points, generated, state.instrumentSnapshot, state.instrument);
     const confirmation = excluded
-      ? 'Erstat testsekvensen? Value checks, der ikke passer til den nye måleopsætning, fjernes.'
+      ? 'Erstat testsekvensen? Ændrede, fjernede eller inkompatible målepunkter og deres registreringer overføres ikke.'
       : 'Erstat den gemte testsekvens og dens registreringer?';
     if ((excluded || hasResults) && !window.confirm(t(confirmation))) return;
     state.points = points;
@@ -506,14 +514,20 @@ function phaseText(phase, rule) {
 function options(values, selected) {
   return values.map(([value,label]) => `<option value="${esc(value)}" ${value===selected?'selected':''}>${esc(t(label))}</option>`).join('');
 }
+function measurementValueLabel(instrument) {
+  return t('Måleværdi') + (instrument.unit ? ` (${instrument.unit})` : '');
+}
+
 function renderExtraLimits() {
   const {instrument,interlock} = state;
   const actionLabel = expectedActionLabel(actionOutputTag(state, linkedContext()));
-  $('kind').value = kindOf(interlock);
-  $('setpointLabel').textContent = t(kindOf(interlock)==='alarm'?'Alarmgrænse':'Tripgrænse');
+  const kind = kindOf(interlock);
+  $('kind').value = kind;
+  $('setpointLabel').textContent = t(kind === 'alarm' ? 'Alarmgrænse' : 'Tripgrænse');
   const extras = interlock.extraLimits ?? [];
   $('extraSection').classList.toggle('hidden', Boolean(signalRanges[instrument.signalType]?.digital));
-  const available=['H','HH','L','LL'].filter(level => level !== interlock.level && !extras.some(r => r.level===level));
+  const available = ['H','HH','L','LL'].filter(level =>
+    (kind === 'measurement' || level !== interlock.level) && !extras.some(rule => rule.level === level));
   $('newLevel').innerHTML = options(available.map(l => [l,l]), available[0]);
   $('addLevel').disabled = $('newLevel').disabled = !available.length;
   $('extraLimits').innerHTML = extras.map((r,index) => {
@@ -526,9 +540,22 @@ function renderExtraLimits() {
       <label class="wide"><span data-no-translate>${esc(actionLabel)}</span><textarea data-key="expectedActions" rows="2">${esc(r.expectedActions)}</textarea></label></div></div>`;
   }).join('');
   $('extraLimits').querySelectorAll('[data-key="includeReset"]').forEach(updateResetSettings);
+  $('extraMeasurements').innerHTML = (interlock.measurementPoints ?? []).map(point =>
+    `<div data-measurement-id="${esc(point.id)}">
+      <div class="limit-heading"><h3>${esc(t('Målepunkt'))}</h3>
+        <button type="button" class="button button-ghost" data-remove-measurement>${esc(t('Fjern målepunkt'))}</button>
+      </div>
+      <div class="form-grid">
+        <label><span data-no-translate>${esc(measurementValueLabel(instrument))}</span><input type="number" step="any" data-measurement-value value="${esc(point.processValue)}"></label>
+      </div>
+    </div>`
+  ).join('');
 }
 function limitsEdited(redraw=false) {
-  if(redraw) renderExtraLimits();
+  if (redraw) {
+    renderExtraLimits();
+    renderProfileSignalSettings();
+  }
   validateProfile();
   save();
 }
@@ -560,9 +587,32 @@ function bindLimits() {
     if(key==='kind')field.closest('[data-rule]').querySelector('h3').textContent=roleTitle(rule);
     limitsEdited();
   });
+  $('addMeasurement').addEventListener('click', () => {
+    (state.interlock.measurementPoints ??= []).push({ id: crypto.randomUUID(), processValue: null });
+    limitsEdited(true);
+    $('extraMeasurements').lastElementChild.querySelector('[data-measurement-value]').focus();
+  });
+  $('extraMeasurements').addEventListener('click', event => {
+    if (!event.target.closest('[data-remove-measurement]')) return;
+    const id = event.target.closest('[data-measurement-id]').dataset.measurementId;
+    state.interlock.measurementPoints = state.interlock.measurementPoints.filter(point => point.id !== id);
+    limitsEdited(true);
+    $('addMeasurement').focus();
+  });
+  $('extraMeasurements').addEventListener('input', event => {
+    const field = event.target;
+    if (!field.matches('[data-measurement-value]')) return;
+    const id = field.closest('[data-measurement-id]').dataset.measurementId;
+    const point = state.interlock.measurementPoints.find(point => point.id === id);
+    point.processValue = numericValue(field);
+    limitsEdited();
+  });
 }
 function pointTitle(p) {
-  if (p.valueCheck && p.label !== 'Value check') return t('Value check') + ' · ' + p.label;
+  if (p.valueCheck) {
+    const title = t('Målepunkt');
+    return ['Value check', 'Målepunkt'].includes(p.label) ? title : title + ' · ' + p.label;
+  }
   return (p.focusLevel ? p.focusLevel+' · ' : '') + t(p.label);
 }
 function pointExpectation(point, instrument, lock) {
@@ -678,13 +728,6 @@ function pointInput(point, instrument, lock) {
 
 const currentPointInstrument = () => state.points.length ? state.instrumentSnapshot : state.instrument;
 
-function closeMeasurementPointForm() {
-  const form = $('measurementPointForm');
-  form.reset();
-  form.hidden = true;
-  $('openValueCheck').setAttribute('aria-expanded', 'false');
-}
-
 function insertSequencePoint(point, position) {
   const { points, instrumentSnapshot, interlockSnapshot } = state;
   const updated = [...points];
@@ -702,8 +745,7 @@ function insertSequencePoint(point, position) {
 
 function updateCustomInputs(){
   const type = $('customType').value;
-  const valueCheck = type === 'value-check';
-  const functional = Boolean(type && !valueCheck);
+  const functional = Boolean(type);
   const digital = Boolean(signalRanges[currentPointInstrument().signalType]?.digital);
   for (const [id, visible] of [['customValue', !functional && !digital], ['customDigitalValue', !functional && digital]]) {
     const input = $(id);
@@ -711,12 +753,8 @@ function updateCustomInputs(){
     input.required = visible;
     input.closest('label').classList.toggle('hidden', !visible);
   }
-  $('customLabel').required = !functional && !valueCheck;
+  $('customLabel').required = !functional;
   $('customLabel').placeholder = functional ? t(functionalChecks[type]) : '';
-  $('customLabelTitle').textContent = t(valueCheck ? 'Navn (valgfrit)' : 'Testpunkt');
-  $('customExpected').disabled = valueCheck;
-  $('customExpected').required = !valueCheck;
-  $('customExpected').closest('label').classList.toggle('hidden', valueCheck);
 }
 
 function renderSequence(){
@@ -731,23 +769,17 @@ function renderSequence(){
   $('sequenceSensor').textContent = sensor.r0 ? sensor.label + ' · IEC 60751 · °C / Ω' : sensor.digital ? t(sensor.label) : '';
   const typeSelect = $('customType'), after = $('customAfter');
   const selectedType = typeSelect.value, selectedPlace = after.value;
-  $('openValueCheck').classList.toggle('hidden', Boolean(sensor.digital));
-  if (sensor.digital && !$('measurementPointForm').hidden) closeMeasurementPointForm();
-  const valueCheckOption = sensor.digital ? [] : [['value-check','Value check']];
-  typeSelect.innerHTML = [['', sensor.digital ? 'Signaltilstand' : 'Procesværdi'], ...valueCheckOption, ...Object.entries(functionalChecks)].map(([key,label]) =>
+  typeSelect.innerHTML = [['', sensor.digital ? 'Signaltilstand' : 'Procesværdi'], ...Object.entries(functionalChecks)].map(([key,label]) =>
     '<option value="'+esc(key)+'">'+esc(t(label))+'</option>').join('');
   typeSelect.value = [...typeSelect.options].some(option => option.value === selectedType) ? selectedType : '';
   after.innerHTML = '<option value="">'+esc(t('Sidst i sekvensen'))+'</option><option value=":start">'+esc(t('Før første punkt'))+'</option>'+
     state.points.map((p,n)=>'<option value="'+esc(p.id)+'">'+esc(t('Efter punkt'))+' '+(n+1)+' · '+esc(pointTitle(p))+'</option>').join('');
   if (selectedPlace === ':start' || state.points.some(p=>p.id === selectedPlace)) after.value = selectedPlace;
   updateCustomInputs();
-  const valueLabel = t('Procesværdi') + (instrument.unit ? ' (' + instrument.unit + ')' : '');
-  $('customValueLabel').textContent = valueLabel;
-  $('measurementPointLabel').textContent = valueLabel;
-  for (const input of [$('customValue'), $('measurementPointValue')]) {
-    input.min = instrument.processMin ?? '';
-    input.max = instrument.processMax ?? '';
-  }
+  $('customValueLabel').textContent = t('Procesværdi') + (instrument.unit ? ' (' + instrument.unit + ')' : '');
+  const customValue = $('customValue');
+  customValue.min = instrument.processMin ?? '';
+  customValue.max = instrument.processMax ?? '';
   const customDigital = $('customDigitalValue');
   const previousState = customDigital.value;
   customDigital.innerHTML = sensor.digital ? digitalOptions(instrument, previousState === '' ? 0 : Number(previousState)) : '';
@@ -788,71 +820,31 @@ function renderSequence(){
 }
 
 function bindSequence(){
-  const measurementForm = $('measurementPointForm');
-  const measurementInput = $('measurementPointValue');
-  const openMeasurement = $('openValueCheck');
-  openMeasurement.addEventListener('click', () => {
-    if (measurementForm.closest('[inert]') || openMeasurement.classList.contains('hidden')) return;
-    if (!measurementForm.hidden) return closeMeasurementPointForm();
-    measurementForm.hidden = false;
-    openMeasurement.setAttribute('aria-expanded', 'true');
-    measurementInput.focus();
-  });
-  $('cancelMeasurementPoint').addEventListener('click', () => {
-    closeMeasurementPointForm();
-    openMeasurement.focus();
-  });
-  measurementForm.addEventListener('submit', event => {
-    event.preventDefault();
-    if (measurementForm.hidden || measurementForm.closest('[inert]') || !measurementInput.reportValidity()) return;
-    const point = makeValueCheck({
-      id: 'custom-' + crypto.randomUUID(),
-      processValue: numericValue(measurementInput),
-      instrument: currentPointInstrument()
-    });
-    if (!point) return showToast('Kontrollér måleområdet');
-    if (!insertSequencePoint(point, state.points.length)) return;
-    measurementForm.reset();
-    renderSequence();
-    measurementInput.focus();
-    showToast('Målepunkt tilføjet');
-  });
   $('customType').addEventListener('change',updateCustomInputs);
   $('customForm').addEventListener('submit',event=>{
     event.preventDefault();
     if ($('customForm').closest('[inert]')) return;
     const instrument = currentPointInstrument();
-    const type = $('customType').value;
-    const valueCheck = type === 'value-check';
-    const checkType = valueCheck ? '' : type;
-    const label = $('customLabel').value.trim() || (valueCheck ? 'Value check' : functionalChecks[checkType]);
-    const expected = valueCheck ? '' : $('customExpected').value.trim();
+    const checkType = $('customType').value;
+    const label = $('customLabel').value.trim() || functionalChecks[checkType];
+    const expected = $('customExpected').value.trim();
     const digital = Boolean(signalRanges[instrument.signalType]?.digital);
     const input = digital ? $('customDigitalValue') : $('customValue');
     const inputValue = checkType ? null : digital ? Number(input.value) : numericValue(input);
-    if (!label || (!valueCheck && !expected) || (!checkType && (inputValue === null || !input.checkValidity())))
+    if (!label || !expected || (!checkType && (inputValue === null || !input.checkValidity())))
       return showToast('Udfyld de obligatoriske felter');
     const after = $('customAfter').value;
     const position = after === ':start' ? 0 : after ? state.points.findIndex(p=>p.id===after)+1 : state.points.length;
     const id = 'custom-' + crypto.randomUUID();
-    const calc = !checkType && !valueCheck ? calculateFromField(digital ? 'signal' : 'process', inputValue, instrument) : null;
-    if (!checkType && !valueCheck && !Number.isFinite(calc.signal)) return showToast('Kontrollér måleområdet');
-    const point = valueCheck
-      ? makeValueCheck({ id, processValue: inputValue, instrument, label })
-      : { id, label, processValue:calc?.process??null, signalValue:calc?.signal??null,...(checkType ? {checkType} : {}),
-          expectedResult:expected,observedResult:'',status:'not-tested',comment:'',testedBy:'',testedAt:'' };
-    if (!point) return showToast('Kontrollér måleområdet');
+    const calc = checkType ? null : calculateFromField(digital ? 'signal' : 'process', inputValue, instrument);
+    if (!checkType && !Number.isFinite(calc.signal)) return showToast('Kontrollér måleområdet');
+    const point = { id, label, processValue:calc?.process??null, signalValue:calc?.signal??null,...(checkType ? {checkType} : {}),
+      expectedResult:expected,observedResult:'',status:'not-tested',comment:'',testedBy:'',testedAt:'' };
     if (!insertSequencePoint(point, position)) return;
     $('customForm').reset();
-    $('customPointEditor').open = valueCheck;
+    $('customPointEditor').open = false;
     renderSequence();
-    if (valueCheck) {
-      $('customType').value = 'value-check';
-      $('customAfter').value = id;
-      updateCustomInputs();
-      $('customValue').focus();
-    }
-    showToast(valueCheck ? 'Value check tilføjet' : 'Testpunkt tilføjet');
+    showToast('Testpunkt tilføjet');
   });
   $('safetyCheck').addEventListener('change',()=>{state.safetyConfirmed=$('safetyCheck').checked;save();if(state.safetyConfirmed)showToast('Teststart bekræftet')});
   $('testList').addEventListener('keydown', event => {
@@ -926,6 +918,7 @@ function sequenceReport(project, context, resultsId) {
   const valueChecksOnly = points.length > 0 && points.every(point => point.valueCheck === true);
   const multi=usesLimitPlan(i,lock);
   const digital = Boolean(signalRanges[i.signalType]?.digital);
+  const primaryLockTag = !digital && kindOf(lock) === 'measurement' ? '' : lock.tag.trim();
   const rtd = Boolean(signalRanges[i.signalType]?.r0);
   const withReset = lock.includeReset !== false;
   const limits = withReset ? ['Trip', 'Reset'] : ['Trip'];
@@ -944,14 +937,15 @@ function sequenceReport(project, context, resultsId) {
     ? '<td'+(rtd?' colspan="2"':'')+'>'+pointInput(point,i,lock)+'</td>'
     : rtd ? `<td>${fmt(point.processValue, 2, 10)}${holdText(point)}${preparationText(point,i,lock)}</td><td>${ohms(point.signalValue)}</td>`
     : `<td>${pointInput(point,i,lock)}</td>`;
-  const reportTitle = context?.name ?? [i.tag, lock.tag.trim()].filter(Boolean).join(' · ');
+  const reportTitle = context?.name ?? [i.tag, primaryLockTag].filter(Boolean).join(' · ');
   const metadata = outputTag ? [['Udgangstag', outputTag]] : [];
   if (context && !context.projectWide) metadata.unshift(['Indgangstag', context.input.tag]);
-  if (context && lock.tag.trim()) metadata.push(['Interlock-ID', lock.tag.trim()]);
+  if (context && primaryLockTag) metadata.push(['Interlock-ID', primaryLockTag]);
   const tags = metadata.map(([label, value]) =>
     '<div><span>' + esc(t(label)) + '</span><b data-no-translate>' + esc(value) + '</b></div>').join('');
   const titleLevel = context?.archived || context?.projectWide ? 'h3' : 'h2';
-  const interlockSection = digital ? reportDigitalSettings(i, lock, outputTag) : multi ? reportLimits(i,lock,outputTag) : `
+  const interlockSection = valueChecksOnly || !rulesFor(i, lock).length ? ''
+    : digital ? reportDigitalSettings(i, lock, outputTag) : multi ? reportLimits(i,lock,outputTag) : `
     <div class="report-section"><h3>Interlockdefinition</h3><div class="report-meta">
     <div><span>Niveau / retning</span><b>${esc(lock.level)} · ${t(lock.direction==='rising'?'Stigende':'Faldende')}</b></div>
     ${limitSummary}${resetMode}<div><span>Reset i testen</span><b>${resetCoverageLabel(lock)}</b></div>
@@ -961,7 +955,7 @@ function sequenceReport(project, context, resultsId) {
   <div class="report-top"><div>${titleLevel === 'h3' ? '' : '<p class="eyebrow">Interlock testprotokol</p>'}<${titleLevel} data-no-translate>${esc(reportTitle)}</${titleLevel}><p>${esc(t(i.description))}${i.location?' — '+esc(t(i.location)):''}</p></div><span class="overall ${status}">${statusLabel(status)}</span></div>
   <div class="report-meta">${tags}<div><span>Signal</span><b>${esc(signalRanges[i.signalType]?.label||i.signalType)}${rtd ? ' · IEC 60751' : ''}</b></div>${rangeSummary}<div><span>Gennemført</span><b>${completed} ${t('af')} ${points.length}</b></div></div>
   </div>
-  ${valueChecksOnly ? '' : interlockSection}
+  ${interlockSection}
   <div class="report-section">
     <h3 id="${resultsId}">Testresultater</h3>
     <div class="report-table-scroll" role="region" aria-labelledby="${resultsId}" tabindex="0">

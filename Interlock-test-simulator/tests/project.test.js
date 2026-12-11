@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { importProject, parseProject } from '../project.js';
+import { resistance } from '../rtd.js';
 
 const timestamp = '2026-11-24T10:30:00.000Z';
 
@@ -46,6 +47,29 @@ function digitalProject() {
     };
   });
   project.points[3].observedDigitalState = null;
+  return project;
+}
+
+function measurementProject() {
+  const project = legacyProject();
+  for (const instrument of [project.instrument, project.instrumentSnapshot]) {
+    Object.assign(instrument, { signalType: 'pt100', unit: '°C', processMax: 400 });
+  }
+  for (const interlock of [project.interlock, project.interlockSnapshot]) {
+    Object.assign(interlock, { kind: 'measurement', tripValue: null, resetValue: null, delaySeconds: null, testDelta: null });
+  }
+  Object.assign(project.interlock, {
+    measurementValue: null, measurementPoints: [{ id: 'draft', processValue: null }]
+  });
+  Object.assign(project.interlockSnapshot, {
+    measurementValue: 200, measurementPoints: [{ id: 'secondary', processValue: 260 }]
+  });
+  const { rawValue, ...legacyPoint } = project.points[0];
+  project.points = [['primary', 200], ['secondary', 260], ['earlier-config', 280]].map(([measurementId, processValue], index) => ({
+    ...legacyPoint, id: `measurement-${measurementId}`, label: 'Value check', order: index + 1,
+    valueCheck: true, measurementId, processValue, signalValue: resistance(processValue, 100),
+    expectedResult: '', observedProcess: processValue + 0.1
+  }));
   return project;
 }
 
@@ -301,6 +325,97 @@ test('round-trips a numeric value check and its measured readings', () => {
   project.points[0] = { ...valueCheck, processValue: 0, signalValue: 0 };
   project.instrumentSnapshot.signalType = 'digital-no';
   assert.throws(() => parseProject(JSON.stringify(project)), /\.valueCheck/);
+});
+
+test('round-trips measurement-only settings, draft blanks and recorded points independently', () => {
+  const project = measurementProject();
+  const parsed = parseProject(JSON.stringify(project));
+  assert.equal(parsed.interlock.kind, 'measurement');
+  assert.equal(parsed.interlock.tripValue, null);
+  assert.equal(parsed.interlock.resetValue, null);
+  assert.equal(parsed.interlock.measurementValue, null);
+  assert.deepEqual(parsed.interlock.measurementPoints, [{ id: 'draft', processValue: null }]);
+  assert.equal(parsed.interlockSnapshot.measurementValue, 200);
+  assert.deepEqual(parsed.interlockSnapshot.measurementPoints, [{ id: 'secondary', processValue: 260 }]);
+  assert.deepEqual(parsed.points, project.points);
+  assert.deepEqual(parseProject(JSON.stringify(parsed)), parsed);
+
+  delete project.interlockSnapshot;
+  const fallback = parseProject(JSON.stringify(project));
+  assert.deepEqual(fallback.interlockSnapshot.measurementPoints, fallback.interlock.measurementPoints);
+  assert.notEqual(fallback.interlockSnapshot.measurementPoints, fallback.interlock.measurementPoints);
+  assert.notEqual(fallback.interlockSnapshot.measurementPoints[0], fallback.interlock.measurementPoints[0]);
+});
+
+test('preserves dormant measurement settings when using the digital profile', () => {
+  const project = digitalProject();
+  Object.assign(project.interlock, {
+    kind: 'measurement', measurementValue: 200, measurementPoints: [{ id: 'secondary', processValue: null }]
+  });
+  const parsed = parseProject(JSON.stringify(project));
+  assert.equal(parsed.interlock.kind, 'measurement');
+  assert.equal(parsed.interlock.measurementValue, 200);
+  assert.deepEqual(parsed.interlock.measurementPoints, project.interlock.measurementPoints);
+  assert.deepEqual(parsed.points, project.points);
+  assert.deepEqual(parseProject(JSON.stringify(parsed)), parsed);
+});
+
+test('fills omitted dormant limit fields in a minimal measurement profile', () => {
+  const project = measurementProject();
+  project.interlock = { kind: 'measurement', measurementValue: 200, level: 'LL', resetValue: 5 };
+  project.interlockSnapshot = { kind: 'measurement', measurementValue: 200 };
+  const parsed = parseProject(JSON.stringify(project));
+  assert.deepEqual(parsed.interlockSnapshot, {
+    kind: 'measurement', measurementValue: 200, tag: '', includeReset: true, delaySeconds: null,
+    level: 'HH', direction: 'rising', tripValue: null, resetValue: null, resetMode: 'manual', testDelta: 1, expectedActions: ''
+  });
+  assert.equal(parsed.interlock.level, 'LL');
+  assert.equal(parsed.interlock.direction, 'falling');
+  assert.equal(parsed.interlock.resetValue, 5);
+  assert.deepEqual(parseProject(JSON.stringify(parsed)), parsed);
+
+  project.instrument.signalType = 'digital';
+  assert.deepEqual(parseProject(JSON.stringify(project)).interlock, parsed.interlock);
+  project.interlock.kind = 'trip';
+  assert.throws(() => parseProject(JSON.stringify(project)), /interlock\.direction/);
+});
+
+test('four extra limits round-trip with a primary measurement and survive switching to trip', () => {
+  const project = measurementProject();
+  const limits = ['LL', 'L', 'H', 'HH'].map(level => ({
+    level, kind: 'alarm', direction: level.startsWith('H') ? 'rising' : 'falling', tag: '',
+    tripValue: null, resetValue: null, resetMode: 'automatic', delaySeconds: null, includeReset: true, expectedActions: ''
+  }));
+  project.interlock.extraLimits = limits;
+  project.interlockSnapshot.extraLimits = limits;
+  const parsed = parseProject(JSON.stringify(project));
+  assert.deepEqual(parsed.interlock.extraLimits, limits);
+  assert.deepEqual(parsed.interlockSnapshot.extraLimits, limits);
+
+  parsed.interlock.kind = 'trip';
+  assert.deepEqual(parseProject(JSON.stringify(parsed)), parsed);
+  parsed.interlock.extraLimits.push({ ...limits[0] });
+  assert.throws(() => parseProject(JSON.stringify(parsed)), /interlock\.extraLimits/);
+});
+
+test('rejects malformed measurement settings and result markers', () => {
+  const changes = [
+    [p => { p.interlock.measurementValue = '200'; }, /\.measurementValue/],
+    [p => { p.interlock.measurementPoints = null; }, /\.measurementPoints/],
+    [p => { p.interlock.measurementPoints[0].id = 'primary'; }, /\.id/],
+    [p => { p.interlock.measurementPoints[0].id = ' '; }, /\.id/],
+    [p => { p.interlock.measurementPoints.push({ ...p.interlock.measurementPoints[0] }); }, /\.id/],
+    [p => { delete p.interlockSnapshot.measurementPoints[0].processValue; }, /\.processValue/],
+    [p => { p.points[0].measurementId = null; }, /\.measurementId/],
+    [p => { p.points[0].measurementId = ''; }, /\.measurementId/],
+    [p => { delete p.points[0].valueCheck; }, /\.measurementId/],
+    [p => { p.instrumentSnapshot.signalType = 'digital'; }, /\.valueCheck/]
+  ];
+  for (const [change, error] of changes) {
+    const project = measurementProject();
+    change(project);
+    assert.throws(() => parseProject(JSON.stringify(project)), error);
+  }
 });
 
 test('old fractional digital measurements survive a normalized export and reload', () => {

@@ -397,7 +397,8 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--teal); }
   font-size: .93rem;
 }
 
-#extraLimits > div + div {
+#extraLimits > div + div,
+#extraMeasurements > div {
   border-top: 1px solid var(--workspace-line);
 }
 
@@ -621,21 +622,6 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--teal); }
 
 #sequence .custom-point[open] summary { border-bottom: 1px solid var(--workspace-line); background: var(--workspace-bar); }
 #sequence .custom-point .limit-add { display: flex; justify-content: flex-end; padding: 9px 12px; border-top: 1px solid var(--workspace-line); }
-#sequence .sequence-point-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
-#sequence .sequence-point-actions:has(> .hidden) { display: none; }
-#sequence .measurement-point-form:not([hidden]) { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; padding: 8px 10px; }
-#sequence .measurement-point-form label { display: grid; gap: 4px; width: 9rem; max-width: 100%; font-size: .8125rem; font-weight: 650; }
-#sequence .measurement-point-form input {
-  width: 100%;
-  min-height: var(--workspace-control);
-  padding: 5px 8px;
-  border: 1px solid var(--workspace-line);
-  border-radius: 4px;
-  color: inherit;
-  font: inherit;
-  font-weight: 400;
-}
-#sequence .measurement-point-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 
 #report .report-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 #report .file-button { position: relative; overflow: hidden; }

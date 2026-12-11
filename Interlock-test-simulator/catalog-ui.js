@@ -335,7 +335,7 @@ export function mountCatalog({root, getCatalog, updateCatalog, createSequence, o
       <ol class="catalog-point-list">${points.map(point => `
         <li>
           <div class="catalog-point-row">
-            <span>${point.focusLevel ? escape(point.focusLevel) + ' · ' : ''}${label(point.label)}</span>
+            <span>${point.focusLevel ? escape(point.focusLevel) + ' · ' : ''}${label(point.valueCheck && point.label === 'Value check' ? 'Målepunkt' : point.label)}</span>
             ${badge(point.status === 'passed' ? ['Bestået', 'passed'] : point.status === 'failed' ? ['Fejlet', 'failed'] : ['Ikke testet', 'draft'])}
           </div>
         </li>`).join('')}</ol>

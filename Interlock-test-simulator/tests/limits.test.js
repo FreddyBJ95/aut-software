@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {actionExpectationsForPoint, advanceLimits, buildSequence, validatePlan, rulesFor} from '../limits.js';
+import {
+  actionExpectationsForPoint, advanceLimits, buildSequence, configuredMeasurementsFor, rulesFor, usesLimitPlan, validatePlan
+} from '../limits.js';
 import {calculateFromProcess, generateSequence, newDigitalSettings} from '../core.js';
 import {parseProject} from '../project.js';
 
@@ -117,6 +119,57 @@ test('legacy trip sequences retain their existing steps, and a single alarm is s
   assert.equal(rulesFor({...sensor,signalType:'digital-no'},lock).length,1);
   const alarm={...high,testDelta:1};
   assert.equal(point(buildSequence(sensor,alarm),'H','På aktiveringsgrænsen').levelStates.H,'tripped');
+});
+
+test('a measurement-only RTD profile uses measurement values without trip or reset settings', () => {
+  const cfg = { kind: 'measurement', measurementValue: 0, direction: '', testDelta: null,
+    measurementPoints: [{ id: 'warm', processValue: 100 }, { id: 'cold', processValue: -100 }] };
+  assert.deepEqual(rulesFor(sensor, cfg), []);
+  assert.equal(usesLimitPlan(sensor, cfg), false);
+  assert.equal(validatePlan(sensor, cfg), null);
+  const points = buildSequence(sensor, cfg);
+  assert.deepEqual(points.map(p => [p.id, p.measurementId, p.order, p.processValue]), [
+    ['measurement-primary', 'primary', 1, 0], ['measurement-warm', 'warm', 2, 100],
+    ['measurement-cold', 'cold', 3, -100]
+  ]);
+  assert.equal(points[0].signalValue, 100);
+  assert.ok(Math.abs(points[1].signalValue - 138.5055) < 0.000001);
+  assert.ok(points.every(p => p.valueCheck && p.expectedResult === '' && !p.levelStates));
+  assert.ok(points.every(p => !actionExpectationsForPoint(p, sensor, cfg).length));
+  assert.equal(validatePlan(sensor, { ...cfg, measurementValue: null }), 'Indtast en måleværdi');
+  assert.throws(() => buildSequence(sensor, { ...cfg, measurementValue: NaN }), /Indtast en måleværdi/);
+  assert.match(validatePlan(sensor, { ...cfg, measurementValue: 151 }), /måleområdet/);
+  assert.match(validatePlan(sensor, { ...cfg, measurementPoints: [{ id: 'outside', processValue: -101 }] }), /måleområdet/);
+});
+
+test('configured measurements follow normal analog trip and alarm checks in configuration order', () => {
+  const analog = { signalType: '4-20mA', processMin: 0, processMax: 10, unit: 'bar' };
+  const trip = { ...limit('HH', 'trip', 9, 8.5), testDelta: 1 };
+  const measurements = [{ id: 'mid', processValue: 5 }, { id: 'max', processValue: 10 }];
+  const tripPlan = buildSequence(analog, { ...trip, measurementPoints: measurements });
+  const regularTrip = buildSequence(analog, trip);
+  assert.deepEqual(tripPlan.slice(0, -2).map(p => p.label), regularTrip.map(p => p.label));
+  assert.deepEqual(tripPlan.slice(-2).map(p => [p.measurementId, p.signalValue]), [['mid', 12], ['max', 20]]);
+
+  const alarm = limit('H', 'alarm', 7, 6.5);
+  const cfg = { kind: 'measurement', measurementValue: 4, level: 'H', extraLimits: [alarm], measurementPoints: measurements };
+  assert.deepEqual(rulesFor(analog, cfg), [alarm]);
+  assert.equal(usesLimitPlan(analog, cfg), true);
+  const alarmPlan = buildSequence(analog, cfg);
+  const alarmPoint = point(alarmPlan, 'H', 'På aktiveringsgrænsen');
+  assert.deepEqual(alarmPoint.activated, ['H']);
+  assert.deepEqual(alarmPlan.slice(-3).map(p => p.measurementId), ['primary', 'mid', 'max']);
+  assert.ok(alarmPlan.every((p, index) => p.order === index + 1 && Number.isFinite(p.processValue)));
+});
+
+test('digital planning ignores dormant analog measurements', () => {
+  const digital = { signalType: 'digital' };
+  const cfg = { kind: 'measurement', measurementValue: null, digitalSettings: newDigitalSettings(digital),
+    measurementPoints: [{ id: 'draft', processValue: null }] };
+  assert.deepEqual(configuredMeasurementsFor(digital, cfg), []);
+  assert.deepEqual(rulesFor(digital, cfg), [cfg]);
+  assert.equal(validatePlan(digital, cfg), null);
+  assert.deepEqual(buildSequence(digital, cfg).map(p => [p.digitalStep, p.measurementId]), [['trigger', undefined]]);
 });
 
 test('a single analog sequence attaches output actions only to the actual trip', () => {

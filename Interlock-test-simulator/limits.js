@@ -2,15 +2,24 @@ import {
   advanceSimulation, calculateFromProcess, generateSequence, signalRanges,
   isTripped, validateInstrument, validateInterlock, validateProfile
 } from './core.js';
+import { makeValueCheck } from './value-checks.js';
 
 export const levels = ['LL', 'L', 'H', 'HH'];
 export const directionFor = level => level.startsWith('H') ? 'rising' : 'falling';
 export const kindOf = rule => rule.kind ?? 'trip';
 export function rulesFor(instrument, lock) {
-  return signalRanges[instrument.signalType]?.digital ? [lock] : [lock, ...(lock.extraLimits ?? [])];
+  if (signalRanges[instrument.signalType]?.digital) return [lock];
+  const extras = lock.extraLimits ?? [];
+  return kindOf(lock) === 'measurement' ? [...extras] : [lock, ...extras];
 }
 export function usesLimitPlan(instrument, lock) {
   return !signalRanges[instrument.signalType]?.digital && (lock.extraLimits?.length > 0 || kindOf(lock) === 'alarm');
+}
+
+export function configuredMeasurementsFor(instrument, lock) {
+  if (signalRanges[instrument.signalType]?.digital) return [];
+  const extras = lock.measurementPoints ?? [];
+  return kindOf(lock) === 'measurement' ? [{ id: 'primary', processValue: lock.measurementValue }, ...extras] : [...extras];
 }
 
 export function actionExpectationsForPoint(point, instrument, lock) {
@@ -49,8 +58,8 @@ function testedResets(rules) {
 export function validateLimitConfiguration(instrument, lock) {
   const instrumentError = validateInstrument(instrument);
   if (instrumentError) return instrumentError;
-  if (!usesLimitPlan(instrument, lock)) return validateInterlock(instrument, lock);
   const rules = rulesFor(instrument, lock);
+  if (!usesLimitPlan(instrument, lock)) return rules.length ? validateInterlock(instrument, rules[0]) : null;
   const active = new Set();
   for (const rule of rules) {
     if (!levels.includes(rule.level) || active.has(rule.level)) return 'Vælg hvert alarmniveau én gang';
@@ -72,6 +81,10 @@ export function validatePlan(instrument, lock, delta = lock.testDelta) {
     const error = validateProfile(instrument, rule, delta);
     if (error) return error;
   }
+  for (const { id, processValue } of configuredMeasurementsFor(instrument, lock)) {
+    if (!Number.isFinite(processValue)) return 'Indtast en måleværdi';
+    if (!makeValueCheck({ id, processValue, instrument })) return 'Målepunktet skal ligge inden for måleområdet';
+  }
   return null;
 }
 
@@ -83,10 +96,19 @@ export function advanceLimits(previous, process, instrument, rules, now, resetLe
 }
 
 export function buildSequence(instrument, lock, delta = lock.testDelta) {
-  if (!usesLimitPlan(instrument, lock)) return generateSequence(instrument, lock, delta);
   const error = validatePlan(instrument, lock, delta);
   if (error) throw new RangeError(error);
   const rules = rulesFor(instrument, lock);
+  const points = usesLimitPlan(instrument, lock) ? buildLimitSequence(instrument, rules, delta)
+    : rules.length ? generateSequence(instrument, rules[0], delta) : [];
+  for (const { id: measurementId, processValue } of configuredMeasurementsFor(instrument, lock)) {
+    const point = makeValueCheck({ id: `measurement-${measurementId}`, processValue, instrument });
+    points.push({ ...point, order: points.length + 1, measurementId });
+  }
+  return points;
+}
+
+function buildLimitSequence(instrument, rules, delta = 1) {
   const [inactiveMin, inactiveMax] = betweenLimits(instrument, rules, 'tripValue');
   const [resetMin, resetMax] = betweenLimits(instrument, testedResets(rules), 'resetValue');
   const low = Math.max(inactiveMin, resetMin);
