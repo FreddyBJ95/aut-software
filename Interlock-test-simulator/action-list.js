@@ -58,26 +58,23 @@ function renderConnections(connections) {
 function renderInputs(inputs) {
   return `<section class="action-section action-input-section" aria-labelledby="actionInputs">
   <h2 class="action-section-title" id="actionInputs">Innganger</h2>
-  ${inputs.length ? `<table class="action-input-table" aria-labelledby="actionInputs">
-    <thead><tr><th scope="col">Inngang</th><th scope="col">Tilknyttede utganger</th></tr></thead>
-    <tbody>${inputs.map(({tag, description, outputs = []}) => `<tr>
-      <th scope="row"><b>${escape(tag)}</b>${description ? `<span class="action-input-description">${escape(description)}</span>` : ''}</th>
-      <td>${renderConnections(outputs)}</td>
-    </tr>`).join('')}</tbody>
-  </table>` : '<p>Ingen innganger i testplanen.</p>'}
+  ${inputs.length
+    ? inputs.map(input => renderTagActions(input, 'Tilknyttede utganger', input.outputs)).join('\n')
+    : '<p>Ingen innganger i testplanen.</p>'}
 </section>`;
 }
 
-function renderOutput({ tag, description, inputs = [], references = [] }) {
-  return `<article class="action-output">
-  <h3 class="action-output-title"><strong>${escape(tag)}</strong>${description ? ` <span>– ${escape(description)}</span>` : ''}</h3>
-  <p class="action-reference"><b>Tilknyttede innganger</b> ${renderConnections(inputs)}</p>
+function renderTagActions({ tag, description, references = [] }, connectionLabel, connections = []) {
+  const actionColumns = actionHeaders.length - 1;
+  return `<article class="action-tag">
+  <h3 class="action-tag-title"><strong>${escape(tag)}</strong>${description ? ` <span>– ${escape(description)}</span>` : ''}</h3>
+  <p class="action-reference"><b>${connectionLabel}</b> ${renderConnections(connections)}</p>
   ${references.length ? `<p class="action-reference"><b>Kildemerknad</b> ${references.map(escape).join(', ')}</p>` : ''}
   <table class="action-table" aria-label="Aksjoner for ${escape(tag)}">
     <thead><tr>${actionHeaders.map(header => `<th scope="col">${header}</th>`).join('')}</tr></thead>
     <tbody>
-      <tr class="action-signature-row"><th scope="row">(Signatur)</th>${'<td class="action-signature"></td>'.repeat(6)}</tr>
-      <tr class="action-note-row"><th scope="row">Anmerkning</th><td class="action-note" colspan="6"></td></tr>
+      <tr class="action-signature-row"><th scope="row">(Signatur)</th>${'<td class="action-signature"></td>'.repeat(actionColumns)}</tr>
+      <tr class="action-note-row"><th scope="row">Anmerkning</th><td class="action-note" colspan="${actionColumns}"></td></tr>
     </tbody>
   </table>
 </article>`;
@@ -96,7 +93,9 @@ export function renderActionList({ title, inputs = [], outputs, clarifications =
     const heading = sheet ? `Utganger fra matrise ${escape(sheet)}` : 'Utganger';
     return `<section class="action-section">
   <h2 class="action-section-title">${heading}</h2>
-  ${group.length ? group.map(renderOutput).join('\n') : '<p>Ingen utganger i testplanen.</p>'}
+  ${group.length
+    ? group.map(output => renderTagActions(output, 'Tilknyttede innganger', output.inputs)).join('\n')
+    : '<p>Ingen utganger i testplanen.</p>'}
 </section>`;
   });
 
