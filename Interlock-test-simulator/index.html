@@ -8,8 +8,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=20">
-  <link rel="stylesheet" href="catalog.css?v=20">
+  <link rel="stylesheet" href="styles.css?v=21">
+  <link rel="stylesheet" href="catalog.css?v=21">
   <link rel="stylesheet" href="instrument-tool.css?v=16">
   <title>Interlock Test Simulator</title>
 </head>
@@ -102,7 +102,7 @@
               <label data-reset-setting data-analog-profile>Resetgrænse<input id="resetValue" type="number" step="any" value="8.5"></label>
               <label data-reset-setting data-analog-profile>Resettype<select id="resetMode"><option value="manual">Manuel</option><option value="automatic">Automatisk</option></select></label>
               <label data-digital-profile class="hidden">Forriglingen udløses ved<select id="digitalTripState"></select></label>
-              <label class="wide">Forventet handling<textarea id="expectedActions" rows="2">Højt tryk — HH alarm
+              <label class="wide"><span id="expectedActionsLabel" data-no-translate>Forventet handling</span><textarea id="expectedActions" rows="2">Højt tryk — HH alarm
 Stop P-101, luk XV-101, blokér genstart</textarea></label>
               <div class="wide digital-test-options hidden" data-digital-profile>
                 <label class="reset-option"><input id="digitalCheckOpposite" type="checkbox">Kontrollér også den modsatte tilstand</label>
@@ -147,7 +147,14 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
         </div>
         <p id="sequenceSensor" class="hidden"></p>
         <div class="sequence-point-actions">
-          <button id="openValueCheck" type="button" class="button button-ghost" aria-controls="customPointEditor">Tilføj Value check</button>
+          <button id="openValueCheck" type="button" class="button button-ghost" aria-controls="measurementPointForm" aria-expanded="false">Tilføj målepunkt</button>
+          <form id="measurementPointForm" class="panel measurement-point-form" hidden>
+            <label><span id="measurementPointLabel" data-no-translate>Procesværdi</span><input id="measurementPointValue" type="number" step="any" required></label>
+            <div class="measurement-point-buttons">
+              <button type="submit" class="button button-primary">Tilføj sidst</button>
+              <button id="cancelMeasurementPoint" type="button" class="button button-ghost">Annullér</button>
+            </div>
+          </form>
         </div>
         <details id="customPointEditor" class="panel custom-point"><summary>Tilføj eget testpunkt</summary>
           <form id="customForm">
@@ -268,7 +275,7 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
     </div>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=20"></script>
+  <script type="module" src="app.js?v=21"></script>
   <script type="module" src="instrument-tool.js?v=16"></script>
 </body>
 </html>

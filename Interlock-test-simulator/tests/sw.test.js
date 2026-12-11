@@ -7,7 +7,7 @@ const scope = 'https://example.test/aut-software/Interlock-test-simulator/';
 const cachePrefix = `interlock-test-simulator:${scope}:`;
 const source = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const releaseEntryAssets = [
-  'styles.css?v=20', 'app.js?v=20', 'catalog.css?v=20', 'instrument-tool.css?v=16', 'instrument-tool.js?v=16'
+  'styles.css?v=21', 'app.js?v=21', 'catalog.css?v=21', 'instrument-tool.css?v=16', 'instrument-tool.js?v=16'
 ];
 const sharedToolAssets = [
   '../instrumentvaerktoj/index.html',
@@ -96,7 +96,7 @@ function startWorker(cacheKeys = []) {
 }
 
 test('updating Interlock removes only its old cache entries', async () => {
-  const olderReleases = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19].map(release => `${cachePrefix}v${release}`);
+  const olderReleases = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map(release => `${cachePrefix}v${release}`);
   const worker = startWorker([
     'pipe-bend-v45',
     'another-app',
@@ -104,7 +104,7 @@ test('updating Interlock removes only its old cache entries', async () => {
     'interlock-other-app',
     'interlock-test-simulator:https://example.test/another-scope/:v5',
     ...olderReleases,
-    `${cachePrefix}v20`
+    `${cachePrefix}v21`
   ]);
 
   await worker.lifecycle('activate');
@@ -128,7 +128,7 @@ test('precache serves the app and its scripts offline under the Pages subpath', 
     const request = await worker.request(new URL(asset, scope).href);
     assert.equal(request.cache, 'reload');
   }
-  assert.deepEqual([...worker.opened], [`${cachePrefix}v20`]);
+  assert.deepEqual([...worker.opened], [`${cachePrefix}v21`]);
   assert.equal(worker.skipped,true);
 });
 
@@ -163,7 +163,7 @@ test('the update launcher waits for the active release', async () => {
   let answer;
   worker.message('interlock-release', [{ postMessage(data) { answer = data; } }]);
   assert.equal(answer.app, 'interlock');
-  assert.equal(answer.release, 20);
+  assert.equal(answer.release, 21);
   const launcher = readFileSync(new URL('../opdater.html', import.meta.url), 'utf8');
-  assert.match(launcher, /event\.data\.release >= 20\b/);
+  assert.match(launcher, /event\.data\.release >= 21\b/);
 });
