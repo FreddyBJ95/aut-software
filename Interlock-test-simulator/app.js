@@ -1139,9 +1139,10 @@ function refreshActionList() {
   const preview = $('actionListPreview');
   try {
     const data = actionsFromCatalog(readCatalog());
-    preview.innerHTML = data.outputs.length ? renderActionList({title:'Anleggsnavn', ...data}) : '';
-    message.hidden = data.outputs.length > 0;
-    message.textContent = t('Ingen udgangstags i testplanen.');
+    const hasTags = data.inputs.length > 0 || data.outputs.length > 0;
+    preview.innerHTML = hasTags ? renderActionList({title:'Anleggsnavn', ...data}) : '';
+    message.hidden = hasTags;
+    message.textContent = t('Ingen indgangs- eller udgangstags i testplanen.');
   } catch {
     preview.replaceChildren();
     message.hidden = false;

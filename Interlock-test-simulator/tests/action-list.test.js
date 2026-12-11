@@ -38,11 +38,12 @@ test('collects each link in both directions with unique sources and keeps unlink
   });
 });
 
-test('separates the input overview from the output signature tables and escapes supplied text', () => {
+test('prints a separate blank signature table for every input and output tag', () => {
   const html = renderActionList({
     title: 'Aksjonsliste <TFS>',
     inputs: [
-      { tag: 'PT&01', description: '<Trykk>', outputs: [{tag:'UZV&01', sources:['49629 · X²']}] }
+      { tag: 'PT&01', description: '<Trykk>', outputs: [{tag:'UZV&01', sources:['49629 · X²']}] },
+      { tag: 'PT02' }
     ],
     outputs: [
       { tag: 'UZV&01', description: '<Ventil>', inputs: [{tag:'PT&01', sources:['49629 · X²']}], references: ['PT01 < 1'] },
@@ -57,12 +58,14 @@ test('separates the input overview from the output signature tables and escapes 
   assert.match(html, /<h2 class="action-section-title" id="actionInputs">Innganger<\/h2>[\s\S]*?<h2 class="action-section-title">Utganger<\/h2>/);
   assert.match(html, /Utganger fra matrise 49627\/01/);
   assert.match(html, /Bekreft &quot;X&quot;/);
-  const inputTable = html.match(/<table class="action-input-table"[^>]*>([\s\S]*?)<\/table>/)?.[1];
-  assert.match(inputTable, /<b>PT&amp;01<\/b><span class="action-input-description">&lt;Trykk&gt;<\/span>/);
-  assert.match(inputTable, /<b>UZV&amp;01<\/b> \(49629 · X²\)/);
-  assert.doesNotMatch(inputTable, /Signatur|Anmerkning/);
+  const [inputSection, outputSection] = html.split('<div id="actionOutputs"');
+  assert.match(inputSection, /<strong>PT&amp;01<\/strong> <span>– &lt;Trykk&gt;<\/span>/);
+  assert.match(inputSection, /<b>Tilknyttede utganger<\/b> <b>UZV&amp;01<\/b> \(49629 · X²\)/);
+  assert.match(inputSection, /<b>Tilknyttede utganger<\/b> —/);
+  assert.deepEqual([...inputSection.matchAll(/aria-label="Aksjoner for ([^"]+)"/g)].map(match => match[1]), ['PT&amp;01', 'PT02']);
+  assert.deepEqual([...outputSection.matchAll(/aria-label="Aksjoner for ([^"]+)"/g)].map(match => match[1]), ['UZV&amp;01', 'EZ02']);
   const tables = [...html.matchAll(/<table class="action-table"[^>]*>([\s\S]*?)<\/table>/g)];
-  assert.equal(tables.length, 2);
+  assert.equal(tables.length, 4);
   for (const [, table] of tables) {
     const rows = [...table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)].map(match => match[1]);
     assert.equal(rows.length, 3);
