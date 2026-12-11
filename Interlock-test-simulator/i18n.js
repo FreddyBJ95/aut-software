@@ -32,7 +32,7 @@ const simulationTranslations = {
   "Alarmgrænse": ["Alarmgrense", "Alarm threshold"],
   "Aktiveringsgrænse": ["Aktiveringsgrense", "Activation threshold"],
   "Grænser": ["Grenser", "Limits"],
-  "Flere alarm- og tripgrænser": ["Flere alarm- og tripgrenser", "Additional alarm and trip limits"],
+  "Flere grænser og målepunkter": ["Flere grenser og målepunkter", "Additional limits and measurement points"],
   "Alarm- og tripgrænser": ["Alarm- og tripgrenser", "Alarm and trip limits"],
   "Fjern grænse": ["Fjern grense", "Remove limit"],
   "Tilføj grænse": ["Legg til grense", "Add limit"],
@@ -158,10 +158,13 @@ addTranslations({
   'Udgangstag': ['Utgangstagg', 'Output tag'],
   'Kunne ikke læse den gemte testplan': ['Kunne ikke lese den lagrede testplanen', 'Could not read the saved test plan'],
   'Tilføj målepunkt': ['Legg til målepunkt', 'Add measurement point'],
-  'Tilføj sidst': ['Legg til sist', 'Add at end'],
+  'Fjern målepunkt': ['Fjern målepunkt', 'Remove measurement point'],
+  'Målepunkt': ['Målepunkt', 'Measurement point'],
+  'Måleværdi': ['Måleverdi', 'Measurement value'],
+  'Testdefinition': ['Testdefinisjon', 'Test definition'],
+  'Indtast en måleværdi': ['Oppgi en måleverdi', 'Enter a measurement value'],
+  'Målepunktet skal ligge inden for måleområdet': ['Målepunktet må ligge innenfor måleområdet', 'The measurement point must be within the measurement range'],
   'Annullér': ['Avbryt', 'Cancel'],
-  'Målepunkt tilføjet': ['Målepunkt lagt til', 'Measurement point added'],
-  'Navn (valgfrit)': ['Navn (valgfritt)', 'Name (optional)'],
   'Notér eventuelle afvigelser': ['Noter eventuelle avvik', 'Note any discrepancies'],
   'Signaltilstand': ['Signaltilstand', 'Signal state'],
   'Observeret signaltilstand': ['Observert signaltilstand', 'Observed signal state'],
@@ -186,10 +189,9 @@ addTranslations({
     'Utfør manuell reset og kontroller at forriglingen tilbakestilles',
     'Perform a manual reset and verify that the interlock resets'
   ],
-  'Value check tilføjet': ['Value check lagt til', 'Value check added'],
-  'Erstat testsekvensen? Value checks, der ikke passer til den nye måleopsætning, fjernes.': [
-    'Erstatte testsekvensen? Value checks som ikke passer til det nye måleoppsettet, fjernes.',
-    'Replace the test sequence? Checks incompatible with the new measurement setup will be removed.'
+  'Erstat testsekvensen? Ændrede, fjernede eller inkompatible målepunkter og deres registreringer overføres ikke.': [
+    'Erstatte testsekvensen? Endrede, fjernede eller inkompatible målepunkter og tilhørende registreringer overføres ikke.',
+    'Replace the test sequence? Changed, removed or incompatible measurement points and their records will not carry over.'
   ],
   'Testplan eksporteret': ['Testplan eksportert', 'Test plan exported'],
   'Projektrapport': ['Prosjektrapport', 'Project report'],

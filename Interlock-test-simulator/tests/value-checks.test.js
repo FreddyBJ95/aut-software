@@ -5,6 +5,9 @@ import { makeValueCheck, retainValueChecks } from '../value-checks.js';
 const temperature = { signalType: 'pt100', processMin: 0, processMax: 200, unit: '°C' };
 const pressure = { signalType: '4-20mA', processMin: 0, processMax: 10, unit: 'bar' };
 const generated = (label, id, focusLevel) => ({ label, id: 'tp-' + id, focusLevel });
+const configured = (measurementId, processValue, instrument = pressure) => ({
+  ...makeValueCheck({ id: `measurement-${measurementId}`, processValue, instrument }), measurementId
+});
 
 test('spot-check values use the instrument signal range without an interlock expectation', () => {
   const icePoint = makeValueCheck({ id: 'custom-zero', processValue: 0, instrument: temperature });
@@ -46,4 +49,50 @@ test('a change in nominal signal excludes the check from the regenerated sequenc
   const result = retainValueChecks([check], [], pressure, { ...pressure, processMax: 20 });
 
   assert.deepEqual(result, { points: [], retained: 0, excluded: 1 });
+});
+
+test('regeneration retains configured observations by measurement ID and legacy checks by their anchors', () => {
+  const primary = configured('primary', 5);
+  const duplicateValue = configured('other', 5);
+  const savedPrimary = Object.freeze({ ...primary, status: 'passed', testedBy: 'F', observedProcess: 5.1, observedSignal: 12.06 });
+  const manual = { ...makeValueCheck({ id: 'custom-old', processValue: 3, instrument: pressure, label: 'Start' }), status: 'failed' };
+  const previous = [generated('På tripgrænsen', 'old'), savedPrimary, manual, duplicateValue];
+  const next = [generated('På tripgrænsen', 'new'), primary, duplicateValue];
+  const { points, retained, excluded } = retainValueChecks(previous, next, pressure, pressure);
+
+  assert.deepEqual(points.map(p => [p.id, p.order, p.status]), [
+    ['tp-new', 1, undefined], ['measurement-primary', 2, 'passed'],
+    ['custom-old', 3, 'failed'], ['measurement-other', 4, 'not-tested']
+  ]);
+  assert.deepEqual([points[1].testedBy, points[1].observedProcess, points[1].observedSignal], ['F', 5.1, 12.06]);
+  assert.equal(primary.status, 'not-tested');
+  assert.equal(retained, 3);
+  assert.equal(excluded, 0);
+});
+
+test('changed or removed configured checks exclude recordings and discard empty drafts without confirmation', () => {
+  const previous = [
+    { ...configured('changed', 8), status: 'passed' },
+    { ...configured('removed-recorded', 0), observedProcess: 0 },
+    configured('removed-draft', 6),
+    configured('changed-draft', 4)
+  ];
+  const next = [configured('changed', 7), configured('changed-draft', 3)];
+  const { points, retained, excluded } = retainValueChecks(previous, next, pressure, pressure);
+  assert.deepEqual(points.map(p => [p.measurementId, p.processValue, p.status]), [
+    ['changed', 7, 'not-tested'], ['changed-draft', 3, 'not-tested']
+  ]);
+  assert.equal(retained, 0);
+  assert.equal(excluded, 2);
+});
+
+test('configured readings are excluded when their measurement path has changed', () => {
+  const saved = { ...configured('primary', 5), observedSignal: 12 };
+  const newScale = { ...pressure, processMax: 20 };
+  const newUnit = { ...pressure, unit: 'kPa' };
+  for (const instrument of [newScale, newUnit]) {
+    const fresh = configured('primary', 5, instrument);
+    const result = retainValueChecks([saved], [fresh], pressure, instrument);
+    assert.deepEqual(result, { points: [{ ...fresh, order: 1 }], retained: 0, excluded: 1 });
+  }
 });

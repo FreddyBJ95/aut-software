@@ -39,6 +39,10 @@ function isDate(value) {
   return typeof value === 'string' && Number.isFinite(Date.parse(value));
 }
 
+function isMeasurementId(value) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
 function readInstrument(value, field) {
   const { rawMin, rawMax, normalMin, normalMax, ...saved } = readRecord(value, field);
   const instrument = {
@@ -88,19 +92,41 @@ function readDigitalSettings(value, field) {
   return { ...settings };
 }
 
+function readMeasurementPoints(value, field) {
+  requireField(Array.isArray(value), field);
+  const ids = new Set(['primary']);
+  return value.map((entry, index) => {
+    const key = `${field}[${index}]`;
+    const point = readRecord(entry, key);
+    requireField(isMeasurementId(point.id) && !ids.has(point.id), `${key}.id`);
+    ids.add(point.id);
+    readNumericFields(point, ['processValue'], key);
+    return { ...point };
+  });
+}
+
 function readInterlock(value, field) {
-  const interlock = { tag: '', includeReset: true, delaySeconds: null, ...readExpectedActions(readRecord(value, field), field) };
+  const saved = readExpectedActions(readRecord(value, field), field);
+  const dormant = saved.kind === 'measurement' ? {
+    level: 'HH', direction: directionFor(levels.includes(saved.level) ? saved.level : 'HH'),
+    tripValue: null, resetValue: null, resetMode: 'manual', testDelta: 1
+  } : {};
+  const interlock = { tag: '', includeReset: true, delaySeconds: null, ...dormant, ...saved };
   readTextFields(interlock, ['tag'], field);
   requireField(['L', 'LL', 'H', 'HH'].includes(interlock.level), `${field}.level`);
   requireField(['rising', 'falling'].includes(interlock.direction), `${field}.direction`);
   readResetSettings(interlock, field);
   readNumericFields(interlock, ['tripValue', 'delaySeconds', 'testDelta'], field);
-  if (interlock.kind !== undefined) requireField(['alarm','trip'].includes(interlock.kind), field + '.kind');
+  if (interlock.kind !== undefined) requireField(['alarm', 'trip', 'measurement'].includes(interlock.kind), `${field}.kind`);
+  if (Object.hasOwn(interlock, 'measurementValue')) readNumericFields(interlock, ['measurementValue'], field);
+  if (Object.hasOwn(interlock, 'measurementPoints')) {
+    interlock.measurementPoints = readMeasurementPoints(interlock.measurementPoints, `${field}.measurementPoints`);
+  }
   if (Object.hasOwn(interlock, 'digitalSettings')) {
     interlock.digitalSettings = readDigitalSettings(interlock.digitalSettings, `${field}.digitalSettings`);
   }
   if (interlock.extraLimits !== undefined) {
-    requireField(Array.isArray(interlock.extraLimits) && interlock.extraLimits.length <= 3, field + '.extraLimits');
+    requireField(Array.isArray(interlock.extraLimits) && interlock.extraLimits.length <= levels.length, field + '.extraLimits');
     interlock.extraLimits = interlock.extraLimits.map((entry,index) => {
       const key = field + '.extraLimits[' + index + ']';
       const rule = { tag: '', includeReset: true, ...readExpectedActions(readRecord(entry,key), key) };
@@ -161,6 +187,9 @@ function readPoints(value, instrument) {
     requireField(Number.isSafeInteger(point.order) && point.order > 0, `${field}.order`);
     if (Object.hasOwn(point, 'valueCheck')) {
       requireField(point.valueCheck === true && point.checkType === undefined && !range.digital, `${field}.valueCheck`);
+    }
+    if (Object.hasOwn(point, 'measurementId')) {
+      requireField(point.valueCheck === true && isMeasurementId(point.measurementId), `${field}.measurementId`);
     }
     if (point.checkType !== undefined) {
       requireField(Object.hasOwn(functionalChecks, point.checkType), field + '.checkType');
