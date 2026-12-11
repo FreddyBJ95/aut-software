@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceLimits, buildSequence, validatePlan, rulesFor} from '../limits.js';
-import {calculateFromProcess, generateSequence} from '../core.js';
+import {actionExpectationsForPoint, advanceLimits, buildSequence, validatePlan, rulesFor} from '../limits.js';
+import {calculateFromProcess, generateSequence, newDigitalSettings} from '../core.js';
 import {parseProject} from '../project.js';
 
 const sensor = {tag:'TT-101',signalType:'pt100',unit:'°C',processMin:-100,processMax:150};
@@ -117,6 +117,58 @@ test('legacy trip sequences retain their existing steps, and a single alarm is s
   assert.equal(rulesFor({...sensor,signalType:'digital-no'},lock).length,1);
   const alarm={...high,testDelta:1};
   assert.equal(point(buildSequence(sensor,alarm),'H','På aktiveringsgrænsen').levelStates.H,'tripped');
+});
+
+test('a single analog sequence attaches output actions only to the actual trip', () => {
+  const text = 'Luk ventil XV-101\nKontrollér lukket tilbagemelding';
+  for (const [delaySeconds, label] of [[0, 'På tripgrænsen'], [2, 'Trip efter forsinkelse']]) {
+    const cfg = { ...lock, extraLimits: [], delaySeconds, expectedActions: text };
+    const points = buildSequence(sensor, cfg);
+    const activation = points.find(p => p.label === label);
+    const expectations = p => actionExpectationsForPoint(p, sensor, cfg);
+    assert.deepEqual(expectations(Object.freeze(activation)), [{ level: null, text }]);
+    assert.ok(points.filter(p => p !== activation).every(p => expectations(p).length === 0));
+    assert.deepEqual(expectations({ ...activation, expectedEdited: true, expectedResult: '' }), [{ level: null, text: '' }]);
+    assert.deepEqual(expectations({ ...activation, expectedResult: '' }), [{ level: null, text: '' }]);
+    assert.deepEqual(expectations({ ...activation, expectedResult: 'Ældre manuel redigering' }), [{ level: null, text: '' }]);
+    assert.deepEqual(expectations({ ...activation, id: 'custom-1' }), []);
+    assert.deepEqual(expectations({ ...activation, valueCheck: true }), []);
+  }
+});
+
+test('digital triggers identify the output without duplicating their stored expected action', () => {
+  const digital = { signalType: 'digital-nc' };
+  const expectedActions = 'Luk ventil XV-101';
+  const cfg = { ...lock, expectedActions, digitalSettings: {
+    ...newDigitalSettings(digital), checkOpposite: true, includeDelay: true, delaySeconds: 2, includeReset: true
+  } };
+  const points = buildSequence(digital, cfg);
+  const trigger = points.find(p => p.digitalStep === 'trigger');
+  assert.equal(trigger.expectedResult, expectedActions);
+  assert.deepEqual(actionExpectationsForPoint(trigger, digital, cfg), [{ level: null, text: '' }]);
+  assert.ok(points.filter(p => p !== trigger).every(p => !actionExpectationsForPoint(p, digital, cfg).length));
+
+  const legacy = { ...lock, expectedActions };
+  const pending = { id: 'tp-100-0', label: 'Skift til triptilstand', expectedResult: 'Forsinkelse aktiv — intet trip endnu' };
+  const tripped = { id: 'tp-100-1', label: 'Trip efter forsinkelse', holdSeconds: 2, expectedResult: 'HH trip forventet' };
+  assert.deepEqual(actionExpectationsForPoint(pending, digital, legacy), []);
+  assert.deepEqual(actionExpectationsForPoint(tripped, digital, legacy), [{ level: null, text: expectedActions }]);
+});
+
+test('multi-limit points attach actions for each newly activated level and retain saved edits', () => {
+  const cfg = { ...lock, expectedActions: 'Luk ventil', extraLimits: [{ ...high, expectedActions: 'Vis alarm' }] };
+  const points = buildSequence(sensor, cfg);
+  const expectations = p => actionExpectationsForPoint(p, sensor, cfg);
+  assert.deepEqual(expectations(point(points, 'H', 'På aktiveringsgrænsen')), [{ level: 'H', text: 'Vis alarm' }]);
+  assert.deepEqual(expectations(point(points, 'HH', 'På aktiveringsgrænsen')), []);
+  assert.deepEqual(expectations(point(points, 'HH', 'Efter forsinkelse')), [{ level: 'HH', text: 'Luk ventil' }]);
+  assert.deepEqual(expectations(point(points, 'HH', 'Efter aktivering')), []);
+  assert.deepEqual(expectations(point(points, 'HH', 'På resetgrænsen')), []);
+  const coincident = { ...point(points, 'HH', 'Efter forsinkelse'), activated: ['HH', 'H'] };
+  assert.deepEqual(expectations(coincident), [{ level: 'HH', text: 'Luk ventil' }, { level: 'H', text: 'Vis alarm' }]);
+  assert.deepEqual(expectations({ ...coincident, expectedResult: 'Manuelt resultat' }), [
+    { level: 'HH', text: '' }, { level: 'H', text: '' }
+  ]);
 });
 
 test('functional checks preserve their placement and never masquerade as nominal RTD values',()=>{

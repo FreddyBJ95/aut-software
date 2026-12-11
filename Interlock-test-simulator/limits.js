@@ -13,6 +13,29 @@ export function usesLimitPlan(instrument, lock) {
   return !signalRanges[instrument.signalType]?.digital && (lock.extraLimits?.length > 0 || kindOf(lock) === 'alarm');
 }
 
+export function actionExpectationsForPoint(point, instrument, lock) {
+  if (point.valueCheck || point.checkType !== undefined) return [];
+  // A new digital trigger already stores its expected action in the point itself.
+  if (point.digitalStep) return point.digitalStep === 'trigger' ? [{ level: null, text: '' }] : [];
+  if (point.levelStates) {
+    const overridden = point.expectedEdited || point.expectedResult;
+    return rulesFor(instrument, lock).filter(rule => point.activated?.includes(rule.level)).map(rule => ({
+      level: rule.level,
+      text: overridden ? '' : (rule.expectedActions?.trim() ?? '')
+    }));
+  }
+
+  // Single-rule points saved before activation metadata are identified by the original generated labels.
+  if (!/^tp-\d+-\d+$/.test(point.id)) return [];
+  const atBoundary = point.label === 'På tripgrænsen' ||
+    (signalRanges[instrument.signalType]?.digital && point.label === 'Skift til triptilstand');
+  const activated = lock.delaySeconds > 0 ? point.label === 'Trip efter forsinkelse' : atBoundary;
+  if (!activated) return [];
+
+  const overridden = point.expectedEdited || point.expectedResult !== `${lock.level} trip forventet`;
+  return [{ level: null, text: overridden ? '' : (lock.expectedActions?.trim() ?? '') }];
+}
+
 function betweenLimits(instrument, rules, field) {
   const low = rules.filter(r => r.direction === 'falling').map(r => r[field]);
   const high = rules.filter(r => r.direction === 'rising').map(r => r[field]);
