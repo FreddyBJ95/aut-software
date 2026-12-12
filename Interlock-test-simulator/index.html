@@ -104,17 +104,18 @@
     .startup-screen.startup-ready { visibility: hidden; pointer-events: none; }
     @media (max-width: 600px) {
       .startup-brand { width: min(100%, 12rem); text-align: right; }
+      /* Normal block flow keeps the stacked artwork at the correct size in WebKit. */
       .startup-logo {
         --gate-start-x: 0%;
         --gate-start-y: -100%;
-        grid-template-columns: 1fr;
+        display: block;
       }
       /* Trim the right padding of each slice so the visible marks line up. */
-      .startup-symbol { --crop-width: 323; width: 58%; grid-row: auto; justify-self: end; margin-bottom: 17px; }
+      .startup-symbol { --crop-width: 323; width: 58%; margin: 0 0 17px auto; }
       .startup-bech, .startup-gate { --crop-y: 355; --crop-width: 460; --crop-height: 134; }
       .startup-bech { --crop-x: 664; }
       .startup-gate { --crop-x: 1126; --crop-width: 431; width: calc(100% * var(--crop-width) / 460); margin-left: auto; }
-      .startup-descriptor { --crop-width: 902; grid-column: auto; margin-top: 8px; }
+      .startup-descriptor { --crop-width: 902; margin-top: 8px; }
       .startup-matrix {
         position: absolute;
         inset: 9px calc(100% + 14px) 47px auto;
@@ -484,7 +485,7 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
     </div>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=24"></script>
+  <script type="module" src="app.js?v=25"></script>
   <script type="module" src="instrument-tool.js?v=23"></script>
 </body>
 </html>
