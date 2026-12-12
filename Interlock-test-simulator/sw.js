@@ -1,19 +1,21 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `interlock-test-simulator:${scope.href}:`;
-const release = 22;
+const release = 23;
 const cacheName = cachePrefix + 'v' + release;
 const legacyCache = /^interlock-v[1-5]$/;
 const indexUrl = new URL('index.html', scope);
 const assets = [
   'index.html',
-  'styles.css?v=22',
-  'app.js?v=22',
-  'catalog.css?v=22',
-  'instrument-tool.css?v=16',
-  'instrument-tool.js?v=16',
+  'styles.css?v=23',
+  'app.js?v=23',
+  'catalog.css?v=23',
+  'instrument-tool.css?v=23',
+  'instrument-tool.js?v=23',
   'instrument-tool-frame.html',
   'catalog.js',
   'catalog-ui.js',
+  'catalog-status.js',
+  'sequence-workflow.js',
   'action-list.js',
   'core.js',
   'limits.js',
@@ -30,8 +32,8 @@ const assets = [
   'icons/icon-512.png',
   'icons/apple-touch-icon.png',
   '../instrumentvaerktoj/index.html',
-  '../instrumentvaerktoj/style.css',
-  '../instrumentvaerktoj/app.mjs?interlock=16',
+  '../instrumentvaerktoj/style.css?v=2',
+  '../instrumentvaerktoj/app.mjs?interlock=23',
   '../instrumentvaerktoj/model.mjs',
   '../instrumentvaerktoj/language.mjs',
   '../instrumentvaerktoj/icon-192.png'

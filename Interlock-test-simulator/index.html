@@ -8,9 +8,9 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=22">
-  <link rel="stylesheet" href="catalog.css?v=22">
-  <link rel="stylesheet" href="instrument-tool.css?v=16">
+  <link rel="stylesheet" href="styles.css?v=23">
+  <link rel="stylesheet" href="catalog.css?v=23">
+  <link rel="stylesheet" href="instrument-tool.css?v=23">
   <title>Interlock Test Simulator</title>
 </head>
 <body class="catalog-active">
@@ -21,18 +21,24 @@
     </div>
     <div class="header-actions">
       <button id="openInstrumentTool" class="button button-ghost instrument-tool-button" type="button" aria-haspopup="dialog" aria-controls="instrumentToolDialog">Instrumentværktøj</button>
-      <label class="language-picker"><span class="sr-only">Sprog / språk / language</span><select id="languageSelect" aria-label="Sprog / språk / language"><option value="da">DA</option><option value="no">NO</option><option value="en">EN</option></select></label>
       <span id="saveState" class="save-state">Gemt lokalt</span>
       <button id="applyUpdate" class="button button-ghost hidden">Åbn ny version</button>
-      <button id="installBtn" class="button button-ghost hidden">Installér app</button>
+      <details id="appMenu" class="disclosure-menu app-menu">
+        <summary class="button button-ghost">Menu</summary>
+        <div class="disclosure-panel">
+          <button id="menuInstrumentTool" class="button button-ghost" type="button" aria-haspopup="dialog" aria-controls="instrumentToolDialog">Instrumentværktøj</button>
+          <label class="menu-setting"><span>Sprog</span><select id="languageSelect"><option value="da">Dansk</option><option value="no">Norsk bokmål</option><option value="en">English</option></select></label>
+          <label class="menu-setting"><span>Tema</span><select id="themeSelect"><option value="system">Følg system</option><option value="light">Lyst</option><option value="dark">Mørkt</option></select></label>
+          <a class="button button-ghost" href="./opdater.html">Tjek for appopdatering</a>
+          <button id="installBtn" class="button button-ghost hidden">Installér app</button>
+          <small id="appVersion" data-no-translate></small>
+        </div>
+      </details>
     </div>
   </header>
 
   <nav class="main-nav" aria-label="Hovednavigation">
     <button class="nav-item active" data-view="catalog" aria-current="page">Testplan</button>
-    <button class="nav-item" data-view="instruments">Instrumenter</button>
-    <button class="nav-item" data-view="sequence">Testsekvens</button>
-    <button class="nav-item" data-view="report">Rapport</button>
     <button class="nav-item" data-view="actions">Aktionsliste</button>
   </nav>
 
@@ -42,19 +48,32 @@
         <h1 id="catalogTitle" tabindex="-1">Testplan</h1>
         <div class="catalog-toolbar-actions">
           <button id="projectReportBtn" type="button" class="button button-ghost">Projektrapport</button>
-          <button id="standaloneBtn" type="button" class="button button-ghost">Åbn enkeltstående test</button>
-          <label class="button button-ghost catalog-file-button">Importér testplan<input id="importCatalogInput" type="file" accept=".json,application/json"></label>
-          <button id="exportCatalogBtn" type="button" class="button button-ghost">Eksportér testplan</button>
-          <button id="testGroupsBtn" type="button" class="button button-ghost">Testgrupper</button>
+          <details id="catalogMenu" class="disclosure-menu">
+            <summary class="button button-ghost">Mere</summary>
+            <div class="disclosure-panel">
+              <label class="button button-ghost catalog-file-button">Importér testplan<input id="importCatalogInput" type="file" accept=".json,application/json"></label>
+              <button id="exportCatalogBtn" type="button" class="button button-ghost">Eksportér testplan</button>
+              <button id="standaloneBtn" type="button" class="button button-ghost">Åbn enkeltstående test</button>
+            </div>
+          </details>
         </div>
       </div>
       <div id="catalogRoot"></div>
     </section>
 
     <div id="sequenceContext" class="sequence-context hidden">
-      <button id="backToCatalog" type="button" class="button button-ghost">Til testplan</button>
-      <div data-no-translate><strong id="sequenceContextTitle"></strong><span id="sequenceContextTags"></span></div>
-      <span id="sequenceClosed" class="tag-state-badge hidden">Afsluttet</span>
+      <div class="sequence-context-heading">
+        <button id="backToCatalog" type="button" class="button button-ghost">Til testplan</button>
+        <div class="sequence-identity" data-no-translate><h2 id="sequenceContextTitle"></h2><span id="sequenceContextTags"></span></div>
+        <span id="sequenceClosed" class="tag-state-badge hidden">Afsluttet</span>
+      </div>
+      <nav class="sequence-steps" aria-label="Sekvenstrin">
+        <ol>
+          <li><button type="button" class="sequence-step" data-view="instruments"><span class="step-number" aria-hidden="true">1</span> Opsætning</button></li>
+          <li><button type="button" class="sequence-step" data-view="sequence"><span class="step-number" aria-hidden="true">2</span> Test</button></li>
+          <li><button type="button" class="sequence-step" data-view="report"><span class="step-number" aria-hidden="true">3</span> Rapport</button></li>
+        </ol>
+      </nav>
     </div>
 
     <section id="instruments" class="view" aria-labelledby="instrumentTitle">
@@ -132,7 +151,6 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
             <div class="form-footer"><p id="profileFeedback" role="status">Ændringer her regenererer først testpunkterne, når du trykker på knappen.</p><button type="button" id="generateBtn" class="button button-primary">Generér testsekvens</button></div>
           </form>
         </div>
-        <div class="instrument-utility"><a href="./opdater.html">Tjek for appopdatering</a></div>
       </div>
     </section>
 
@@ -148,8 +166,8 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
       </div>
       <div class="workspace-body sequence-workspace">
         <div id="safetyConfirm" class="panel safety-confirm">
-          <div class="safety-message"><span class="safety-icon" aria-hidden="true">!</span><div><h2>Bekræft før teststart</h2><p>Godkendt procedure, korrekt arbejdsområde og ansvarlig tekniker skal være på plads.</p></div></div>
-          <label class="check"><input id="safetyCheck" type="checkbox"><span id="confirmSignal">Jeg har verificeret instrumentområde og signaltype.</span><span id="confirmRtd" class="hidden">Jeg har verificeret følertype, temperaturområde og målepunkt.</span><span id="confirmDigital" class="hidden">Jeg har verificeret signaltype og de digitale tilstande.</span></label>
+          <div class="safety-message"><span class="safety-icon" aria-hidden="true">!</span><div><h2>Bekræft før teststart</h2><p>Godkendt procedure, korrekt arbejdsområde og ansvarlig tekniker skal være på plads.</p><p id="safetyLockDescription">Testpunkterne kan åbnes, når du bekræfter sikkerhedskontrollen.</p></div></div>
+          <label class="check"><input id="safetyCheck" type="checkbox" aria-describedby="safetyLockDescription"><span id="confirmSignal">Jeg har verificeret instrumentområde og signaltype.</span><span id="confirmRtd" class="hidden">Jeg har verificeret følertype, temperaturområde og målepunkt.</span><span id="confirmDigital" class="hidden">Jeg har verificeret signaltype og de digitale tilstande.</span></label>
         </div>
         <p id="sequenceSensor" class="hidden"></p>
         <details id="customPointEditor" class="panel custom-point"><summary>Tilføj eget testpunkt</summary>
@@ -230,6 +248,15 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
     </section>
   </main>
 
+  <dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+    <div class="panel-heading"><h2 id="confirmTitle"></h2></div>
+    <p id="confirmMessage"></p>
+    <form method="dialog" class="confirm-actions">
+      <button class="button button-ghost" value="cancel" autofocus>Annullér</button>
+      <button id="confirmAccept" class="button button-primary" value="confirm"></button>
+    </form>
+  </dialog>
+
   <dialog id="testGroupsDialog" class="test-groups-dialog" aria-labelledby="testGroupsTitle">
     <header class="test-groups-header">
       <h2 id="testGroupsTitle">Testgrupper</h2>
@@ -271,7 +298,7 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
     </div>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=22"></script>
-  <script type="module" src="instrument-tool.js?v=16"></script>
+  <script type="module" src="app.js?v=23"></script>
+  <script type="module" src="instrument-tool.js?v=23"></script>
 </body>
 </html>
