@@ -7,7 +7,7 @@ const scope = 'https://example.test/aut-software/Interlock-test-simulator/';
 const cachePrefix = `interlock-test-simulator:${scope}:`;
 const source = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const releaseEntryAssets = [
-  'styles.css?v=23', 'app.js?v=23', 'catalog.css?v=23', 'instrument-tool.css?v=23', 'instrument-tool.js?v=23'
+  'styles.css?v=23', 'app.js?v=24', 'catalog.css?v=23', 'instrument-tool.css?v=23', 'instrument-tool.js?v=23'
 ];
 const sharedToolAssets = [
   '../instrumentvaerktoj/index.html',
@@ -21,6 +21,7 @@ const releaseAssets = [
   ...releaseEntryAssets,
   ...sharedToolAssets,
   'instrument-tool-frame.html',
+  'icons/bechgate-mark.png',
   'catalog.js',
   'catalog-ui.js',
   'catalog-status.js',
@@ -98,7 +99,7 @@ function startWorker(cacheKeys = []) {
 }
 
 test('updating Interlock removes only its old cache entries', async () => {
-  const olderReleases = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22].map(release => `${cachePrefix}v${release}`);
+  const olderReleases = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23].map(release => `${cachePrefix}v${release}`);
   const worker = startWorker([
     'pipe-bend-v45',
     'another-app',
@@ -106,7 +107,7 @@ test('updating Interlock removes only its old cache entries', async () => {
     'interlock-other-app',
     'interlock-test-simulator:https://example.test/another-scope/:v5',
     ...olderReleases,
-    `${cachePrefix}v23`
+    `${cachePrefix}v24`
   ]);
 
   await worker.lifecycle('activate');
@@ -130,7 +131,7 @@ test('precache serves the app and its scripts offline under the Pages subpath', 
     const request = await worker.request(new URL(asset, scope).href);
     assert.equal(request.cache, 'reload');
   }
-  assert.deepEqual([...worker.opened], [`${cachePrefix}v23`]);
+  assert.deepEqual([...worker.opened], [`${cachePrefix}v24`]);
   assert.equal(worker.skipped,true);
 });
 
@@ -165,7 +166,7 @@ test('the update launcher waits for the active release', async () => {
   let answer;
   worker.message('interlock-release', [{ postMessage(data) { answer = data; } }]);
   assert.equal(answer.app, 'interlock');
-  assert.equal(answer.release, 23);
+  assert.equal(answer.release, 24);
   const launcher = readFileSync(new URL('../opdater.html', import.meta.url), 'utf8');
-  assert.match(launcher, /event\.data\.release >= 23\b/);
+  assert.match(launcher, /event\.data\.release >= 24\b/);
 });
