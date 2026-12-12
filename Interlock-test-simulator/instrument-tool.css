@@ -1,15 +1,3 @@
-.instrument-tool-header {
-  position: sticky;
-  z-index: 12;
-  top: 0;
-}
-
-.instrument-tool-header .instrument-tool-button {
-  min-height: 36px;
-  border-color: #79acaa;
-  white-space: nowrap;
-}
-
 .instrument-tool-dialog {
   width: min(1040px, calc(100% - 24px));
   height: min(820px, calc(100dvh - 24px));
@@ -20,7 +8,7 @@
   color: var(--ink);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius);
   box-shadow: 0 22px 72px #08152066;
   overflow: hidden;
 }
@@ -43,27 +31,16 @@
 
 .instrument-tool-dialog-header h2 { margin: 0; font-size: 1rem; }
 .instrument-tool-dialog-header .button { min-height: 44px; }
-.instrument-tool-body { min-height: 0; background: #f4f6f1; }
+.instrument-tool-body { min-height: 0; background: var(--bg); }
 .instrument-tool-body p { margin: 0; padding: 16px; }
 .instrument-tool-body iframe { display: block; width: 100%; height: 100%; border: 0; }
 .instrument-tool-body [hidden] { display: none; }
 
 [data-instrument-tool-frame] { overscroll-behavior: contain; }
-[data-instrument-tool-frame] .mast { color: var(--ink); background: transparent; }
-[data-instrument-tool-frame] .mast-inner { justify-content: flex-end; padding-block: 8px; }
-[data-instrument-tool-frame] .mast .brand, [data-instrument-tool-frame] .mast #install { display: none; }
-[data-instrument-tool-frame] .layout { padding-top: 8px; }
+[data-instrument-tool-frame] .mast { display: none; }
+[data-instrument-tool-frame] .layout { padding: 12px; }
 
 body:has(> .instrument-tool-dialog[open]) { overflow: hidden; }
-
-@media (max-width: 600px) {
-  .instrument-tool-header .header-actions { gap: 4px 7px; }
-  .instrument-tool-header .instrument-tool-button { min-height: 44px; }
-}
-
-@media (max-width: 390px) {
-  .instrument-tool-header .brand div { display: none; }
-}
 
 @media (max-width: 520px) {
   .instrument-tool-dialog {

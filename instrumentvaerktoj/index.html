@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#173833">
+  <meta name="theme-color" content="#081520">
   <meta name="description" content="Feltværktøjer til temperatur, signaler, niveau, tryk, kalibrering og el.">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=2">
   <title>Instrumentværktøj</title>
 </head>
 <body>
@@ -22,23 +22,35 @@
   </div>
 </header>
 <div class="layout">
-  <aside><h2 class="kicker" data-i="toolbox">Værktøjer</h2><nav id="nav" aria-label="Værktøjer"></nav></aside>
+  <nav id="nav" class="calculator-bar" aria-label="Beregninger"></nav>
   <main id="panel">
-    <div class="heading"><h1 id="title">Pt100 / Pt1000</h1><p id="purpose"></p></div>
-    <section class="meter" aria-labelledby="result-label">
-      <div class="meter-main"><div class="meter-label" id="result-label"></div>
-        <div class="reading"><output id="result">100,00</output><span id="unit">Ω</span></div>
-        <div class="meter-foot" id="meter-foot"></div>
-      </div>
-      <figure id="plot" hidden><svg viewBox="0 0 220 90" role="img" aria-label="Kurve"><path class="grid" d="M4 10H216M4 43H216M4 76H216M40 6V81M110 6V81M180 6V81"/><path id="curve"/><path id="guide"/><circle id="point" r="4"/></svg><figcaption id="plot-label"></figcaption></figure>
-    </section>
-    <section class="controls" id="controls" aria-label="Indstillinger"></section>
-    <section class="details" id="details-wrap" hidden><h2 class="kicker" id="details-title"></h2><div id="details"></div></section>
+    <header class="heading"><h1 id="title">Pt100 / Pt1000</h1><p id="purpose"></p></header>
+    <div class="workbench">
+      <section class="controls" aria-labelledby="settings-title">
+        <h2 class="panel-heading" id="settings-title" data-i="settings">Indstillinger</h2>
+        <div id="controls"></div>
+      </section>
+      <section class="result-panel" aria-labelledby="result-label">
+        <div class="meter">
+          <div class="meter-main">
+            <h2 class="meter-label" id="result-label"></h2>
+            <div class="reading"><output id="result" aria-live="off">100,00</output><span id="unit">Ω</span></div>
+            <div class="meter-foot" id="meter-foot"></div>
+          </div>
+          <figure id="plot" hidden><svg viewBox="0 0 220 90" role="img" aria-label="Kurve"><path class="grid" d="M4 10H216M4 43H216M4 76H216M40 6V81M110 6V81M180 6V81"/><path id="curve"/><path id="guide"/><circle id="point" r="4"/></svg><figcaption id="plot-label"></figcaption></figure>
+        </div>
+        <p class="feedback" id="feedback" role="status"></p>
+      </section>
+      <section class="details" id="details-wrap" aria-labelledby="details-title" hidden>
+        <h2 class="panel-heading" id="details-title"></h2>
+        <div id="details"></div>
+      </section>
+    </div>
     <div class="footnote"><span id="offline" role="status"></span><span id="method"></span></div>
     <span id="announce" class="sr" aria-live="polite"></span>
   </main>
 </div>
 <dialog id="install-help"><h2 data-i="installApp">Installér appen</h2><p id="install-text"></p><form method="dialog"><button data-i="close">Luk</button></form></dialog>
-<script type="module" src="./app.mjs"></script>
+<script type="module" src="./app.mjs?v=2"></script>
 </body>
 </html>

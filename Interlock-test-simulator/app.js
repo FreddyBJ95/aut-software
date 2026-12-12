@@ -1,10 +1,12 @@
 import {
   signalRanges, calculateFromField, calculateFromProcess, generateSequence,
-  overallStatus, digitalSettingsFor, newDigitalSettings
+  overallStatus, digitalSettingsFor, newDigitalSettings, validateInstrument, validateInterlock,
+  validateProfile as validateRuleProfile
 } from './core.js';
 import { addTranslations, setLocale, getLocale, t, translateDom } from './i18n.js';
 import {
-  levels, directionFor, kindOf, rulesFor, usesLimitPlan, validatePlan, buildSequence, actionExpectationsForPoint
+  levels, directionFor, kindOf, rulesFor, usesLimitPlan, validatePlan, buildSequence,
+  actionExpectationsForPoint, configuredMeasurementsFor
 } from './limits.js';
 import { functionalChecks, importProject, parseProject } from './project.js';
 import {
@@ -16,10 +18,13 @@ import { actionsFromCatalog, renderActionList } from './action-list.js';
 import { retainValueChecks } from './value-checks.js';
 import { buildProjectReport } from './project-report.js';
 import { bindProjectReportSettings } from './project-report-settings.js';
+import { lastTechnician, latestInstrumentSettings, nextUntestedPoint } from './sequence-workflow.js';
 
 const STORAGE_KEY = 'interlock-test-simulator-v1';
 const CATALOG_KEY = 'interlock-test-catalog-v1';
 const LOCALE_KEY = 'interlock-test-locale';
+const THEME_KEY = 'interlock-test-theme';
+const RELEASE = new URL(import.meta.url).searchParams.get('v');
 const defaultInstrument = {tag:'PT-101',description:'Tryktransmitter',location:'Proceslinje 1',signalType:'4-20mA',processMin:0,processMax:10,unit:'bar',comment:''};
 const defaultInterlock = {tag:'PSHH-101',level:'HH',direction:'rising',tripValue:9,resetValue:8.5,delaySeconds:2,resetMode:'manual',includeReset:true,expectedActions:'Højt tryk — HH alarm\nStop P-101, luk XV-101, blokér genstart',testDelta:1};
 
@@ -42,6 +47,10 @@ let activeSequenceTimestamp = null;
 let activeTagReportId = null;
 let activeProjectReport = false;
 let saveFailed = false;
+let openTestPointId = null;
+let profileSubmitted = false;
+const profileEdited = new Set();
+const profileBlurred = new Set();
 let catalog = emptyCatalog();
 let catalogStorage = null;
 let catalogUi;
@@ -108,7 +117,11 @@ function renderContext(view) {
   const context = linkedContext();
   const closed = context ? tagTestFor(catalog, context.input.id).closed : false;
   const catalogReport = activeProjectReport || Boolean(activeTagReportId);
-  $('sequenceContext').classList.toggle('hidden', view === 'catalog' || view === 'actions' || catalogReport);
+  const inSequence = view !== 'catalog' && view !== 'actions' && !catalogReport;
+  $('sequenceContext').classList.toggle('hidden', !inSequence);
+  document.querySelector('.main-nav').setAttribute('aria-label', t('Hovednavigation'));
+  document.querySelector('.sequence-steps').setAttribute('aria-label', t('Sekvenstrin'));
+  $('appVersion').textContent = RELEASE ? translate('Version {version}', { version: RELEASE }) : '';
   $('sequenceContextTitle').textContent = context?.sequence.name ?? t('Enkeltstående test');
   $('sequenceContextTags').textContent = context ? `${context.input.tag} → ${context.output.tag}` : '';
   $('sequenceContextTags').hidden = !context;
@@ -124,6 +137,11 @@ function activateProject(project, view) {
   ++importAttempt;
   state = project;
   saveFailed = false;
+  openTestPointId = null;
+  profileSubmitted = false;
+  profileEdited.clear();
+  profileBlurred.clear();
+  $('safetyConfirm').classList.remove('safety-attention');
   state.locale = getLocale();
   $('customForm').reset();
   $('customForm').closest('details').open = false;
@@ -158,12 +176,13 @@ function createLinkedSequence({ linkId, name }) {
     const input = findTag(current, link.inputId);
     const instrument = {
       ...defaultInstrument, tag: input.tag, description: input.description, location: '', unit: '',
-      processMin: null, processMax: null
+      processMin: null, processMax: null, ...latestInstrumentSettings(current, link.inputId)
     };
     const interlock = {
       ...defaultInterlock, tag: '', tripValue: null, resetValue: null, delaySeconds: 0,
       expectedActions: ''
     };
+    if (signalRanges[instrument.signalType].digital) interlock.digitalSettings = newDigitalSettings(instrument);
     const timestamp = new Date().toISOString();
     return addSequence(current, { id, linkId, name, project: {
       instrument, interlock, points: [], instrumentSnapshot: { ...instrument }, interlockSnapshot: { ...interlock },
@@ -206,7 +225,29 @@ function save() {
       : error.code === 'tag-test-closed' ? 'Genåbn tagtesten for at redigere den.' : 'Kunne ikke gemme lokalt');
   }
 }
-function showToast(message){$('toast').textContent=t(message);$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2400)}
+function showToast(message) {
+  const toast = $('toast');
+  const header = document.querySelector('.app-header');
+  toast.style.setProperty('--toast-top', `${Math.max(header.getBoundingClientRect().bottom, 0) + 8}px`);
+  toast.textContent = t(message);
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 2400);
+}
+
+function confirmAction({ message, buttonLabel, title = buttonLabel }) {
+  const dialog = $('confirmDialog');
+  if (dialog.open) return Promise.resolve(false);
+  $('confirmTitle').textContent = t(title);
+  $('confirmMessage').textContent = t(message);
+  $('confirmAccept').textContent = t(buttonLabel);
+  dialog.returnValue = 'cancel';
+  dialog.showModal();
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true });
+  });
+}
+
 function showView(id, {reportId = null, projectReport = false} = {}) {
   activeTagReportId = id === 'report' ? reportId : null;
   activeProjectReport = id === 'report' && projectReport;
@@ -214,10 +255,12 @@ function showView(id, {reportId = null, projectReport = false} = {}) {
   document.body.classList.toggle('catalog-active', id === 'catalog');
   document.body.classList.toggle('print-actions', id === 'actions');
   document.querySelectorAll('.view').forEach(view => view.classList.toggle('active', view.id === id));
-  document.querySelectorAll('.nav-item').forEach(button => {
+  document.querySelectorAll('button[data-view]').forEach(button => {
     const selected = button.dataset.view === id;
-    button.classList.toggle('active', selected);
-    if (selected) button.setAttribute('aria-current', 'page');
+    const step = button.classList.contains('sequence-step');
+    const inTestPlan = button.dataset.view === 'catalog' && id !== 'actions';
+    button.classList.toggle('active', selected || inTestPlan);
+    if (selected) button.setAttribute('aria-current', step ? 'step' : 'page');
     else button.removeAttribute('aria-current');
   });
   renderContext(id);
@@ -260,7 +303,7 @@ function renderActiveTagWorkflow() {
   $('activeTagReport').dataset.id = latest?.id ?? '';
 }
 
-function toggleTagTest(tagId) {
+async function toggleTagTest(tagId) {
   try {
     const reviewed = readCatalog();
     const tag = findTag(reviewed, tagId);
@@ -284,10 +327,13 @@ function toggleTagTest(tagId) {
     if (saveFailed && linkedContext()?.input.id === tagId) return showToast('Kunne ikke gemme lokalt');
     const {total, done, drafts} = tagTestProgress(reviewed, tagId);
     if (!total) return showToast('Opret mindst ét testpunkt før afslutning.');
-    if ((total > done || drafts) && !window.confirm(translate(
-      '{tag} har {remaining} utestede testpunkter og {drafts} sekvenser uden testpunkter. Vil du gemme rapporten og afslutte tagtesten?',
-      {tag:tag.tag, remaining:total-done, drafts}
-    ))) return;
+    if ((total > done || drafts) && !await confirmAction({
+      message: translate(
+        '{tag} har {remaining} utestede testpunkter og {drafts} sekvenser uden testpunkter. Vil du gemme rapporten og afslutte tagtesten?',
+        {tag:tag.tag, remaining:total-done, drafts}
+      ),
+      buttonLabel: 'Gem og afslut tagtest'
+    })) return;
     const id = crypto.randomUUID();
     updateCatalog(current => {
       if (current !== reviewed) throw new Error('Catalog changed', {cause:'catalog-conflict'});
@@ -400,13 +446,70 @@ function populateForms(){
   renderProfileSignalSettings();
 }
 
-function validateProfile(){
+function profileFieldKey(input) {
+  if (!input) return '';
+  const measurement = input.closest('[data-measurement-id]');
+  if (measurement) return `measurement-${measurement.dataset.measurementId}`;
+  const rule = input.closest('[data-rule]');
+  const level = rule && state.interlock.extraLimits?.[Number(rule.dataset.rule)]?.level;
+  return level && input.dataset.key ? `${level}-${input.dataset.key}` : input.id;
+}
+
+function invalidProfileInput(error) {
+  const { instrument, interlock: lock } = state;
+  const { processMin, processMax } = instrument;
+  if (!instrument.tag.trim()) return $('tag');
+  if (!Object.hasOwn(signalRanges, instrument.signalType)) return $('signalType');
+  if (validateInstrument(instrument)) {
+    return $(!Number.isFinite(processMin) || (signalRanges[instrument.signalType].r0 && processMin < -200)
+      ? 'processMin' : 'processMax');
+  }
+  if (isDigital()) return $(/forsinkelse/i.test(error) ? 'digitalDelaySeconds' : 'digitalTripState');
+
+  const outside = value => !Number.isFinite(value) || value < processMin || value > processMax;
+  if (error === 'Indtast en måleværdi' || error === 'Målepunktet skal ligge inden for måleområdet') {
+    const invalid = configuredMeasurementsFor(instrument, lock).find(point => outside(point.processValue));
+    if (invalid?.id === 'primary') return $('measurementValue');
+    return [...$('extraMeasurements').querySelectorAll('[data-measurement-id]')]
+      .find(row => row.dataset.measurementId === invalid?.id)?.querySelector('input');
+  }
+
+  const rules = rulesFor(instrument, lock);
+  const rule = rules.find(rule => validateInterlock(instrument, rule) === error) ??
+    rules.find(rule => validateRuleProfile(instrument, rule, lock.testDelta) === error) ?? rules[0];
+  if (!rule) return $('kind');
+  if (/afstand|Testpunkterne/.test(error)) return $('testDelta');
+  if (error === 'Vælg hvert alarmniveau én gang') return $('level');
+  let field = 'tripValue';
+  if (/forsinkelsen/i.test(error)) field = 'delaySeconds';
+  else if (error === 'Kontrollér niveau, funktion og retning' || /tripretning/.test(error)) field = 'direction';
+  else if (/^Resetgrænsen/.test(error) || (error.startsWith('Trip- og resetgrænsen') && !outside(rule.tripValue))) field = 'resetValue';
+  const index = lock.extraLimits?.indexOf(rule) ?? -1;
+  const row = index < 0 ? null : $('extraLimits').querySelector(`[data-rule="${index}"]`);
+  return row ? row.querySelector(`[data-key="${field}"]`) ?? row.querySelector('[data-key="kind"]') : $(field);
+}
+
+function validateProfile({ focus = false } = {}) {
   const error = state.instrument.tag.trim()
     ? validatePlan(state.instrument, state.interlock, state.interlock.testDelta)
     : 'Udfyld instrument- og interlockdata først';
-  $('profileStatus').textContent = t(error ? 'Kontrollér profil' : 'Profil klar');
-  $('profileFeedback').textContent = t(error || 'Ændringer her regenererer først testpunkterne, når du trykker på knappen.');
-  $('profileFeedback').classList.toggle('profile-error', Boolean(error));
+  const input = error ? invalidProfileInput(error) : null;
+  const visible = Boolean(error && (profileSubmitted || profileBlurred.has(profileFieldKey(input))));
+  const status = $('profileStatus');
+  status.textContent = t(visible ? 'Kontrollér profil' : error || !state.points.length ? 'Kladde' : 'Profil klar');
+  status.closest('.status-chip').classList.toggle('profile-draft', !visible && Boolean(error || !state.points.length));
+  $('profileFeedback').textContent = t(visible ? error : 'Ændringer her regenererer først testpunkterne, når du trykker på knappen.');
+  $('profileFeedback').classList.toggle('profile-error', visible);
+  const marked = $('instruments').querySelector('[aria-describedby="profileFeedback"]');
+  if (marked && (!visible || marked !== input)) {
+    marked.removeAttribute('aria-invalid');
+    marked.removeAttribute('aria-describedby');
+  }
+  if (visible && input) {
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', 'profileFeedback');
+    if (focus) input.focus();
+  }
   return error;
 }
 
@@ -471,9 +574,21 @@ function bindForms() {
   instrumentFields.forEach(id => bindSetting(id, 'instrument'));
   bindSetting('instrumentComment', 'instrument', 'comment');
   interlockFields.forEach(id => bindSetting(id, 'interlock', id === 'interlockTag' ? 'tag' : id));
-  $('generateBtn').addEventListener('click', () => {
-    const error = validateProfile();
-    if (error) return showToast(error);
+  $('instruments').addEventListener('input', event => {
+    if (event.target.matches('input, select, textarea')) profileEdited.add(profileFieldKey(event.target));
+  });
+  $('instruments').addEventListener('focusout', event => {
+    const key = profileFieldKey(event.target);
+    if (!key || !profileEdited.has(key)) return;
+    profileBlurred.add(key);
+    validateProfile();
+  });
+  $('generateBtn').addEventListener('click', async () => {
+    if ($('generateBtn').closest('[inert]')) return;
+    profileSubmitted = true;
+    if (validateProfile({ focus: true })) return;
+    const project = state;
+    const { updatedAt, instrumentSnapshot, interlockSnapshot, safetyConfirmed, points: previousPoints } = project;
     const hasResults = state.points.some(p => !p.valueCheck &&
       (p.status !== 'not-tested' || p.expectedEdited || p.observedResult || p.comment || p.testedBy ||
       ['observedProcess','observedSignal','observedDelay','observedDigitalState'].some(key=>Number.isFinite(p[key])) || p.id.startsWith('custom-')));
@@ -482,12 +597,21 @@ function bindForms() {
     const confirmation = excluded
       ? 'Erstat testsekvensen? Ændrede, fjernede eller inkompatible målepunkter og deres registreringer overføres ikke.'
       : 'Erstat den gemte testsekvens og dens registreringer?';
-    if ((excluded || hasResults) && !window.confirm(t(confirmation))) return;
+    if ((excluded || hasResults) && !await confirmAction({ message: confirmation, buttonLabel: 'Erstat testsekvens' })) return;
+    if (state !== project || state.updatedAt !== updatedAt || !$('instruments').classList.contains('active') ||
+        $('generateBtn').closest('[inert]')) return;
     state.points = points;
     state.instrumentSnapshot = { ...state.instrument };
     state.interlockSnapshot = structuredClone(state.interlock);
     state.safetyConfirmed = false;
     save();
+    if (saveFailed) {
+      Object.assign(state, { points: previousPoints, instrumentSnapshot, interlockSnapshot, safetyConfirmed });
+      return;
+    }
+    openTestPointId = null;
+    $('safetyConfirm').classList.remove('safety-attention');
+    validateProfile();
     renderSequence();
     showView('sequence');
     showToast('Testsekvens genereret');
@@ -784,13 +908,18 @@ function renderSequence(){
   const previousState = customDigital.value;
   customDigital.innerHTML = sensor.digital ? digitalOptions(instrument, previousState === '' ? 0 : Number(previousState)) : '';
   const outputTag = actionOutputTag(state, linkedContext());
-  $('testList').innerHTML = state.points.map((p, index) => {
+  const technician = lastTechnician(state.points);
+  const list = $('testList');
+  list.classList.toggle('awaiting-safety', !state.safetyConfirmed);
+  list.innerHTML = state.points.map((p, index) => {
     const { text, hasAction } = pointExpectation(p, instrument, lock);
     const action = hasAction ? expectationOutput(outputTag) : '';
     const expectedLabel = hasAction ? expectedActionLabel(outputTag) : t('Forventet resultat');
     const status = p.status === 'passed' ? 'Bestået' : p.status === 'failed' ? 'Fejlet' : 'Ikke testet';
-    return `<article class="test-item ${esc(p.status)}" data-id="${esc(p.id)}">
-      <div class="test-summary" tabindex="0" role="button" aria-expanded="false">
+    const open = Boolean(state.safetyConfirmed && p.id === openTestPointId);
+    const suggestedTechnician = p.testedBy || (p.status === 'not-tested' ? technician : '');
+    return `<article class="test-item ${esc(p.status)}${open ? ' open' : ''}" data-id="${esc(p.id)}">
+      <div class="test-summary" tabindex="0" role="button" aria-expanded="${open}"${state.safetyConfirmed ? '' : ' aria-describedby="safetyLockDescription"'}>
         <span class="test-index">${index + 1}</span>
         <strong class="test-title">${esc(pointTitle(p))}</strong>
         <span class="test-expected">${action}<span class="expectation-text" data-no-translate>${esc(text || '—')}</span></span>
@@ -803,20 +932,26 @@ function renderSequence(){
           ${p.valueCheck ? '' : `<label><span data-no-translate>${esc(expectedLabel)}</span><textarea data-field="expectedResult">${esc(text)}</textarea></label>`}
           <label>${t('Observeret resultat')}<textarea data-field="observedResult" placeholder="${t(p.valueCheck ? 'Notér eventuelle afvigelser' : 'Beskriv alarm, ventil, motor eller udgang…')}">${esc(p.observedResult)}</textarea></label>
           ${observationInputs(p, instrument)}
-          <label>${t('Tekniker')}<input data-field="testedBy" value="${esc(p.testedBy)}" placeholder="${t('Navn eller initialer')}"></label>
+          <label>${t('Tekniker')}<input data-field="testedBy" autocomplete="off" value="${esc(suggestedTechnician)}" placeholder="${esc(t('Navn eller initialer'))}"></label>
           <label>${t('Kommentar')}<input data-field="comment" value="${esc(p.comment)}" placeholder="${t('Valgfri bemærkning')}"></label>
         </div>
         <div class="test-controls">
           <small>${t('Testtid:')} ${formatDate(p.testedAt)}</small>
           <div class="result-buttons">
-            <button type="button" class="button pass-btn ${p.status === 'passed' ? 'selected' : ''}" data-status="passed">${t('Bestået')}</button>
-            <button type="button" class="button fail-btn ${p.status === 'failed' ? 'selected' : ''}" data-status="failed">${t('Fejlet')}</button>
+            <button type="button" class="button pass-btn ${p.status === 'passed' ? 'selected' : ''}" data-status="passed" aria-pressed="${p.status === 'passed'}">${t('Bestået')}</button>
+            <button type="button" class="button fail-btn ${p.status === 'failed' ? 'selected' : ''}" data-status="failed" aria-pressed="${p.status === 'failed'}">${t('Fejlet')}</button>
           </div>
         </div>
       </div>
     </article>`;
   }).join('') || `<p class="test-empty">${esc(t('Ingen testpunkter endnu.'))}</p>`;
   translateDom($('testList'));
+}
+
+function focusSafetyCheck() {
+  $('safetyConfirm').classList.add('safety-attention');
+  $('safetyCheck').focus({ preventScroll: true });
+  $('safetyConfirm').scrollIntoView({ block: 'nearest' });
 }
 
 function bindSequence(){
@@ -846,21 +981,69 @@ function bindSequence(){
     renderSequence();
     showToast('Testpunkt tilføjet');
   });
-  $('safetyCheck').addEventListener('change',()=>{state.safetyConfirmed=$('safetyCheck').checked;save();if(state.safetyConfirmed)showToast('Teststart bekræftet')});
+  $('safetyCheck').addEventListener('change', () => {
+    const checkbox = $('safetyCheck');
+    if (checkbox.closest('[inert]')) return;
+    const previous = state.safetyConfirmed;
+    state.safetyConfirmed = checkbox.checked;
+    save();
+    if (saveFailed) {
+      state.safetyConfirmed = previous;
+      checkbox.checked = previous;
+      return;
+    }
+    if (!state.safetyConfirmed) openTestPointId = null;
+    $('safetyConfirm').classList.remove('safety-attention');
+    renderSequence();
+    if (state.safetyConfirmed) showToast('Teststart bekræftet');
+  });
   $('testList').addEventListener('keydown', event => {
     if (event.target.matches('.test-summary') && ['Enter',' '].includes(event.key)) {
       event.preventDefault();
       event.target.click();
     }
   });
-  $('testList').addEventListener('click',event=>{
-    const item=event.target.closest('.test-item');if(!item)return;const point=state.points.find(p=>p.id===item.dataset.id);if(!point)return;
-    const statusBtn=event.target.closest('[data-status]');
-    if(statusBtn){event.preventDefault();if(!state.safetyConfirmed)return showToast('Bekræft sikkerhedskontrollen før registrering');point.status=statusBtn.dataset.status;point.testedAt=new Date().toISOString();save();renderSequence();return;}
-    if(event.target.closest('.test-summary')){if(!state.safetyConfirmed)return showToast('Bekræft sikkerhedskontrollen før testen åbnes');document.querySelectorAll('.test-item.open').forEach(el=>{if(el!==item){el.classList.remove('open');el.querySelector('.test-summary').setAttribute('aria-expanded','false')}});item.classList.toggle('open');item.querySelector('.test-summary').setAttribute('aria-expanded',item.classList.contains('open'));}
+  $('testList').addEventListener('click', event => {
+    const item = event.target.closest('.test-item');
+    const statusBtn = event.target.closest('[data-status]');
+    const summary = event.target.closest('.test-summary');
+    if (!item || (!statusBtn && !summary) || item.closest('[inert]')) return;
+    if (!state.safetyConfirmed) return focusSafetyCheck();
+    const point = state.points.find(point => point.id === item.dataset.id);
+    if (!point) return;
+    if (statusBtn) {
+      event.preventDefault();
+      const { status, testedAt, testedBy } = point;
+      point.status = statusBtn.dataset.status;
+      point.testedAt = new Date().toISOString();
+      point.testedBy = item.querySelector('[data-field="testedBy"]').value.trim();
+      save();
+      if (saveFailed) {
+        Object.assign(point, { status, testedAt, testedBy });
+        return;
+      }
+      const next = point.status === 'passed' ? nextUntestedPoint(state.points, point.id) : point;
+      openTestPointId = next?.id ?? null;
+      renderSequence();
+      const row = [...$('testList').children].find(row => row.dataset.id === (next?.id ?? point.id));
+      const target = row?.querySelector(point.status === 'failed' ? '.fail-btn' : '.test-summary');
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    openTestPointId = item.classList.contains('open') ? null : point.id;
+    for (const row of $('testList').querySelectorAll('.test-item.open')) {
+      row.classList.remove('open');
+      row.querySelector('.test-summary').setAttribute('aria-expanded', 'false');
+    }
+    if (openTestPointId) {
+      item.classList.add('open');
+      summary.setAttribute('aria-expanded', 'true');
+    }
   });
   $('testList').addEventListener('input', event => {
     const input = event.target;
+    if (!state.safetyConfirmed || input.closest('[inert]')) return;
     const measure = input.dataset.measure;
     const field = measure || input.dataset.field;
     if (!field) return;
@@ -876,7 +1059,7 @@ function bindSequence(){
   });
   $('testList').addEventListener('change', event => {
     const input = event.target.closest('[data-observed-digital]');
-    if (!input) return;
+    if (!input || !state.safetyConfirmed || input.closest('[inert]')) return;
     const point = state.points.find(item => item.id === input.closest('.test-item').dataset.id);
     if (!point) return;
     point.observedDigitalState = input.value === '' ? null : Number(input.value);
@@ -1113,6 +1296,8 @@ function bindCatalog() {
     openSequence,
     openTagReport,
     toggleTagTest,
+    openGroups: () => testGroupsUi.open(),
+    importCatalog: () => $('importCatalogInput').click(),
     formatDate,
     translate
   });
@@ -1123,10 +1308,6 @@ function bindCatalog() {
     onChange: () => catalogUi.render(),
     showGroup: id => catalogUi.setGroup(id),
     translate
-  });
-  $('testGroupsBtn').addEventListener('click', () => {
-    refreshCatalog();
-    testGroupsUi.open();
   });
   $('activeTagToggle').addEventListener('click', () => toggleTagTest(linkedContext()?.input.id));
   $('activeTagReport').addEventListener('click', event => openTagReport(event.currentTarget.dataset.id));
@@ -1147,8 +1328,13 @@ function bindCatalog() {
     if (selected?.getClientRects().length) selected.focus({preventScroll:true});
     else $('catalogTitle').focus({preventScroll:true});
   });
-  $('standaloneBtn').addEventListener('click', () => openStandalone());
+  $('standaloneBtn').addEventListener('click', () => {
+    $('catalogMenu').open = false;
+    openStandalone();
+  });
   $('exportCatalogBtn').addEventListener('click', () => {
+    $('catalogMenu').open = false;
+    $('catalogMenu').querySelector('summary').focus();
     try {
       const current = readCatalog();
       const exportedAt = new Date().toISOString();
@@ -1163,6 +1349,10 @@ function bindCatalog() {
     const file = input.files[0];
     if (!file) return;
     input.value = '';
+    if ($('catalogMenu').open) {
+      $('catalogMenu').open = false;
+      $('catalogMenu').querySelector('summary').focus();
+    }
     const attempt = ++importAttempt;
     let imported;
     try {
@@ -1173,7 +1363,13 @@ function bindCatalog() {
     }
     if (attempt !== importAttempt) return;
     try {
-      if (localStorage.getItem(CATALOG_KEY) !== null && !window.confirm(t('Erstat den gemte testplan med den importerede?'))) return;
+      const previous = localStorage.getItem(CATALOG_KEY);
+      if (previous !== null && !await confirmAction({
+        message: 'Erstat den gemte testplan med den importerede?',
+        buttonLabel: 'Erstat testplan'
+      })) return;
+      if (attempt !== importAttempt) return;
+      if (localStorage.getItem(CATALOG_KEY) !== previous) return showToast('Testplanen er ændret. Åbn importen igen.');
       writeCatalog(imported);
     } catch {
       showToast('Kunne ikke gemme lokalt');
@@ -1252,7 +1448,7 @@ function bindReport(){
     isActive: () => activeProjectReport
   });
   window.addEventListener('beforeprint', () => {
-    if (!activeProjectReport && !$('actions').classList.contains('active')) renderReport();
+    if (!activeProjectReport && !document.body.matches('.print-actions, .catalog-active.print-catalog-status')) renderReport();
   });
   $('printBtn').addEventListener('click', async () => {
     renderReport();
@@ -1327,6 +1523,43 @@ function bindInstall(){
   });
 }
 
+function bindShell() {
+  const menus = [$('appMenu'), $('catalogMenu')];
+  document.addEventListener('click', event => {
+    menus.filter(menu => menu.open && !menu.contains(event.target)).forEach(menu => { menu.open = false; });
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const openMenu = menus.find(menu => menu.open);
+    if (openMenu) {
+      openMenu.open = false;
+      openMenu.querySelector('summary').focus();
+      event.preventDefault();
+    }
+  });
+
+  const control = $('themeSelect');
+  const system = window.matchMedia('(prefers-color-scheme: dark)');
+  function applyTheme() {
+    const theme = control.value === 'system' ? (system.matches ? 'dark' : 'light') : control.value;
+    if (document.documentElement.dataset.theme === theme) return;
+    document.documentElement.dataset.theme = theme;
+    window.dispatchEvent(new CustomEvent('interlock-theme-change', { detail: theme }));
+  }
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (['system', 'light', 'dark'].includes(saved)) control.value = saved;
+  } catch { /* The theme selector remains available without storage. */ }
+  control.addEventListener('change', () => {
+    try {
+      localStorage.setItem(THEME_KEY, control.value);
+    } catch { /* The theme applies to the current page. */ }
+    applyTheme();
+  });
+  system.addEventListener('change', applyTheme);
+  applyTheme();
+}
+
 function localizePresetData(locale){
   const presets={
     description:{da:'Tryktransmitter',no:'Trykktransmitter',en:'Pressure transmitter'},
@@ -1379,8 +1612,13 @@ function bindLanguage() {
   });
 }
 function renderAll(){renderExtraLimits();validateProfile();renderSequence();renderReport();translateDom(document.body)}
-document.querySelectorAll('.nav-item').forEach(button=>button.addEventListener('click',()=>showView(button.dataset.view)));
+document.querySelectorAll('button[data-view]').forEach(button => button.addEventListener('click', () => {
+  const view = button.dataset.view;
+  showView(view);
+  $(view).querySelector('h1[tabindex]')?.focus({ preventScroll: true });
+}));
 addTranslations(catalogTranslations);
+bindShell();
 bindReport();
 bindLanguage();
 populateForms();

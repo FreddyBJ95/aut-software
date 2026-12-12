@@ -1,6 +1,6 @@
 const labels = {
   app: ['Instrumentværktøj','Instrumentverktøy','Instrument tools'],
-  toolbox: ['Værktøjer','Verktøy','Tools'], install:['Installér','Installer','Install'],installApp:['Installér appen','Installer appen','Install the app'],close:['Luk','Lukk','Close'],settings:['Indstillinger','Innstillinger','Settings'],language:['Sprog','Språk','Language'],
+  toolbox: ['Beregninger','Beregninger','Calculations'], install:['Installér','Installer','Install'],installApp:['Installér appen','Installer appen','Install the app'],close:['Luk','Lukk','Close'],settings:['Input og indstillinger','Inndata og innstillinger','Input and settings'],language:['Sprog','Språk','Language'],
   helpIOS:['Åbn siden i Safari, vælg Del og derefter Føj til hjemmeskærm.','Åpne siden i Safari, velg Del og deretter Legg til på Hjem-skjerm.','Open the page in Safari, tap Share, then Add to Home Screen.'],
   helpBrowser:['Åbn siden i Chrome eller Edge. Vælg Installér app eller Føj til startskærm i browserens menu.','Åpne siden i Chrome eller Edge. Velg Installer app eller Legg til på startskjermen i nettlesermenyen.','Open the page in Chrome or Edge. Choose Install app or Add to Home screen from the browser menu.'],
   offline:['Klar til offlinebrug','Klar for bruk uten nett','Ready for offline use'], offlineFail:['Offlinekopi utilgængelig','Frakoblet kopi utilgjengelig','Offline copy unavailable'],

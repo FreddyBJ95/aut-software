@@ -18,6 +18,14 @@ const state = {
 };
 const numberLocales = {da:'da-DK',nb:'nb-NO',en:'en-GB'};
 const embedded = document.body.hasAttribute('data-instrument-tool-frame');
+if (!embedded) {
+  const preference = matchMedia('(prefers-color-scheme: dark)');
+  const updateTheme = () => {
+    document.documentElement.dataset.theme = preference.matches ? 'dark' : 'light';
+  };
+  updateTheme();
+  preference.addEventListener('change', updateTheme);
+}
 let locale = 'da';
 if (embedded) {
   const preferred = document.body.dataset.instrumentLocale;
@@ -55,6 +63,27 @@ function plain(x, places=6) {
 }
 function short(x,digits=3) {return Number.isFinite(x) ? Number(x.toFixed(digits)).toLocaleString(numberLocales[locale],{maximumFractionDigits:digits}) : '—';}
 function labelUnit(label,unit) { return unit ? t(label)+' ('+unit+')' : t(label); }
+function formattedUnit(value, unit, digits = 2) {
+  return Number.isFinite(value) ? fmt(value, digits) + ' ' + unit : '—';
+}
+const toolButtons = toolIds.map(id => {
+  const button = make('button');
+  button.type = 'button';
+  button.dataset.calculator = id;
+  button.append(navIcon(id), make('span'));
+  button.addEventListener('click', () => {
+    if (id === current) return;
+    if (embedded) {
+      current = id;
+      initPage();
+    } else {
+      location.hash = id;
+    }
+  });
+  return button;
+});
+el('nav').append(...toolButtons);
+
 function initPage() {
   t=translator(locale);
   document.documentElement.lang=locale;
@@ -62,15 +91,13 @@ function initPage() {
   document.querySelectorAll('[data-i]').forEach(n=>n.textContent=t(n.dataset.i));
   el('locale').value=locale;
   el('locale').setAttribute('aria-label',t('language'));
-  el('nav').setAttribute('aria-label',t('toolbox')); el('controls').setAttribute('aria-label',t('settings'));
+  el('nav').setAttribute('aria-label',t('toolbox'));
   el('offline').textContent=offlineStatus ? t(offlineStatus) : '';
-  const nav=el('nav'); nav.replaceChildren();
-  for (const id of toolIds) {
-    const button=make('button'); button.type='button';
-    button.append(navIcon(id),make('span',t(id)));
-    if(id===current) button.setAttribute('aria-current','page');
-    button.addEventListener('click',()=>{if(id!==current) location.hash=id;});
-    nav.append(button);
+  for (const button of toolButtons) {
+    const id = button.dataset.calculator;
+    button.lastElementChild.textContent = t(id);
+    if (id === current) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
   }
   renderFields();
 }
@@ -163,7 +190,6 @@ function renderFields() {
     field.value=state[current][key];wrapper.append(caption,field);group.append(wrapper);
   }
   if(current==='rtd'||current==='loop') buildSlider(controls);
-  const feedback=make('p',undefined,'feedback');feedback.id='feedback';feedback.setAttribute('role','status');feedback.hidden=true;controls.append(feedback);
   refresh();
 }
 function updateInput(value) {
@@ -231,31 +257,39 @@ function refresh(){
     if(lo===hi) warning=t('spanError');else if(cursor<0||cursor>100) warning=t('nominal');
     const frac=cursor/100;drawCurve([[0,hi>lo?0:1],[1,hi>lo?1:0]], [frac,hi>lo?frac:1-frac],t('linear'));
     foot=s.type+' · '+short(cursor,2)+' %';method=t('linear');tableTitle='testpoints';
-    if(slideAllowed) table=[0,25,50,75,100].map(p=>[p+' % · '+short(range[0]+(range[1]-range[0])*p/100)+' '+range[2],short(lo+(hi-lo)*p/100)+' '+s.unit]);
+    table=[0,25,50,75,100].map(p=>[p+' % · '+short(range[0]+(range[1]-range[0])*p/100)+' '+range[2],
+      slideAllowed ? short(lo+(hi-lo)*p/100)+' '+s.unit : '—']);
   }else if(current==='level'){
     const inv=s.source==='dp';result=hydro(v,n('density'),inv);label=t(inv?'height':'dp');unit=inv?'m':'mbar';digits=inv?3:2;
     if(v<0||n('density')<=0) warning=t('levelError');
     foot='ρ = '+short(n('density'))+' kg/m³';method='Δp = ρ · g · h';
-    if(Number.isFinite(result)) table=[[t('height'),fmt(inv?result:v,3)+' m'],[t('dp'),fmt(inv?v:result,2)+' mbar'],['g','9'+(locale==='en'?'.':',')+'80665 m/s²']];
+    table=[[t('height'),formattedUnit(inv?result:v,'m',3)],[t('dp'),formattedUnit(inv?v:result,'mbar')],['g','9'+(locale==='en'?'.':',')+'80665 m/s²']];
   }else if(current==='pressure'){
     result=pressure(v,s.from,s.to);label=t('converted');unit=s.to;digits=3;foot=short(v,6)+' '+s.from;tableTitle='allUnits';
-    if(Number.isFinite(result)) table=Object.keys(pressureUnits).filter(k=>k!==s.to).map(k=>[k,fmt(pressure(v,s.from,k),4)+' '+k]);
+    table=Object.keys(pressureUnits).filter(k=>k!==s.to).map(k=>[k,formattedUnit(pressure(v,s.from,k),k,4)]);
   }else if(current==='cal'){
     const calc=deviation(n('measured'),n('ref'),n('tol'));result=calc?.error??NaN;label=t('error');unit=s.unit;
     if(n('tol')<0) warning=t('tolError');foot=calc?t(calc.within?'inside':'outside'):'—';method=t('delta');tableTitle='criterion';
-    if(calc) table=[[t('ref'),short(n('ref'),6)+' '+unit],[t('allowed'),short(n('ref')-n('tol'),6)+' … '+short(n('ref')+n('tol'),6)+' '+unit]];
+    table=[[t('ref'),Number.isFinite(n('ref')) ? short(n('ref'),6)+' '+unit : '—'],
+      [t('allowed'),calc ? short(n('ref')-n('tol'),6)+' … '+short(n('ref')+n('tol'),6)+' '+unit : '—']];
   }else{
     const calc=ohm(n('a'),n('b'),s.pair);
     const primary={ur:['amp','milliamps','mA'],ui:['res','resistance','Ω'],ir:['volt','voltage','V']}[s.pair];
     label=t(primary[0]);unit=primary[2];result=calc?.[primary[1]]??NaN;foot='U = R × I';method='P = U × I';tableTitle='calc';
     if(n('b')<=0||n('a')<0) warning=t('electricError');
-    if(calc) table=[[t('volt'),fmt(calc.voltage)+' V'],[t('amp'),fmt(calc.milliamps)+' mA'],[t('res'),fmt(calc.resistance)+' Ω'],[t('power'),fmt(calc.watts,3)+' W']];
+    table=[[t('volt'),formattedUnit(calc?.voltage,'V')],[t('amp'),formattedUnit(calc?.milliamps,'mA')],
+      [t('res'),formattedUnit(calc?.resistance,'Ω')],[t('power'),formattedUnit(calc?.watts,'W',3)]];
   }
   if(!Number.isFinite(result)&&!warning) warning=t('incomplete');
-  el('result-label').textContent=label;el('result').textContent=fmt(result,digits);el('unit').textContent=unit;
+  const reading = el('result');
+  const display = fmt(result,digits);
+  reading.textContent = display;
+  reading.toggleAttribute('data-long', display.length > 10);
+  el('result-label').textContent=label;el('unit').textContent=unit;
   el('meter-foot').textContent=foot;el('method').textContent=method;
   rows(tableTitle,table);
-  const feedback=el('feedback');feedback.hidden=!warning;feedback.textContent=warning;
+  const feedback=el('feedback');
+  if (feedback.textContent !== warning) feedback.textContent = warning;
   const slider=el('slider');
   if(slider){
     slider.disabled=!slideAllowed;

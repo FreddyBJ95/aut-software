@@ -2,6 +2,7 @@ import {
   addTag, addLink, findTag, linkById, linksForTag, sequenceById, sequencesForLink,
   orderedInputTags, nextOpenTag, tagTestFor, tagTestProgress, addGroup, assignGroup, moveGroup, moveGroupTag
 } from './catalog.js';
+import { buildCatalogStatus, catalogStatusLabels, sequenceProgress } from './catalog-status.js';
 
 export const catalogTranslations = {
   'Tagoversigt': ['Taggoversikt', 'Tag catalog'],
@@ -15,6 +16,11 @@ export const catalogTranslations = {
   'Udgange': ['Utganger', 'Outputs'],
   'Ny indgang': ['Ny inngang', 'New input'],
   'Ny udgang': ['Ny utgang', 'New output'],
+  'Kom i gang med testplanen': ['Kom i gang med testplanen', 'Get started with the test plan'],
+  'Opret en indgang med instrumentets tag.': ['Opprett en inngang med instrumentets tagg.', 'Create an input with the instrument tag.'],
+  'Opret en udgang, og kobl den til indgangen.': ['Opprett en utgang og koble den til inngangen.', 'Create an output and link it to the input.'],
+  'Opret en testsekvens for koblingen.': ['Opprett en testsekvens for koblingen.', 'Create a test sequence for the link.'],
+  'Opret indgang': ['Opprett inngang', 'Create input'],
   'Ingen tags endnu.': ['Ingen tagger ennå.', 'No tags yet.'],
   'Ingen tags matcher søgningen.': ['Ingen tagger samsvarer med søket.', 'No tags match your search.'],
   'Koblinger og sekvenser': ['Koblinger og sekvenser', 'Links and sequences'],
@@ -41,9 +47,17 @@ export const catalogTranslations = {
   'Annullér': ['Avbryt', 'Cancel'],
   'Åbn opsætning': ['Åpne oppsett', 'Open setup'],
   'Åbn testsekvens': ['Åpne testsekvens', 'Open test sequence'],
-  'Kladde': ['Kladd', 'Draft'],
-  'Klar til test': ['Klar til test', 'Ready to test'],
+  'Ikke startet': ['Ikke startet', 'Not started'],
   'I gang': ['Pågår', 'In progress'],
+  'Sekvensstatus': ['Sekvensstatus', 'Sequence status'],
+  'Sekvensstatus for hele testplanen': ['Sekvensstatus for hele testplanen', 'Sequence status for the whole test plan'],
+  '{done} af {total} sekvenser testet': ['{done} av {total} sekvenser testet', '{done} of {total} sequences tested'],
+  '{status} · 1 sekvens': ['{status} · 1 sekvens', '{status} · 1 sequence'],
+  '{status} · {count} sekvenser': ['{status} · {count} sekvenser', '{status} · {count} sequences'],
+  'Til tagoversigt': ['Til taggoversikt', 'Back to tag catalog'],
+  'Ingen sekvenser har denne status.': ['Ingen sekvenser har denne statusen.', 'No sequences have this status.'],
+  '1 kobling': ['1 kobling', '1 link'],
+  '{count} koblinger': ['{count} koblinger', '{count} links'],
   '{done} af {total} testpunkter registreret': ['{done} av {total} testpunkter registrert', '{done} of {total} test points recorded'],
   'Koblinger': ['Koblinger', 'Links'],
   'Indtast et tag.': ['Skriv inn en tagg.', 'Enter a tag.'],
@@ -127,7 +141,8 @@ function groupOptions(catalog, selected, translate, includeAll) {
     `<option value="${escape(value)}"${value === selected ? ' selected' : ''}>${escape(name)}</option>`).join('');
 }
 
-export function mountCatalog({root, getCatalog, updateCatalog, createSequence, openSequence, openTagReport, toggleTagTest, formatDate, translate}) {
+export function mountCatalog({root, getCatalog, updateCatalog, createSequence, openSequence, openTagReport, toggleTagTest,
+  openGroups, importCatalog, formatDate, translate}) {
   const label = key => escape(translate(key));
   const find = selector => root.querySelector(selector);
   const kindLabel = kind => kind === 'input' ? 'Indgang' : 'Udgang';
@@ -149,11 +164,12 @@ export function mountCatalog({root, getCatalog, updateCatalog, createSequence, o
   let selectedTagId;
   let selectedSequenceId;
   let screen = 'tags';
+  let statusFilter;
   let editor;
   let announcement = '';
   const nextTagForView = catalog => nextOpenTag(catalog, decodeGroup(groupFilter)) ?? nextOpenTag(catalog);
 
-  function renderTags(catalog) {
+  function renderTags(catalog, progress = buildCatalogStatus(catalog)) {
     const phrase = query.trim().toLocaleLowerCase();
     const grouped = groupFilter ? orderedInputTags(catalog, decodeGroup(groupFilter)) : catalog.tags;
     const matches = grouped.filter(tag =>
@@ -166,11 +182,16 @@ export function mountCatalog({root, getCatalog, updateCatalog, createSequence, o
       ? String(matches.length) : `${matches.length} / ${catalog.tags.length}`;
     countDisplay.setAttribute('aria-label', translate('{count} viste tags', {count:matches.length}));
     find('.catalog-tag-list').innerHTML = matches.map(tag => {
-      const count = linksForTag(catalog, tag.id).length;
+      const { linkCount, status } = progress.byTag.get(tag.id);
+      const linkCountLabel = translate(linkCount === 1 ? '1 kobling' : '{count} koblinger', {count:linkCount});
+      const typePath = tag.kind === 'input' ? 'M2 8h9m-3-3 3 3-3 3M14 3v10' : 'M2 3v10M5 8h9m-3-3 3 3-3 3';
+      const closed = tag.kind === 'input' && tagTestFor(catalog, tag.id).closed;
+      const details = [closed ? label('Afsluttet') : '', escape(tag.description)].filter(Boolean).join(' · ');
       return `<button type="button" class="catalog-row" data-catalog-action="pick-tag" data-id="${escape(tag.id)}" aria-pressed="${tag.id === selectedTagId}">
-        <span class="catalog-row-text"><strong class="catalog-tag-code">${escape(tag.tag)}</strong><small>${label(kindLabel(tag.kind))}${tag.description ? ' · ' + escape(tag.description) : ''}</small></span>
-        <span class="catalog-row-end">${tag.kind === 'input' && tagTestFor(catalog, tag.id).closed ? badge(['Afsluttet', 'closed']) : ''}
-          <span class="catalog-count" aria-label="${label('Koblinger')}: ${count}">${count}</span>
+        <svg class="catalog-tag-icon" viewBox="0 0 16 16" role="img" aria-label="${label(kindLabel(tag.kind))}"><path d="${typePath}"/></svg>
+        <span class="catalog-row-text"><strong class="catalog-tag-code">${escape(tag.tag)}</strong>${details ? `<small>${details}</small>` : ''}</span>
+        <span class="catalog-row-end">${badge([catalogStatusLabels[status], status])}
+          <small class="catalog-count">${escape(linkCountLabel)}</small>
         </span>
       </button>`;
     }).join('') || hint(catalog.tags.length ? 'Ingen tags matcher søgningen.' : 'Ingen tags endnu.');
@@ -187,7 +208,7 @@ export function mountCatalog({root, getCatalog, updateCatalog, createSequence, o
     </form>`;
   }
 
-  function renderTagEditor() {
+  function renderTagEditor(empty = false) {
     if (editor?.type !== 'tag') {
       return `<div class="catalog-actions">
         ${actionButton('Ny indgang', 'new-tag', {id:'input', primary:true})}
@@ -198,16 +219,12 @@ export function mountCatalog({root, getCatalog, updateCatalog, createSequence, o
     return `<h3>${label(key)}</h3>` + form('tag',
       `<label>${label('Tag')}<input name="tag" required autocomplete="off"></label>
        <label>${label('Beskrivelse')} <small>${label('valgfrit')}</small><input name="description" autocomplete="off"></label>`,
-      'Opret tag', editor.id);
+      empty ? 'Opret indgang' : 'Opret tag', editor.id);
   }
 
   function sequenceStatus(sequence) {
-    const points = sequence.project.points;
-    if (points.length === 0) return ['Kladde', 'draft'];
-    if (points.some(point => point.status === 'failed')) return ['Fejlet', 'failed'];
-    if (points.every(point => point.status === 'passed')) return ['Bestået', 'passed'];
-    if (points.some(point => point.status === 'passed')) return ['I gang', 'running'];
-    return ['Klar til test', 'ready'];
+    const { status } = sequenceProgress(sequence);
+    return [catalogStatusLabels[status], status];
   }
 
   function badge([text, status]) {
@@ -271,7 +288,6 @@ export function mountCatalog({root, getCatalog, updateCatalog, createSequence, o
   }
 
   function renderRelations(catalog, tag) {
-    if (!tag) return `<div class="catalog-scroll catalog-link-list" data-catalog-scroll="links">${hint('Vælg en indgang eller udgang.')}</div>`;
     const isInput = tag.kind === 'input';
     const closed = isInput && tagTestFor(catalog, tag.id).closed;
     const relations = linksForTag(catalog, tag.id);
@@ -308,7 +324,6 @@ export function mountCatalog({root, getCatalog, updateCatalog, createSequence, o
   }
 
   function renderDetail(catalog, selected) {
-    if (!selected) return `<div class="catalog-scroll catalog-point-results">${hint('Vælg en sekvens under en kobling.')}</div>`;
     const link = linkById(catalog, selected.linkId);
     const points = selected.project.points;
     const {closed, reports} = tagTestFor(catalog, link.inputId);
@@ -356,7 +371,62 @@ export function mountCatalog({root, getCatalog, updateCatalog, createSequence, o
     }
     selectedTagId = id;
     screen = 'links';
+    statusFilter = undefined;
     editor = undefined;
+  }
+
+  function renderEmpty() {
+    return `<section class="catalog-start" aria-labelledby="catalog-start-heading">
+      ${heading('catalog-start-heading', 'Kom i gang med testplanen')}
+      <ol>
+        <li>${label('Opret en indgang med instrumentets tag.')}</li>
+        <li>${label('Opret en udgang, og kobl den til indgangen.')}</li>
+        <li>${label('Opret en testsekvens for koblingen.')}</li>
+      </ol>
+      ${editor?.type === 'tag' ? renderTagEditor(true) : `<div class="catalog-actions">
+        ${actionButton('Opret indgang', 'new-tag', {id:'input', primary:true})}
+        ${actionButton('Importér testplan', 'import-catalog')}
+      </div>`}
+    </section>`;
+  }
+
+  function renderStatusSummary(progress) {
+    return `<section class="catalog-status-summary" aria-labelledby="catalog-status-heading">
+      <div class="catalog-status-overview">
+        <h2 id="catalog-status-heading">${label('Sekvensstatus for hele testplanen')}</h2>
+        <p>${escape(translate('{done} af {total} sekvenser testet', progress))}</p>
+      </div>
+      <div class="catalog-status-categories" role="group" aria-label="${label('Sekvensstatus')}">
+        ${Object.entries(catalogStatusLabels).map(([key, text]) => `<button type="button" class="catalog-status-category"
+          data-catalog-action="show-status" data-id="${key}" aria-pressed="${statusFilter === key}">
+          ${badge([text, key])}<b>${progress.byStatus[key].length}</b>
+        </button>`).join('')}
+      </div>
+    </section>`;
+  }
+
+  function renderStatusList(entries) {
+    const title = translate(entries.length === 1 ? '{status} · 1 sekvens' : '{status} · {count} sekvenser',
+      {status:translate(catalogStatusLabels[statusFilter]), count:entries.length});
+    const tag = ({ tag, description }) => `<b class="catalog-tag-code">${escape(tag)}</b>${description ? `<small>${escape(description)}</small>` : ''}`;
+    return `<section class="catalog-status-list" aria-labelledby="catalog-status-list-heading">
+      <div class="catalog-status-list-bar">
+        <h2 id="catalog-status-list-heading" tabindex="-1">${escape(title)}</h2>
+        <div class="catalog-actions">${actionButton('Til tagoversigt', 'back-from-status')}
+          ${entries.length ? actionButton('Udskriv / PDF', 'print-status', {primary:true}) : ''}</div>
+      </div>
+      ${entries.length ? `<div class="catalog-scroll catalog-status-table-wrap" data-catalog-scroll="status">
+        <table class="catalog-status-table" aria-labelledby="catalog-status-list-heading">
+          <thead><tr><th scope="col">${label('Indgang')}</th><th scope="col">${label('Udgang')}</th>
+            <th scope="col">${label('Testsekvens')}</th><th scope="col">${label('Testpunkter')}</th></tr></thead>
+          <tbody>${entries.map(({ sequence, input, output, done, total }) => `<tr>
+            <td>${tag(input)}</td><td>${tag(output)}</td>
+            <td><button type="button" class="catalog-status-sequence" data-catalog-action="pick-status-sequence" data-id="${escape(sequence.id)}">${escape(sequence.name)}</button></td>
+            <td aria-label="${escape(translate('{done} af {total} testpunkter registreret', {done,total}))}">${done} / ${total}</td>
+          </tr>`).join('')}</tbody>
+        </table>
+      </div>` : hint('Ingen sekvenser har denne status.')}
+    </section>`;
   }
 
   function render() {
@@ -365,6 +435,21 @@ export function mountCatalog({root, getCatalog, updateCatalog, createSequence, o
       pane => [pane.dataset.catalogScroll, pane.scrollTop]
     ));
     const catalog = getCatalog();
+    if (!catalog.tags.length) {
+      statusFilter = undefined;
+      if (editor?.type !== 'tag' || editor.id !== 'input') editor = undefined;
+    }
+    document.body.classList.toggle('print-catalog-status', Boolean(statusFilter));
+    if (!catalog.tags.length) {
+      root.innerHTML = renderEmpty();
+      return;
+    }
+    const progress = buildCatalogStatus(catalog);
+    const statusSummary = renderStatusSummary(progress);
+    if (statusFilter) {
+      root.innerHTML = statusSummary + renderStatusList(progress.byStatus[statusFilter]);
+      return;
+    }
     if (groupFilter.startsWith('group:') && !groupsOf(catalog).some(group => group.id === decodeGroup(groupFilter))) groupFilter = '';
     const tag = findTag(catalog, selectedTagId);
     const selected = sequenceById(catalog, selectedSequenceId);
@@ -373,7 +458,8 @@ export function mountCatalog({root, getCatalog, updateCatalog, createSequence, o
     if (!tag) screen = 'tags';
     else if (!sequence && screen === 'detail') screen = 'links';
 
-    root.innerHTML = `<div class="catalog-grid" data-catalog-screen="${screen}"
+    root.innerHTML = statusSummary + `<div class="catalog-grid" data-catalog-screen="${screen}"
+      data-catalog-panes="${sequence ? 3 : tag ? 2 : 1}"
       data-tag-id="${escape(tag?.id)}" data-sequence-id="${escape(sequence?.id)}">
       <section class="catalog-pane catalog-tags" aria-labelledby="catalog-tags-heading">
         <header class="catalog-pane-bar">
@@ -389,28 +475,29 @@ export function mountCatalog({root, getCatalog, updateCatalog, createSequence, o
           </div>
           ${catalog.tags.some(tag => tag.kind === 'input') ? `<div class="catalog-group-controls">
             ${groupsOf(catalog).length ? `<label><span class="sr-only">${label('Testgruppe')}</span><select data-group-filter>${groupOptions(catalog, groupFilter, translate, true)}</select></label>` : ''}
+            ${actionButton('Testgrupper', 'open-groups')}
             <button type="button" class="button button-ghost" data-catalog-action="next-tag" ${nextTagForView(catalog) ? '' : 'disabled'}>${label('Næste åbne tag')}</button>
           </div>` : ''}
         </div>
         <div class="catalog-tag-editor">${renderTagEditor()}</div>
         <div class="catalog-scroll catalog-tag-list" data-catalog-scroll="tags"></div>
       </section>
-      <section class="catalog-pane catalog-links" aria-labelledby="catalog-links-heading">
+      ${tag ? `<section class="catalog-pane catalog-links" aria-labelledby="catalog-links-heading">
         <header class="catalog-pane-bar">
           <div class="catalog-compact">${actionButton('Til tags', 'back-tags')}</div>
           ${heading('catalog-links-heading', 'Koblinger og sekvenser')}
         </header>
         ${renderRelations(catalog, tag)}
-      </section>
-      <section class="catalog-pane catalog-detail" aria-labelledby="catalog-detail-heading">
+      </section>` : ''}
+      ${sequence ? `<section class="catalog-pane catalog-detail" aria-labelledby="catalog-detail-heading">
         <header class="catalog-pane-bar">
           <div class="catalog-compact">${actionButton('Til koblinger', 'back-links')}</div>
           ${heading('catalog-detail-heading', 'Testsekvens')}
         </header>
         ${renderDetail(catalog, sequence)}
-      </section>
+      </section>` : ''}
     </div><p class="sr-only" role="status" aria-live="polite">${announcement ? label(announcement) : ''}</p>`;
-    renderTags(catalog);
+    renderTags(catalog, progress);
     if (previous?.tagId !== (tag?.id ?? '')) scrollPositions.delete('links');
     if (previous?.sequenceId !== (sequence?.id ?? '')) scrollPositions.delete('points');
     root.querySelectorAll('[data-catalog-scroll]').forEach(pane => {
@@ -449,8 +536,10 @@ export function mountCatalog({root, getCatalog, updateCatalog, createSequence, o
     filter = id === undefined ? 'all' : 'input';
     selectedTagId = undefined;
     selectedSequenceId = undefined;
+    statusFilter = undefined;
     renderAndFocus('[data-group-filter]');
-    find('.catalog-tag-list').scrollTop = 0;
+    const tags = find('.catalog-tag-list');
+    if (tags) tags.scrollTop = 0;
   }
 
   function showTag(id) {
@@ -462,7 +551,7 @@ export function mountCatalog({root, getCatalog, updateCatalog, createSequence, o
     if (event.target.matches('[data-group-filter]')) setGroup(decodeGroup(event.target.value));
   });
 
-  root.addEventListener('click', event => {
+  root.addEventListener('click', async event => {
     const button = event.target.closest('button');
     if (!button) return;
     const catalog = getCatalog();
@@ -483,6 +572,35 @@ export function mountCatalog({root, getCatalog, updateCatalog, createSequence, o
     }
     announcement = '';
     switch (action) {
+      case 'import-catalog':
+        importCatalog();
+        break;
+      case 'open-groups':
+        openGroups();
+        break;
+      case 'show-status':
+        if (!Object.hasOwn(catalogStatusLabels, id)) break;
+        statusFilter = id;
+        renderAndFocus('#catalog-status-list-heading');
+        break;
+      case 'back-from-status': {
+        const previousStatus = statusFilter;
+        statusFilter = undefined;
+        renderAndFocus(rowSelector('show-status', previousStatus));
+        break;
+      }
+      case 'print-status':
+        window.print();
+        break;
+      case 'pick-status-sequence': {
+        const sequence = sequenceById(catalog, id);
+        if (!sequence) break;
+        selectTag(catalog, linkById(catalog, sequence.linkId).inputId, true);
+        selectedSequenceId = id;
+        screen = 'detail';
+        renderAndFocus('#catalog-detail-heading');
+        break;
+      }
       case 'next-tag': {
         const tag = nextTagForView(catalog);
         if (tag) {
@@ -497,7 +615,7 @@ export function mountCatalog({root, getCatalog, updateCatalog, createSequence, o
         break;
       }
       case 'toggle-tag-test':
-        if (toggleTagTest(id) === 'reopened') renderAndFocus('#catalog-links-heading');
+        if (await toggleTagTest(id) === 'reopened') renderAndFocus('#catalog-links-heading');
         break;
       case 'open-tag-report':
         openTagReport(id);
