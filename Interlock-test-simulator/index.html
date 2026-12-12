@@ -8,12 +8,198 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preload" href="icons/bechgate-mark.png" as="image">
+  <style>
+    .startup-screen:not([hidden]) {
+      position: fixed;
+      z-index: 1000;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      box-sizing: border-box;
+      padding: 20px;
+      color: #f3f8fa;
+      background: #363636;
+      font: 500 1rem / 1.5 system-ui, sans-serif;
+      text-align: center;
+    }
+    .startup-brand { position: relative; width: min(100%, 36rem); }
+    .startup-logo {
+      --gate-start-x: -100%;
+      --gate-start-y: 0%;
+      --logo-width: 1774;
+      --logo-height: 887;
+      display: grid;
+      grid-template-columns: 430fr 470fr 438fr;
+    }
+    .startup-screen:not(.startup-logo-ready) :is(.startup-logo, .startup-matrix) { visibility: hidden; }
+    /* The slices use the original BechGate artwork at a shared scale. */
+    .startup-logo-part {
+      aspect-ratio: var(--crop-width) / var(--crop-height);
+      background: url('icons/bechgate-mark.png') no-repeat;
+      background-size: calc(100% * var(--logo-width) / var(--crop-width)) auto;
+      background-position:
+        calc(100% * var(--crop-x) / (var(--logo-width) - var(--crop-width)))
+        calc(100% * var(--crop-y) / (var(--logo-height) - var(--crop-height)));
+    }
+    .startup-symbol {
+      --crop-x: 230;
+      --crop-y: 330;
+      --crop-width: 430;
+      --crop-height: 230;
+      grid-row: span 2;
+    }
+    .startup-bech {
+      --crop-x: 660;
+      --crop-y: 330;
+      --crop-width: 470;
+      --crop-height: 165;
+    }
+    .startup-gate-mask { overflow: hidden; }
+    .startup-gate {
+      --crop-x: 1130;
+      --crop-y: 330;
+      --crop-width: 438;
+      --crop-height: 165;
+    }
+    .startup-descriptor {
+      --crop-x: 660;
+      --crop-y: 495;
+      --crop-width: 908;
+      --crop-height: 65;
+      grid-column: span 2;
+    }
+    .startup-matrix {
+      --grid-line: rgb(255 255 255 / 12%);
+      position: relative;
+      height: 24px;
+      margin-top: 10px;
+      background-image: linear-gradient(90deg, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(var(--grid-line) 1px, transparent 1px);
+      background-size: calc(100% / 18) 12px;
+      box-shadow: inset -1px -1px 0 var(--grid-line);
+    }
+    .startup-matrix-trace {
+      position: absolute;
+      inset-inline-start: 0;
+      inset-block-start: 50%;
+      inline-size: 100%;
+      block-size: 1px;
+      color: #69cfc6;
+      background: currentColor;
+      opacity: .8;
+    }
+    .startup-matrix-trace::after {
+      content: '';
+      position: absolute;
+      inset-inline-end: 0;
+      inset-block-start: 0;
+      width: 9px;
+      height: 9px;
+      translate: 50% -50%;
+      background: linear-gradient(45deg, transparent 44%, currentColor 45% 55%, transparent 56%),
+        linear-gradient(-45deg, transparent 44%, currentColor 45% 55%, transparent 56%);
+    }
+    .startup-screen p { margin: 20px 0 0; color: #e2e2e2; font-size: .875rem; }
+    .startup-screen.startup-ready { visibility: hidden; pointer-events: none; }
+    @media (max-width: 600px) {
+      .startup-brand { width: min(100%, 12rem); text-align: right; }
+      .startup-logo {
+        --gate-start-x: 0%;
+        --gate-start-y: -100%;
+        grid-template-columns: 1fr;
+      }
+      /* Trim the right padding of each slice so the visible marks line up. */
+      .startup-symbol { --crop-width: 323; width: 58%; grid-row: auto; justify-self: end; margin-bottom: 17px; }
+      .startup-bech, .startup-gate { --crop-y: 355; --crop-width: 460; --crop-height: 134; }
+      .startup-bech { --crop-x: 664; }
+      .startup-gate { --crop-x: 1126; --crop-width: 431; width: calc(100% * var(--crop-width) / 460); margin-left: auto; }
+      .startup-descriptor { --crop-width: 902; grid-column: auto; margin-top: 8px; }
+      .startup-matrix {
+        position: absolute;
+        inset: 9px calc(100% + 14px) 47px auto;
+        width: 24px;
+        height: auto;
+        margin: 0;
+        writing-mode: vertical-lr;
+        background-size: 12px calc(100% / 14);
+      }
+      .startup-matrix-trace::after { translate: -50% 50%; }
+      .startup-screen p { padding-right: 2px; }
+    }
+    @media screen {
+      body:has(.startup-screen:not([hidden], .startup-ready)) > :is(header, nav, main) { visibility: hidden; }
+    }
+    @media screen and (prefers-reduced-motion: no-preference) {
+      .startup-logo-ready :is(.startup-gate, .startup-matrix-trace) {
+        animation-duration: 560ms;
+        animation-delay: 1150ms;
+        animation-timing-function: cubic-bezier(.32, .08, .46, 1);
+        animation-fill-mode: both;
+      }
+      .startup-logo-ready .startup-gate { animation-name: startup-gate-reveal; }
+      .startup-logo-ready .startup-matrix-trace { animation-name: startup-matrix-reveal; }
+      .startup-screen.startup-ready { animation: startup-exit 180ms ease-out; }
+      @keyframes startup-gate-reveal {
+        from { transform: translate(var(--gate-start-x), var(--gate-start-y)); }
+        78%, 100% { transform: translate(0, 0); }
+      }
+      @keyframes startup-matrix-reveal {
+        from { inline-size: 0; opacity: 0; }
+        14% { opacity: .8; }
+        78%, 100% { inline-size: 100%; opacity: .8; }
+      }
+      @keyframes startup-exit {
+        from { opacity: 1; visibility: visible; }
+        to { opacity: 0; visibility: hidden; }
+      }
+    }
+    @media print { .startup-screen { display: none !important; } }
+  </style>
   <link rel="stylesheet" href="styles.css?v=23">
   <link rel="stylesheet" href="catalog.css?v=23">
   <link rel="stylesheet" href="instrument-tool.css?v=23">
   <title>Interlock Test Simulator</title>
 </head>
 <body class="catalog-active">
+  <div id="startupScreen" class="startup-screen" role="status" lang="en" data-no-translate hidden>
+    <div class="startup-brand">
+      <div class="startup-logo" aria-hidden="true">
+        <div class="startup-logo-part startup-symbol"></div>
+        <div class="startup-logo-part startup-bech"></div>
+        <div class="startup-gate-mask"><div class="startup-logo-part startup-gate"></div></div>
+        <div class="startup-logo-part startup-descriptor"></div>
+      </div>
+      <div class="startup-matrix" aria-hidden="true"><div class="startup-matrix-trace"></div></div>
+      <p>A BechGate Software</p>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const screen = document.getElementById('startupScreen');
+      screen.hidden = false;
+      const appReady = new Promise(resolve => {
+        document.addEventListener('DOMContentLoaded', resolve, { once: true });
+      });
+      async function revealBrand() {
+        const artwork = new Image();
+        artwork.src = 'icons/bechgate-mark.png';
+        let deadline;
+        const ready = await Promise.race([
+          artwork.decode().then(() => true, () => false),
+          new Promise(resolve => { deadline = setTimeout(resolve, 2000, false); })
+        ]);
+        clearTimeout(deadline);
+        if (!ready) return;
+        screen.classList.add('startup-logo-ready');
+        await screen.querySelector('.startup-gate').getAnimations?.()[0]?.finished;
+      }
+      Promise.allSettled([appReady, revealBrand()]).then(() => {
+        screen.classList.add('startup-ready');
+        screen.setAttribute('aria-hidden', 'true');
+      });
+    })();
+  </script>
   <header class="app-header instrument-tool-header">
     <div class="brand">
       <img class="brand-mark" src="icons/icon-192.png" alt="">
@@ -298,7 +484,7 @@ Stop P-101, luk XV-101, blokér genstart</textarea></label>
     </div>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=23"></script>
+  <script type="module" src="app.js?v=24"></script>
   <script type="module" src="instrument-tool.js?v=23"></script>
 </body>
 </html>
