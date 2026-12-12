@@ -1,5 +1,5 @@
 {
-  "name": "interlock-test-simulator",
+  "name": "interdok-public-retirement",
   "private": true,
   "type": "module",
   "scripts": {"test":"node --test tests/*.test.js"}

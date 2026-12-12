@@ -1,172 +1,122 @@
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import test from 'node:test';
-import { runInNewContext } from 'node:vm';
+import vm from 'node:vm';
 
 const scope = 'https://example.test/aut-software/Interlock-test-simulator/';
-const cachePrefix = `interlock-test-simulator:${scope}:`;
+const prefix = 'interlock-test-simulator:' + scope + ':';
+const cacheName = prefix + 'retirement-v27';
+const assets = [
+  'index.html', 'opdater.html', 'retirement.css', 'retirement.js', 'manifest.webmanifest',
+  'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'
+];
 const source = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-const releaseEntryAssets = [
-  'styles.css?v=23', 'app.js?v=25', 'catalog.css?v=23', 'instrument-tool.css?v=23', 'instrument-tool.js?v=23'
-];
-const sharedToolAssets = [
-  '../instrumentvaerktoj/index.html',
-  '../instrumentvaerktoj/style.css?v=2',
-  '../instrumentvaerktoj/app.mjs?interlock=23',
-  '../instrumentvaerktoj/model.mjs',
-  '../instrumentvaerktoj/language.mjs',
-  '../instrumentvaerktoj/icon-192.png'
-];
-const releaseAssets = [
-  ...releaseEntryAssets,
-  ...sharedToolAssets,
-  'instrument-tool-frame.html',
-  'icons/bechgate-mark.png',
-  'catalog.js',
-  'catalog-ui.js',
-  'catalog-status.js',
-  'sequence-workflow.js',
-  'action-list.js',
-  'core.js',
-  'rtd.js',
-  'limits.js',
-  'opdater.html',
-  'project.js',
-  'project-report.js',
-  'project-report-settings.js',
-  'report-branding.js',
-  'value-checks.js',
-  'i18n.js'
-];
 
 function startWorker(cacheKeys = []) {
-  const handlers = new Map();
-  const deleted = [];
+  const routes = new Map();
   const precached = new Map();
-  const opened = new Set();
+  const removed = [];
+  let skipWaiting = false;
   let claimed = false;
-  let skipped = false;
-
-  runInNewContext(source, {
-    URL,
-    Request,
-    fetch: async () => { throw new TypeError('Offline'); },
-    self: {
-      registration: { scope },
-      skipWaiting: async () => {
-        for (const path of releaseAssets) assert.ok(precached.has(new URL(path, scope).href), path);
-        skipped = true;
-      },
-      clients: { claim: async () => { claimed = true; } },
-      addEventListener: (type, handler) => handlers.set(type, handler)
+  const self = {
+    registration: {scope},
+    addEventListener: (type, handler) => routes.set(type, handler),
+    skipWaiting: async () => { skipWaiting = true; },
+    clients: {claim: async () => { claimed = true; }}
+  };
+  const caches = {
+    async open(key) {
+      assert.equal(key, cacheName);
+      return {
+        async addAll(requests) {
+          for (const request of requests) precached.set(request.url, {url:request.url, cache:request.cache});
+        },
+        async match(url) { return precached.get(url); }
+      };
     },
-    caches: {
-      keys: async () => cacheKeys,
-      delete: async key => { deleted.push(key); },
-      open: async name => {
-        opened.add(name);
-        return {
-          addAll: async requests => {
-            for (const request of requests) precached.set(request.url, request);
-          },
-          match: async key => precached.get(typeof key === 'string' ? key : key.url)
-        };
-      }
-    }
+    keys: async () => cacheKeys,
+    delete: async key => { removed.push(key); }
+  };
+  vm.runInNewContext(source, {
+    self, caches, URL, Request,
+    fetch: async request => { throw new Error('Offline: ' + request.url); }
   });
 
   return {
+    routes, precached, removed,
+    get skipped() { return skipWaiting; },
+    get claimed() { return claimed; },
     lifecycle(type) {
-      let pending;
-      handlers.get(type)({ waitUntil: promise => { pending = promise; } });
-      return pending;
+      return new Promise((resolve, reject) => routes.get(type)({
+        waitUntil: promise => promise.then(resolve, reject)
+      }));
     },
-    request(url, { method = 'GET', mode = 'same-origin' } = {}) {
+    request(url, options = {}) {
       let response;
-      handlers.get('fetch')({
-        request: { url, method, mode },
+      routes.get('fetch')({
+        request: {url: new URL(url, scope).href, method: 'GET', ...options},
         respondWith: promise => { response = promise; }
       });
       return response;
-    },
-    message: (data, ports) => handlers.get("message")({ data, ports }),
-    get skipped() { return skipped; },
-    deleted,
-    precached,
-    opened,
-    get claimed() { return claimed; }
+    }
   };
 }
 
-test('updating Interlock removes only its old cache entries', async () => {
-  const olderReleases = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24].map(release => `${cachePrefix}v${release}`);
-  const worker = startWorker([
-    'pipe-bend-v45',
-    'another-app',
-    'interlock-v5',
-    'interlock-other-app',
-    'interlock-test-simulator:https://example.test/another-scope/:v5',
-    ...olderReleases,
-    `${cachePrefix}v25`
-  ]);
-
+test('retirement removes only the exact known Interlock caches on its own scope', async () => {
+  const previous = [
+    ...Array.from({length: 5}, (_, i) => 'interlock-v' + (i + 1)),
+    ...Array.from({length: 22}, (_, i) => prefix + 'v' + (i + 5))
+  ];
+  const keep = [
+    cacheName, 'pipe-bend-v45', 'aut-software-instrumentvaerktoj-v2', 'interlock-v50',
+    prefix + 'v25-other', prefix + 'v28',
+    'interlock-test-simulator:https://example.test/another-scope/:v25'
+  ];
+  const worker = startWorker([...previous, ...keep]);
   await worker.lifecycle('activate');
-
-  assert.deepEqual(worker.deleted, ['interlock-v5', ...olderReleases]);
+  assert.deepEqual(worker.removed, previous);
   assert.equal(worker.claimed, true);
 });
 
-test('precache serves the app and its scripts offline under the Pages subpath', async () => {
+test('both retirement entry points and their UI are available offline', async () => {
   const worker = startWorker();
   await worker.lifecycle('install');
-
-  const appShell = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const entryAssets = [...appShell.matchAll(/(?:href|src)="((?:styles\.css|catalog\.css|app\.js|instrument-tool\.(?:css|js))\?v=\d+)"/g)]
-    .map(([, path]) => path);
-  assert.deepEqual(entryAssets.sort(), [...releaseEntryAssets].sort());
-
-  const index = await worker.request(`${scope}?from=homescreen`, { mode: 'navigate' });
-  assert.equal(index.url, `${scope}index.html`);
-  for (const asset of releaseAssets) {
-    const request = await worker.request(new URL(asset, scope).href);
-    assert.equal(request.cache, 'reload');
+  assert.deepEqual([...worker.precached.keys()], assets.map(asset => new URL(asset, scope).href));
+  assert.equal(worker.skipped, true);
+  for (const asset of assets) {
+    const path = new URL('../' + asset, import.meta.url);
+    assert.ok(readFileSync(path).length > 0);
+    assert.equal((await worker.request(asset)).cache, 'reload');
   }
-  assert.deepEqual([...worker.opened], [`${cachePrefix}v25`]);
-  assert.equal(worker.skipped,true);
-});
-
-test('the instrument popup can load offline without intercepting the standalone tool', async () => {
-  const worker = startWorker();
-  await worker.lifecycle('install');
-
-  const frame = await worker.request(`${scope}instrument-tool-frame.html`, { mode: 'navigate' });
-  assert.equal(frame.url, `${scope}instrument-tool-frame.html`);
-  for (const asset of sharedToolAssets) {
-    const url = new URL(asset, scope).href;
-    assert.equal((await worker.request(url)).url, url);
+  for (const [route, expected] of [['?opened=pwa#test', 'index.html'], ['index.html', 'index.html'], ['opdater.html?old=25', 'opdater.html']]) {
+    assert.equal((await worker.request(route, {mode: 'navigate'})).url, scope + expected);
+    const page = readFileSync(new URL('../' + expected, import.meta.url), 'utf8');
+    assert.match(page, /href="https:\/\/interdok\.bechgate\.com\/interdok\/"/);
+    assert.match(page, /src="\.\/retirement\.js"/);
+    assert.match(page, /id="exportPlan"/);
+    assert.match(page, /id="exportStandalone"/);
+    assert.doesNotMatch(page, /src="\.\/?app\.js/);
   }
-  const standaloneIndex = new URL('../instrumentvaerktoj/index.html', scope).href;
-  assert.equal(worker.request(standaloneIndex, { mode: 'navigate' }), undefined);
-  assert.equal(worker.request(new URL('../instrumentvaerktoj/sw.js', scope).href), undefined);
 });
 
-test('Interlock does not intercept sibling apps, external requests, or missing scripts', async () => {
+test('retirement does not intercept sibling, legacy runtime, external or non-GET requests', async () => {
   const worker = startWorker();
   await worker.lifecycle('install');
-
-  assert.equal(worker.request('https://example.test/aut-software/Pipe-bend/index.html'), undefined);
-  assert.equal(worker.request('https://other.test/script.js'), undefined);
-  assert.equal(worker.request(`${scope}missing.js`), undefined);
-  assert.equal(worker.request(`${scope}index.html`, { method: 'POST' }), undefined);
+  for (const target of ['../Pipe-bend/index.html', '../instrumentvaerktoj/app.mjs?interlock=23',
+    'app.js?v=25', 'https://interdok.bechgate.com/interdok/']) {
+    assert.equal(worker.request(target), undefined);
+    assert.equal(worker.request(target, {mode:'navigate'}), undefined);
+  }
+  assert.equal(worker.request('index.html', {method:'POST'}), undefined);
 });
 
-test('the update launcher waits for the active release', async () => {
+test('legacy updaters can confirm the retirement worker release', () => {
   const worker = startWorker();
-  await worker.lifecycle('install');
   let answer;
-  worker.message('interlock-release', [{ postMessage(data) { answer = data; } }]);
+  worker.routes.get('message')({
+    data: 'interlock-release',
+    ports: [{postMessage(data) { answer = data; }}]
+  });
   assert.equal(answer.app, 'interlock');
-  assert.equal(answer.release, 25);
-  const launcher = readFileSync(new URL('../opdater.html', import.meta.url), 'utf8');
-  assert.match(launcher, /event\.data\.release >= 25\b/);
+  assert.equal(answer.release, 27);
 });

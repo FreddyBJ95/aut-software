@@ -1,0 +1,30 @@
+:root {
+  color-scheme: light dark;
+  font: 1rem/1.55 system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 40rem; margin: 0 auto; padding: 1.5rem clamp(1rem, 5vw, 2rem); }
+.language { display: flex; align-items: center; justify-content: end; gap: .5rem; }
+select { padding: .45rem; font: inherit; }
+h1 { margin: 1.5rem 0 .4rem; font-size: clamp(1.6rem, 5vw, 2.1rem); line-height: 1.2; }
+h2 { margin: 0; font-size: 1.25rem; }
+p { margin: 0 0 1rem; }
+section { margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid GrayText; }
+.exports { display: grid; gap: .75rem; justify-items: start; }
+.button, button {
+  display: inline-block;
+  min-height: 44px;
+  max-width: 100%;
+  padding: .55rem .85rem;
+  color: inherit;
+  border: 1px solid GrayText;
+  border-radius: 6px;
+  font: inherit;
+  text-align: start;
+}
+.primary { color: white; background: #076354; border-color: #076354; font-weight: 650; }
+.button:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+button:enabled { cursor: pointer; }
+.status { margin: .25rem 0 0; font-size: .9rem; }

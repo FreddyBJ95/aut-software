@@ -1,12 +1,12 @@
 {
-  "name": "Interlock Test Simulator",
-  "short_name": "Interlock",
-  "description": "Offline signalberegner og testprotokol til interlock-tests.",
+  "name": "InterDok er flyttet",
+  "short_name": "InterDok",
+  "description": "Eksport af lokale InterDok-data fra den gamle adresse.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#081520",
-  "theme_color": "#081520",
+  "background_color": "#363636",
+  "theme_color": "#363636",
   "lang": "da",
   "icons": [
     {"src":"icons/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
