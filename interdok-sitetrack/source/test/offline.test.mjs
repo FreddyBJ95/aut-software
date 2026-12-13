@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+
+test('the installed worker serves the canonical document and rejects uncached or non-app requests', async () => {
+  const scope = 'https://example.test/sitetrack/';
+  const listeners = new Map();
+  const cached = new Set();
+  const cache = {
+    addAll: async requests => requests.forEach(request => {
+      assert.equal(request.redirect, 'error');
+      cached.add(request.url);
+    }),
+    match: async url => cached.has(url) ? new Response(url) : undefined
+  };
+  const source = await readFile(new URL('../sw.js', import.meta.url), 'utf8');
+  runInNewContext(source, {
+    self: {
+      registration: { scope }, skipWaiting: async () => {},
+      addEventListener: (name, listener) => listeners.set(name, listener)
+    },
+    caches: { open: async () => cache },
+    URL, Request, Response,
+    fetch: async () => assert.fail('The offline test tried to use the network')
+  });
+  let precache;
+  listeners.get('install')({waitUntil: task => { precache = task; }});
+  await precache;
+  assert.equal(cached.size, 12);
+  assert(cached.has(scope));
+  assert(cached.has(scope + 'startup.js'));
+  assert(cached.has(scope + 'icons/bechgate-mark.png'));
+  assert(!cached.has(scope + 'index.html'));
+
+  function request(url, mode = 'navigate', method = 'GET') {
+    let response;
+    listeners.get('fetch')({
+      request: {url, mode, method},
+      respondWith: task => { response = task; }
+    });
+    return response;
+  }
+  for (const path of ['', 'index.html', '?from=homescreen']) {
+    assert.equal(await (await request(scope + path)).text(), scope);
+  }
+  for (const [url, mode, method] of [
+    [scope + 'private-tags.json', 'same-origin', 'GET'],
+    [scope + 'app.js?unknown', 'same-origin', 'GET'],
+    [scope + 'app.js', 'same-origin', 'POST'],
+    ['https://example.org/', 'cors', 'GET']
+  ]) {
+    assert.equal((await request(url, mode, method)).type, 'error');
+  }
+  cached.delete(scope + 'app.js');
+  assert.equal((await request(scope + 'app.js', 'same-origin')).type, 'error');
+});

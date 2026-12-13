@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17233d">
+  <meta name="description" content="Registrér placeringer og fotos af indgangs- og udgangstags under en anlægsrundgang.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="SiteTrack">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>InterDok SiteTrack</title>
+  <link rel="manifest" href="./app.webmanifest">
+  <link rel="icon" href="./icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="preload" href="./icons/bechgate-mark.png" as="image" media="(prefers-reduced-motion: no-preference)">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./startup.css">
+  <script src="./startup.js" defer></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <img src="./icons/icon-192.png" alt="" width="38" height="38">
+        <strong>Inter<span>Dok</span><small>SiteTrack</small></strong>
+      </div>
+      <span class="header-track" aria-hidden="true"></span>
+    </div>
+  </header>
+  <main class="workspace">
+    <p id="notice" class="notice" role="status" hidden></p>
+    <section id="home" aria-labelledby="home-title">
+      <div class="page-heading">
+        <h1 id="home-title" tabindex="-1">Rundgange</h1>
+        <div id="home-import"><button id="import" type="button" class="button primary" disabled>Importér tagliste</button></div>
+        <input id="tag-file" type="file" accept=".json,application/json" hidden disabled>
+      </div>
+      <div id="empty-home" class="panel empty" hidden>
+        <h2>Start en rundgang</h2>
+        <ol class="transfer-steps">
+          <li><strong>På pc’en</strong><span>Vælg <b>Eksportér tags til SiteTrack</b> under <b>Testplan → Mere</b> i InterDok.</span></li>
+          <li><strong>På telefonen</strong><span>Overfør JSON-filen til telefonen, og vælg den her.</span></li>
+        </ol>
+        <div id="empty-import"></div>
+      </div>
+      <ul id="rounds" class="panel row-list" hidden></ul>
+      <p class="device-note">Taglister, placeringer og billeder gemmes på denne enhed.</p>
+    </section>
+    <section id="round" aria-labelledby="round-title" hidden>
+      <button id="back-home" type="button" class="button back">Til rundgange</button>
+      <div class="panel round-header">
+        <h1 id="round-title" tabindex="-1"></h1>
+        <div class="coverage">
+          <label for="coverage-value"><span>Registrerede placeringer</span><strong id="coverage-label"></strong></label>
+          <progress id="coverage-value" value="0" max="1"></progress>
+        </div>
+      </div>
+      <div class="panel tag-browser">
+        <div class="tag-tools">
+          <label class="search"><span class="sr-only">Søg i taglisten</span>
+            <span class="search-icon" aria-hidden="true"></span>
+            <input id="tag-search" type="search" placeholder="Søg tag eller placering" spellcheck="false">
+          </label>
+          <div class="filters" role="group" aria-label="Vis tagtype">
+            <button type="button" data-filter="all" aria-pressed="true">Alle<span data-count="all"></span></button>
+            <button type="button" data-filter="input" aria-pressed="false">Indgange<span data-count="input"></span></button>
+            <button type="button" data-filter="output" aria-pressed="false">Udgange<span data-count="output"></span></button>
+          </div>
+          <div class="list-controls">
+            <label class="check"><input id="unlocated" type="checkbox"> Mangler placering</label>
+            <span id="tag-result-count" role="status"></span>
+          </div>
+        </div>
+        <ul id="tags" class="row-list"></ul>
+        <div id="no-tags" class="list-empty" hidden>
+          <p>Ingen tags matcher søgningen eller filtrene.</p>
+          <button id="reset-filters" type="button" class="button">Ryd søgning og filtre</button>
+        </div>
+        <div id="more-tags" class="list-more" hidden><button type="button" class="button">Vis flere tags</button></div>
+      </div>
+    </section>
+    <section id="tag" aria-labelledby="tag-title" hidden>
+      <div class="detail-nav">
+        <button id="back-round" type="button" class="button back">Til taglisten</button>
+        <button id="photos-shortcut" type="button" class="button back">Til billeder</button>
+      </div>
+      <div class="panel detail-header">
+        <p id="tag-context" class="tag-context"></p>
+        <div class="detail-title">
+          <h1 id="tag-title" tabindex="-1"></h1>
+          <span id="tag-kind" class="kind"></span>
+        </div>
+        <p id="tag-description"></p>
+      </div>
+      <form id="record-form">
+        <section class="panel" aria-labelledby="location-title">
+          <h2 class="panel-title" id="location-title">Placering</h2>
+          <div class="fields location-fields">
+            <label>Etage<input name="floor" maxlength="120" placeholder="Fx 2 eller terræn" autocomplete="off"></label>
+            <label>Søjle<input name="column" maxlength="120" placeholder="Fx C14" autocomplete="off" autocapitalize="characters"></label>
+            <label class="wide">Tæt på<input name="nearby" maxlength="240" placeholder="Fx ved pumpe P-201" autocomplete="off"></label>
+            <label class="wide">Præcis placering<textarea name="location" maxlength="1000" rows="2" placeholder="Fx bag tanken over gangbroen"></textarea></label>
+          </div>
+        </section>
+        <section class="panel photos-panel" aria-labelledby="photos-title">
+          <div class="panel-title photo-heading">
+            <h2 id="photos-title" tabindex="-1">Billeder</h2><span id="photo-count"></span>
+          </div>
+          <div class="fields">
+            <div class="photo-actions">
+              <button id="take-photo" type="button" class="button camera-button">Tag billede</button>
+              <button id="pick-photo" type="button" class="button">Vælg billeder</button>
+              <input id="camera-file" type="file" accept="image/*" capture="environment" hidden>
+              <input id="photo-file" type="file" accept="image/*" multiple hidden>
+            </div>
+            <p class="help">Tag gerne et nærbillede af enheden og et billede af området.</p>
+            <p id="photo-status" role="status" class="inline-status" hidden></p>
+            <ul id="photos" class="photo-grid"></ul>
+          </div>
+        </section>
+        <div class="save-bar">
+          <p id="save-status" role="status" hidden></p>
+          <p id="form-error" role="alert" hidden></p>
+          <button id="save" type="submit" class="button primary">Gem registrering</button>
+        </div>
+      </form>
+    </section>
+  </main>
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <form id="import-form">
+      <h2 id="import-title">Ny rundgang</h2>
+      <div class="import-file-summary"><strong id="import-filename"></strong><p id="import-summary"></p></div>
+      <label>Navn på rundgang<input id="round-name" name="name" maxlength="120" placeholder="Fx Område 2" autocomplete="off" required></label>
+      <p id="import-error" role="alert" hidden></p>
+      <div class="dialog-footer">
+        <button id="cancel-import" type="button" class="button">Annullér</button>
+        <button id="confirm-import" type="submit" class="button primary">Opret rundgang</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="leave-dialog" aria-labelledby="leave-title">
+    <form method="dialog">
+      <h2 id="leave-title">Placeringen er ikke gemt</h2>
+      <div class="dialog-footer">
+        <button type="submit" value="leave" class="button danger-button">Forlad uden at gemme</button>
+        <button type="submit" value="stay" class="button primary" autofocus>Bliv på tagget</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="photo-dialog" class="photo-dialog" aria-label="Billede af placering">
+    <form method="dialog"><button class="button" type="submit">Luk</button></form>
+    <img id="large-photo" alt="Billede af placering">
+    <p id="large-caption" hidden></p>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,153 @@
+.sitetrack-startup {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  color: #f3f8fa;
+  background: #363636;
+  font: 500 1rem / 1.5 system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+  animation: startup-exit 160ms 1320ms ease-out both;
+}
+
+.startup-brand { position: relative; width: min(100%, 36rem); }
+.startup-logo {
+  --gate-start-x: -100%;
+  --gate-start-y: 0%;
+  --logo-width: 1774;
+  --logo-height: 887;
+  display: grid;
+  grid-template-columns: 430fr 470fr 438fr;
+}
+
+/* All slices use the original artwork at the same scale. */
+.startup-logo-part {
+  aspect-ratio: var(--crop-width) / var(--crop-height);
+  background: url('./icons/bechgate-mark.png') no-repeat;
+  background-size: calc(100% * var(--logo-width) / var(--crop-width)) auto;
+  background-position:
+    calc(100% * var(--crop-x) / (var(--logo-width) - var(--crop-width)))
+    calc(100% * var(--crop-y) / (var(--logo-height) - var(--crop-height)));
+}
+.startup-symbol {
+  --crop-x: 230;
+  --crop-y: 330;
+  --crop-width: 430;
+  --crop-height: 230;
+  grid-row: span 2;
+}
+.startup-bech {
+  --crop-x: 660;
+  --crop-y: 330;
+  --crop-width: 470;
+  --crop-height: 165;
+}
+.startup-gate-mask { overflow: hidden; }
+.startup-gate {
+  --crop-x: 1130;
+  --crop-y: 330;
+  --crop-width: 438;
+  --crop-height: 165;
+  animation: startup-gate-reveal 480ms 760ms cubic-bezier(.32, .08, .46, 1) both;
+}
+.startup-descriptor {
+  --crop-x: 660;
+  --crop-y: 495;
+  --crop-width: 908;
+  --crop-height: 65;
+  grid-column: span 2;
+}
+
+.startup-track {
+  --reticle-size: 21px;
+  position: relative;
+  height: 28px;
+  margin-top: 12px;
+  color: #9cb3ff;
+}
+.startup-track-trace {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 50%;
+  inline-size: calc(100% - var(--reticle-size) - 5px);
+  block-size: 1px;
+  background: currentColor;
+  box-shadow: 0 0 6px rgb(156 179 255 / 48%);
+  animation: startup-track-reveal 480ms 760ms cubic-bezier(.32, .08, .46, 1) both;
+}
+.startup-reticle {
+  position: absolute;
+  box-sizing: border-box;
+  inset-inline-end: 0;
+  inset-block-start: 50%;
+  inline-size: var(--reticle-size);
+  block-size: var(--reticle-size);
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: radial-gradient(circle, currentColor 0 1px, transparent 1.5px);
+  translate: 0 -50%;
+  animation: startup-reticle-lock 150ms 1090ms ease-out both;
+}
+.startup-reticle::before, .startup-reticle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+}
+.startup-reticle::before {
+  width: calc(100% + 10px);
+  height: 1px;
+  background: linear-gradient(90deg, currentColor 0 28%, transparent 28% 72%, currentColor 72%);
+}
+.startup-reticle::after {
+  width: 1px;
+  height: calc(100% + 10px);
+  background: linear-gradient(currentColor 0 28%, transparent 28% 72%, currentColor 72%);
+}
+.startup-brand p { margin: 18px 0 0; color: #ededed; font-size: .875rem; }
+
+@media (max-width: 600px) {
+  .startup-brand { width: min(calc(100% - 28px), 12rem); text-align: right; }
+  /* Block flow preserves the exact right alignment in WebKit. */
+  .startup-logo { --gate-start-x: 0%; --gate-start-y: -100%; display: block; }
+  .startup-symbol { --crop-width: 323; width: 58%; margin: 0 0 17px auto; }
+  .startup-bech, .startup-gate { --crop-y: 355; --crop-width: 460; --crop-height: 134; }
+  .startup-bech { --crop-x: 664; }
+  .startup-gate { --crop-x: 1126; --crop-width: 431; width: calc(100% * var(--crop-width) / 460); margin-left: auto; }
+  .startup-descriptor { --crop-width: 902; margin-top: 8px; }
+  .startup-track {
+    position: absolute;
+    inset: 8px calc(100% + 13px) 46px auto;
+    width: 26px;
+    height: auto;
+    margin: 0;
+    writing-mode: vertical-lr;
+  }
+  .startup-reticle { translate: -50% 0; }
+  .startup-brand p { padding-right: 2px; }
+}
+
+@keyframes startup-gate-reveal {
+  from { transform: translate(var(--gate-start-x), var(--gate-start-y)); }
+  to { transform: translate(0, 0); }
+}
+@keyframes startup-track-reveal {
+  from { inline-size: 0; opacity: 0; }
+  20% { opacity: 1; }
+  to { inline-size: calc(100% - var(--reticle-size) - 5px); opacity: 1; }
+}
+@keyframes startup-reticle-lock {
+  from { opacity: 0; scale: 1.24; }
+  to { opacity: 1; scale: 1; }
+}
+@keyframes startup-exit {
+  from { opacity: 1; }
+  to { opacity: 0; visibility: hidden; }
+}
+@media (prefers-reduced-motion: reduce), print {
+  .sitetrack-startup { display: none; }
+}
