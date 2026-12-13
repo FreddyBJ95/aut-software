@@ -35,6 +35,7 @@ test('the installed worker serves the canonical document and rejects uncached or
   assert.equal(cached.size, 12);
   assert(cached.has(scope));
   assert(cached.has(scope + 'startup.js'));
+  assert(cached.has(scope + 'app.webmanifest?v=2'));
   assert(cached.has(scope + 'icons/bechgate-mark.png'));
   assert(!cached.has(scope + 'index.html'));
 
