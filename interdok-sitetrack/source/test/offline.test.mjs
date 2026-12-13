@@ -3,6 +3,11 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 
+test('the GitHub Pages manifest has a stable app identity distinct from the origin', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../app.webmanifest', import.meta.url), 'utf8'));
+  assert.equal(new URL(manifest.id, 'https://example.test/').pathname, '/aut-software/interdok-sitetrack');
+});
+
 test('the installed worker serves the canonical document and rejects uncached or non-app requests', async () => {
   const scope = 'https://example.test/sitetrack/';
   const listeners = new Map();
