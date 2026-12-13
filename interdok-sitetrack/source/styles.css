@@ -127,6 +127,7 @@ h2 { font-size: 1rem; line-height: 1.3; }
 .device-note, .help { color: var(--muted); font-size: .875rem; }
 .device-note { margin-block-start: 13px; }
 .notice { margin-block-end: 10px; padding: 9px 12px; border: 1px solid #becdf0; border-radius: var(--radius); background: var(--blue-soft); }
+.app-update:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .notice.error, .inline-status.error, #form-error, #import-error, #new-tag-error { color: var(--error); }
 
 .round-header, .detail-header { margin-block-end: 12px; padding: 13px; border-inline-start: 3px solid var(--accent); }

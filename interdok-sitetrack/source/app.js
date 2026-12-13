@@ -1,7 +1,7 @@
 import {
   addSurveyTag, createSurvey, listSurveys, loadRecords, MAX_IMPORT_BYTES, MAX_PHOTOS_PER_TAG,
   parseTagExport, saveRecord, SiteTrackError
-} from './storage.js?v=3';
+} from './storage.js?v=4';
 
 const $ = id => document.getElementById(id);
 const fieldNames = ['floor', 'column', 'nearby', 'location'];
@@ -566,5 +566,22 @@ async function startApp() {
     message('notice', errorText(error, 'Lokal lagring kunne ikke åbnes i denne browser.'), true);
   }
 }
+
+if (navigator.serviceWorker) {
+  const worker = navigator.serviceWorker;
+  let controller = worker.controller;
+  worker.addEventListener('controllerchange', () => {
+    const next = worker.controller;
+    if (controller && next && next !== controller) $('app-update').hidden = false;
+    controller = next;
+  });
+}
+$('reload-app').addEventListener('click', () => {
+  if (dirty || readingPhotos || saving || preparingImport || creating || addingTag || document.querySelector('dialog[open]')) {
+    $('app-update-message').textContent = 'Afslut eller gem dine ændringer, før du genindlæser.';
+    return;
+  }
+  window.location.reload();
+});
 
 startApp();

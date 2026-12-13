@@ -1,21 +1,21 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `interdok-sitetrack:${scope.pathname}:`;
-const cacheName = `${cachePrefix}7`;
+const cacheName = `${cachePrefix}8`;
 const indexPage = new URL('index.html', scope);
-const appShell = new URL('./?v=3', scope).href;
+const appShell = new URL('./?v=4', scope).href;
 const assets = new Set([
   appShell,
-  'styles.css?v=3',
-  'app.js?v=3',
-  'storage.js?v=3',
+  'styles.css?v=4',
+  'app.js?v=4',
+  'storage.js?v=4',
   'startup.css',
   'startup.js',
-  'app.webmanifest?v=3',
+  'app.webmanifest?v=4',
   'icons/bechgate-mark.png',
-  'icons/sitetrack-192.png',
-  'icons/sitetrack-512.png',
-  'icons/sitetrack-maskable-512.png',
-  'icons/sitetrack-apple.png'
+  'icons/sitetrack-192-v2.png',
+  'icons/sitetrack-512-v2.png',
+  'icons/sitetrack-maskable-512-v2.png',
+  'icons/sitetrack-apple-v2.png'
 ].map(path => new URL(path, scope).href));
 
 self.addEventListener('install', event => {

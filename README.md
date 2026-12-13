@@ -10,7 +10,7 @@ Noter og små værktøjer til automatikteknikeruddannelsen i Norge. Repoet er by
 | [Anlægslog (Anlægsgennemgang)](./gennemgang/) | Registrér fejl med billeder, før intern historik, og overfør projekter mellem enheder | <https://freddybj95.github.io/aut-software/gennemgang/> |
 | [Instrumentværktøj](./instrumentvaerktoj/) | Pt100/Pt1000, signaler, niveau, tryk, afvigelse og Ohms lov | <https://freddybj95.github.io/aut-software/instrumentvaerktoj/> |
 | [TraceDok](./tracedok/) | Målejournal, pH-prøver, transmitterjustering og kunderapporter | <https://freddybj95.github.io/aut-software/tracedok/> |
-| [InterDok SiteTrack](./interdok-sitetrack/) | Placeringer og billeder af tags fra InterDok på anlægsrundgangen | <https://freddybj95.github.io/aut-software/interdok-sitetrack/> |
+| [InterDok SiteTrack](./interdok-sitetrack/) | Placeringer og billeder af tags fra InterDok på anlægsrundgangen | <https://freddybj95.github.io/aut-software/interdok-sitetrack/source/> |
 
 ## Struktur
 

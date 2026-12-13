@@ -33,12 +33,12 @@ test('the installed worker serves the canonical document and rejects uncached or
   listeners.get('install')({waitUntil: task => { precache = task; }});
   await precache;
   assert.equal(cached.size, 12);
-  assert(cached.has(scope + '?v=3'));
-  assert(cached.has(scope + 'app.webmanifest?v=3'));
-  assert(cached.has(scope + 'storage.js?v=3'));
+  assert(cached.has(scope + '?v=4'));
+  assert(cached.has(scope + 'app.webmanifest?v=4'));
+  assert(cached.has(scope + 'storage.js?v=4'));
   assert(cached.has(scope + 'startup.js'));
   assert(cached.has(scope + 'icons/bechgate-mark.png'));
-  assert(cached.has(scope + 'icons/sitetrack-apple.png'));
+  assert(cached.has(scope + 'icons/sitetrack-apple-v2.png'));
   assert(!cached.has(scope + 'index.html'));
 
   function request(url, mode = 'navigate', method = 'GET') {
@@ -50,16 +50,16 @@ test('the installed worker serves the canonical document and rejects uncached or
     return response;
   }
   for (const path of ['', 'index.html', '?from=homescreen']) {
-    assert.equal(await (await request(scope + path)).text(), scope + '?v=3');
+    assert.equal(await (await request(scope + path)).text(), scope + '?v=4');
   }
   for (const [url, mode, method] of [
     [scope + 'private-tags.json', 'same-origin', 'GET'],
     [scope + 'app.js?unknown', 'same-origin', 'GET'],
-    [scope + 'app.js?v=3', 'same-origin', 'POST'],
+    [scope + 'app.js?v=4', 'same-origin', 'POST'],
     ['https://example.org/', 'cors', 'GET']
   ]) {
     assert.equal((await request(url, mode, method)).type, 'error');
   }
-  cached.delete(scope + 'app.js?v=3');
-  assert.equal((await request(scope + 'app.js?v=3', 'same-origin')).type, 'error');
+  cached.delete(scope + 'app.js?v=4');
+  assert.equal((await request(scope + 'app.js?v=4', 'same-origin')).type, 'error');
 });
