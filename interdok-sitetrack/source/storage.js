@@ -32,21 +32,25 @@ export function tagKey(kind, tag) {
   return `${kind}:${tag.trim().toLowerCase()}`;
 }
 
-function readTags(values) {
+function readTag(value, code) {
+  const { kind, tag: rawTag, description: rawDescription = '' } = readObject(value, code);
+  if (kind !== 'input' && kind !== 'output') throw new SiteTrackError(code);
+  const tag = readText(rawTag, maxTagLength, code, true);
+  const description = readText(rawDescription, 8192, code);
+  return { kind, tag, description, key: tagKey(kind, tag) };
+}
+
+function readTags(values, { allowEmpty = false } = {}) {
   const code = 'invalid-import';
   if (!Array.isArray(values)) throw new SiteTrackError(code);
-  if (!values.length) throw new SiteTrackError('empty-tags');
+  if (!allowEmpty && !values.length) throw new SiteTrackError('empty-tags');
   if (values.length > maxTags) throw new SiteTrackError('too-many-tags');
   const keys = new Set();
   return values.map(value => {
-    const { kind, tag: rawTag, description: rawDescription = '' } = readObject(value, code);
-    if (kind !== 'input' && kind !== 'output') throw new SiteTrackError(code);
-    const tag = readText(rawTag, maxTagLength, code, true);
-    const description = readText(rawDescription, 8192, code);
-    const key = tagKey(kind, tag);
-    if (keys.has(key)) throw new SiteTrackError('duplicate-tag');
-    keys.add(key);
-    return { kind, tag, description, key };
+    const tag = readTag(value, code);
+    if (keys.has(tag.key)) throw new SiteTrackError('duplicate-tag');
+    keys.add(tag.key);
+    return tag;
   });
 }
 
@@ -136,10 +140,10 @@ export async function listSurveys() {
   });
 }
 
-export async function createSurvey(name, tags) {
+export async function createSurvey(name, tags = []) {
   const survey = {
     name: readText(name, 120, 'invalid-survey', true),
-    tags: readTags(tags),
+    tags: readTags(tags, { allowEmpty: true }),
     id: globalThis.crypto.randomUUID(),
     createdAt: new Date().toISOString()
   };
@@ -151,6 +155,24 @@ export async function createSurvey(name, tags) {
 
 function surveyKey(surveyId) {
   return readText(surveyId, 120, 'invalid-survey', true);
+}
+
+export async function addSurveyTag(surveyId, value) {
+  const id = surveyKey(surveyId);
+  const tag = readTag(value, 'invalid-tag');
+  return transact(['surveys'], 'readwrite', (transaction, setResult, abort) => {
+    const store = transaction.objectStore('surveys');
+    const request = store.get(id);
+    request.onsuccess = () => {
+      if (!request.result) return abort('missing-survey');
+      const { tags } = request.result;
+      if (tags.some(existing => existing.key === tag.key)) return abort('duplicate-tag');
+      if (tags.length >= maxTags) return abort('too-many-tags');
+      const survey = { ...request.result, tags: [...tags, tag] };
+      store.put(survey);
+      setResult({ survey, tag });
+    };
+  });
 }
 
 export async function loadRecords(surveyId) {

@@ -9,20 +9,20 @@
   <meta name="apple-mobile-web-app-title" content="SiteTrack">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
   <title>InterDok SiteTrack</title>
-  <link rel="manifest" href="./app.webmanifest?v=2">
-  <link rel="icon" href="./icons/icon-192.png" type="image/png">
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="manifest" href="./app.webmanifest?v=3">
+  <link rel="icon" href="./icons/sitetrack-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="./icons/sitetrack-apple.png" sizes="180x180">
   <link rel="preload" href="./icons/bechgate-mark.png" as="image" media="(prefers-reduced-motion: no-preference)">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=3">
   <link rel="stylesheet" href="./startup.css">
   <script src="./startup.js" defer></script>
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=3"></script>
 </head>
 <body>
   <header class="app-header">
     <div class="header-inner">
       <div class="brand">
-        <img src="./icons/icon-192.png" alt="" width="38" height="38">
+        <img src="./icons/sitetrack-192.png" alt="" width="38" height="38">
         <strong>Inter<span>Dok</span><small>SiteTrack</small></strong>
       </div>
       <span class="header-track" aria-hidden="true"></span>
@@ -33,11 +33,14 @@
     <section id="home" aria-labelledby="home-title">
       <div class="page-heading">
         <h1 id="home-title" tabindex="-1">Rundgange</h1>
-        <div id="home-import"><button id="import" type="button" class="button primary" disabled>Importér tagliste</button></div>
+        <div class="heading-actions">
+          <button id="new-round" type="button" class="button" disabled>Ny rundgang</button>
+          <div id="home-import"><button id="import" type="button" class="button primary" disabled>Importér tagliste</button></div>
+        </div>
         <input id="tag-file" type="file" accept=".json,application/json" hidden disabled>
       </div>
       <div id="empty-home" class="panel empty" hidden>
-        <h2>Start en rundgang</h2>
+        <h2>Importér tags fra InterDok</h2>
         <ol class="transfer-steps">
           <li><strong>På pc’en</strong><span>Vælg <b>Eksportér tags til SiteTrack</b> under <b>Testplan → Mere</b> i InterDok.</span></li>
           <li><strong>På telefonen</strong><span>Overfør JSON-filen til telefonen, og vælg den her.</span></li>
@@ -50,13 +53,17 @@
     <section id="round" aria-labelledby="round-title" hidden>
       <button id="back-home" type="button" class="button back">Til rundgange</button>
       <div class="panel round-header">
-        <h1 id="round-title" tabindex="-1"></h1>
-        <div class="coverage">
+        <div class="round-heading">
+          <h1 id="round-title" tabindex="-1"></h1>
+          <button id="new-tag" type="button" class="button primary" disabled>Nyt tag</button>
+        </div>
+        <div id="coverage" class="coverage">
           <label for="coverage-value"><span>Registrerede placeringer</span><strong id="coverage-label"></strong></label>
           <progress id="coverage-value" value="0" max="1"></progress>
         </div>
       </div>
-      <div class="panel tag-browser">
+      <p id="empty-round" class="panel list-empty" hidden>Rundgangen har ingen tags endnu. Brug Nyt tag til at tilføje en indgang eller udgang.</p>
+      <div id="tag-browser" class="panel tag-browser">
         <div class="tag-tools">
           <label class="search"><span class="sr-only">Søg i taglisten</span>
             <span class="search-icon" aria-hidden="true"></span>
@@ -130,12 +137,25 @@
   <dialog id="import-dialog" aria-labelledby="import-title">
     <form id="import-form">
       <h2 id="import-title">Ny rundgang</h2>
-      <div class="import-file-summary"><strong id="import-filename"></strong><p id="import-summary"></p></div>
+      <div id="import-file" class="import-file-summary" hidden><strong id="import-filename"></strong><p id="import-summary"></p></div>
       <label>Navn på rundgang<input id="round-name" name="name" maxlength="120" placeholder="Fx Område 2" autocomplete="off" required></label>
       <p id="import-error" role="alert" hidden></p>
       <div class="dialog-footer">
         <button id="cancel-import" type="button" class="button">Annullér</button>
         <button id="confirm-import" type="submit" class="button primary">Opret rundgang</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="new-tag-dialog" aria-labelledby="new-tag-title">
+    <form id="new-tag-form">
+      <h2 id="new-tag-title">Nyt tag</h2>
+      <label>Tag<input name="tag" maxlength="512" placeholder="Fx TT-101" autocomplete="off" autocapitalize="characters" required autofocus></label>
+      <label>Tagtype<select name="kind"><option value="input">Indgang</option><option value="output">Udgang</option></select></label>
+      <label>Beskrivelse (valgfri)<textarea name="description" maxlength="8192" rows="2"></textarea></label>
+      <p id="new-tag-error" role="alert" hidden></p>
+      <div class="dialog-footer">
+        <button id="cancel-new-tag" type="button" class="button">Annullér</button>
+        <button id="confirm-new-tag" type="submit" class="button primary">Tilføj tag</button>
       </div>
     </form>
   </dialog>

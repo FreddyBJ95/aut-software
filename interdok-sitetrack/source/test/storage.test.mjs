@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MAX_IMPORT_BYTES, parseTagExport, tagKey } from '../storage.js';
+import { addSurveyTag, MAX_IMPORT_BYTES, parseTagExport, tagKey } from '../storage.js';
 
 const pack = (tags, more) => JSON.stringify({ format: 'interdok-sitetrack', version: 1, tags, ...more });
 
@@ -33,4 +33,10 @@ test('rejects an empty export and validates the format, version, and tag fields'
   assert.throws(() => parseTagExport(pack([{ kind: 'input', tag: ' ' }])), { code: 'invalid-import' });
   assert.throws(() => parseTagExport(pack([{ kind: 'input', tag: 'X', description: {} }])), { code: 'invalid-import' });
   assert.throws(() => parseTagExport('ø'.repeat(MAX_IMPORT_BYTES / 2 + 1)), { code: 'file-too-large' });
+});
+
+test('rejects invalid manual tags before touching storage', async () => {
+  for (const tag of [{ kind: 'sequence', tag: 'X' }, { kind: 'input', tag: ' ' }, { kind: 'output', tag: 'X', description: {} }]) {
+    await assert.rejects(addSurveyTag('round-1', tag), { code: 'invalid-tag' });
+  }
 });

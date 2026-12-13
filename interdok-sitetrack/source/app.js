@@ -1,13 +1,16 @@
 import {
-  createSurvey, listSurveys, loadRecords, MAX_IMPORT_BYTES, MAX_PHOTOS_PER_TAG,
+  addSurveyTag, createSurvey, listSurveys, loadRecords, MAX_IMPORT_BYTES, MAX_PHOTOS_PER_TAG,
   parseTagExport, saveRecord, SiteTrackError
-} from './storage.js';
+} from './storage.js?v=3';
 
 const $ = id => document.getElementById(id);
 const fieldNames = ['floor', 'column', 'nearby', 'location'];
 const pageSize = 120;
 const dateFormat = new Intl.DateTimeFormat('da', { dateStyle: 'medium' });
 const form = $('record-form');
+const newTagForm = $('new-tag-form');
+const newTagDialog = $('new-tag-dialog');
+const roundDialog = $('import-dialog');
 const field = name => form.elements.namedItem(name);
 const kindName = kind => kind === 'input' ? 'Indgang' : 'Udgang';
 const panels = { home: 'home-title', round: 'round-title', tag: 'tag-title' };
@@ -37,6 +40,7 @@ let readingPhotos = false;
 let saving = false;
 let preparingImport = false;
 let creating = false;
+let addingTag = false;
 let pendingTags;
 let roundRequest = 0;
 let listScroll = 0;
@@ -112,6 +116,12 @@ function renderRound() {
     input: survey.tags.filter(tag => tag.kind === 'input').length
   };
   count.output = count.all - count.input;
+  const empty = !count.all;
+  $('coverage')?.toggleAttribute('hidden', empty);
+  $('empty-round')?.toggleAttribute('hidden', !empty);
+  $('tag-browser')?.toggleAttribute('hidden', empty);
+  $('new-tag')?.removeAttribute('disabled');
+  if (empty) return;
   for (const span of document.querySelectorAll('[data-count]')) span.textContent = count[span.dataset.count];
   const located = survey.tags.filter(tag => hasLocation(records.get(tag.key))).length;
   $('coverage-label').textContent = located + ' / ' + count.all;
@@ -165,6 +175,21 @@ function resetTagFilters() {
   $('tag-search').value = '';
   $('unlocated').checked = false;
   selectTagFilter('all');
+}
+
+function openRoundDialog(tags, fileName = '') {
+  pendingTags = tags;
+  $('import-file')?.toggleAttribute('hidden', !fileName);
+  $('import-filename').textContent = fileName;
+  const inputCount = tags.filter(tag => tag.kind === 'input').length;
+  const outputCount = tags.length - inputCount;
+  $('import-summary').textContent = inputCount + ' ' + (inputCount === 1 ? 'indgang' : 'indgange') +
+    ' · ' + outputCount + ' ' + (outputCount === 1 ? 'udgang' : 'udgange');
+  const proposed = fileName.replace(/\.json$/i, '').replace(/^interdok-sitetrack[-_]?/i, '');
+  $('round-name').value = !proposed || /^\d{4}-\d\d-\d\d$/.test(proposed) ? '' : proposed.slice(0, 120);
+  message('import-error');
+  roundDialog.showModal();
+  $('round-name').focus();
 }
 
 async function openRound(item) {
@@ -283,28 +308,20 @@ function returnToList() {
 }
 
 async function prepareImport(file) {
-  if (preparingImport || $('tag-file').disabled) return;
+  if (preparingImport || roundDialog.open || $('tag-file').disabled) return;
   preparingImport = true;
   $('import').disabled = true;
+  $('new-round')?.setAttribute('disabled', '');
   message('notice');
   try {
     if (file.size > MAX_IMPORT_BYTES) throw new SiteTrackError('file-too-large');
-    pendingTags = parseTagExport(await file.text());
-    $('import-filename').textContent = file.name;
-    const inputCount = pendingTags.filter(tag => tag.kind === 'input').length;
-    const outputCount = pendingTags.length - inputCount;
-    $('import-summary').textContent = inputCount + ' ' + (inputCount === 1 ? 'indgang' : 'indgange') +
-      ' · ' + outputCount + ' ' + (outputCount === 1 ? 'udgang' : 'udgange');
-    const proposed = file.name.replace(/\.json$/i, '').replace(/^interdok-sitetrack[-_]?/i, '');
-    $('round-name').value = !proposed || /^\d{4}-\d\d-\d\d$/.test(proposed) ? '' : proposed.slice(0, 120);
-    message('import-error');
-    $('import-dialog').showModal();
-    $('round-name').focus();
+    openRoundDialog(parseTagExport(await file.text()), file.name);
   } catch (error) {
     message('notice', errorText(error, importErrors['false-file']), true);
   } finally {
     preparingImport = false;
     $('import').disabled = false;
+    $('new-round')?.removeAttribute('disabled');
   }
 }
 
@@ -355,14 +372,17 @@ async function addPhotos(files) {
 }
 
 $('import').addEventListener('click', () => $('tag-file').click());
+$('new-round')?.addEventListener('click', () => {
+  if (!preparingImport && !roundDialog.open) openRoundDialog([]);
+});
 $('tag-file').addEventListener('change', event => {
   const file = event.target.files[0];
   event.target.value = '';
   if (file) prepareImport(file);
 });
-$('cancel-import').addEventListener('click', () => $('import-dialog').close());
-$('import-dialog').addEventListener('cancel', event => { if (creating) event.preventDefault(); });
-$('import-dialog').addEventListener('close', () => { pendingTags = undefined; });
+$('cancel-import').addEventListener('click', () => roundDialog.close());
+roundDialog.addEventListener('cancel', event => { if (creating) event.preventDefault(); });
+roundDialog.addEventListener('close', () => { if (!roundDialog.open) pendingTags = undefined; });
 $('import-form').addEventListener('submit', async event => {
   event.preventDefault();
   if (creating || !pendingTags) return;
@@ -372,14 +392,48 @@ $('import-form').addEventListener('submit', async event => {
     const item = await createSurvey($('round-name').value, pendingTags);
     surveys.unshift(item);
     renderHome();
-    $('import-dialog').close();
+    roundDialog.close();
     await openRound(item);
     navigator.storage?.persist?.().catch(() => {});
   } catch (error) {
-    message('import-error', errorText(error, 'Taglisten kunne ikke gemmes.'), true);
+    message('import-error', errorText(error, 'Rundgangen kunne ikke gemmes.'), true);
   } finally {
     creating = false;
     $('cancel-import').disabled = $('confirm-import').disabled = false;
+  }
+});
+$('new-tag')?.addEventListener('click', () => {
+  newTagForm.reset();
+  message('new-tag-error');
+  newTagDialog.showModal();
+});
+$('cancel-new-tag')?.addEventListener('click', () => newTagDialog.close());
+newTagDialog?.addEventListener('cancel', event => { if (addingTag) event.preventDefault(); });
+newTagForm?.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (view !== 'round' || addingTag) return;
+  addingTag = true;
+  $('cancel-new-tag').disabled = $('confirm-new-tag').disabled = true;
+  message('new-tag-error');
+  try {
+    const draft = Object.fromEntries(new FormData(newTagForm));
+    const result = await addSurveyTag(survey.id, draft);
+    survey = result.survey;
+    surveys = surveys.map(item => item.id === survey.id ? survey : item);
+    renderHome();
+    resetTagFilters();
+    newTagDialog.close();
+    openTag(result.tag);
+  } catch (error) {
+    const feedback = {
+      'duplicate-tag': 'Der findes allerede et tag med dette navn og denne type i rundgangen.',
+      'invalid-tag': 'Indtast et gyldigt tag, og vælg en tagtype.',
+      'too-many-tags': 'Rundgangen kan højst indeholde 15.000 tags.'
+    };
+    message('new-tag-error', feedback[error.code] ?? errorText(error, 'Tagget kunne ikke gemmes.'), true);
+  } finally {
+    addingTag = false;
+    $('cancel-new-tag').disabled = $('confirm-new-tag').disabled = false;
   }
 });
 $('back-home').addEventListener('click', () => {
@@ -507,6 +561,7 @@ async function startApp() {
     renderHome();
     message('notice');
     $('import').disabled = $('tag-file').disabled = false;
+    $('new-round')?.removeAttribute('disabled');
   } catch (error) {
     message('notice', errorText(error, 'Lokal lagring kunne ikke åbnes i denne browser.'), true);
   }
