@@ -1,17 +1,18 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = 'interlock-test-simulator:' + scope.href + ':';
-const release = 27;
+const release = 28;
 const cacheName = cachePrefix + 'retirement-v' + release;
 const entry = new URL('index.html', scope);
 const launcher = new URL('opdater.html', scope);
 const assets = [
   entry.href,
   launcher.href,
-  ...['retirement.css', 'retirement.js', 'manifest.webmanifest', 'icons/apple-touch-icon.png',
+  ...['retirement.css', 'retirement.js', 'startup.js', 'icons/bechgate-mark.png', 'manifest.webmanifest', 'icons/apple-touch-icon.png',
     'icons/icon-192.png', 'icons/icon-512.png'].map(path => new URL(path, scope).href)
 ];
 const assetUrls = new Set(assets);
 const legacyCaches = new Set([
+  cachePrefix + 'retirement-v27',
   ...Array.from({length: 5}, (_, index) => 'interlock-v' + (index + 1)),
   ...Array.from({length: release - 5}, (_, index) => cachePrefix + 'v' + (index + 5))
 ]);

@@ -7,9 +7,8 @@ const exports = [
 const translations = {
   da: {
     language: 'Sprog',
-    title: 'InterDok er flyttet',
-    invitation: 'InterDok ligger nu hos BechGate. Adgang kræver en invitation.',
-    open: 'Åbn InterDok hos BechGate',
+    title: 'InterDok',
+    invitation: 'Kontakt Frederik Brøbech Jensen, hvis du vil have adgang til InterDok.',
     exportHeading: 'Gem dine lokale data',
     exportHelp: 'Hent dine JSON-filer fra denne side, og importér dem i den nye app. Brug den gamle installerede app til eksport, hvis det var dér, du gemte dine tests.',
     exportPlan: 'Eksportér testplan som JSON',
@@ -20,9 +19,8 @@ const translations = {
   },
   no: {
     language: 'Språk',
-    title: 'InterDok har flyttet',
-    invitation: 'InterDok ligger nå hos BechGate. Tilgang krever en invitasjon.',
-    open: 'Åpne InterDok hos BechGate',
+    title: 'InterDok',
+    invitation: 'Kontakt Frederik Brøbech Jensen hvis du ønsker tilgang til InterDok.',
     exportHeading: 'Lagre de lokale dataene dine',
     exportHelp: 'Last ned JSON-filene dine her og importer dem i den nye appen. Eksporter fra den gamle installerte appen hvis du lagret testene der.',
     exportPlan: 'Eksporter testplan som JSON',
@@ -33,9 +31,8 @@ const translations = {
   },
   en: {
     language: 'Language',
-    title: 'InterDok has moved',
-    invitation: 'InterDok is now hosted by BechGate. Access requires an invitation.',
-    open: 'Open InterDok at BechGate',
+    title: 'InterDok',
+    invitation: 'Contact Frederik Brøbech Jensen to get access to InterDok.',
     exportHeading: 'Save your local data',
     exportHelp: 'Download your JSON files here and import them into the new app. If you saved your tests in the old installed app, export them from there.',
     exportPlan: 'Export test plan as JSON',

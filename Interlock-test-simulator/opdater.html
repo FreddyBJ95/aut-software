@@ -8,9 +8,22 @@
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="stylesheet" href="./retirement.css">
   <script type="module" src="./retirement.js"></script>
-  <title>InterDok er flyttet · eksport</title>
+  <title>InterDok · eksport</title>
 </head>
 <body>
+  <div id="startupScreen" class="startup-screen" role="status" lang="en" data-no-translate hidden>
+    <div class="startup-brand">
+      <div class="startup-logo" aria-hidden="true">
+        <div class="startup-logo-part startup-symbol"></div>
+        <div class="startup-logo-part startup-bech"></div>
+        <div class="startup-gate-mask"><div class="startup-logo-part startup-gate"></div></div>
+        <div class="startup-logo-part startup-descriptor"></div>
+      </div>
+      <div class="startup-matrix" aria-hidden="true"><div class="startup-matrix-trace"></div></div>
+      <p>A BechGate Software</p>
+    </div>
+  </div>
+  <script src="startup.js"></script>
   <main>
     <label class="language">
       <span data-copy="language">Sprog</span>
@@ -20,9 +33,8 @@
         <option lang="en" value="en">English</option>
       </select>
     </label>
-    <h1 data-copy="title">InterDok er flyttet</h1>
-    <p data-copy="invitation">InterDok ligger nu hos BechGate. Adgang kræver en invitation.</p>
-    <a class="button primary" href="https://interdok.bechgate.com/interdok/" rel="noreferrer" data-copy="open">Åbn InterDok hos BechGate</a>
+    <h1 data-copy="title">InterDok</h1>
+    <p data-copy="invitation">Kontakt Frederik Brøbech Jensen, hvis du vil have adgang til InterDok.</p>
     <section aria-labelledby="exportHeading">
       <h2 id="exportHeading" data-copy="exportHeading">Gem dine lokale data</h2>
       <p data-copy="exportHelp">Hent dine JSON-filer fra denne side, og importér dem i den nye app. Brug den gamle installerede app til eksport, hvis det var dér, du gemte dine tests.</p>

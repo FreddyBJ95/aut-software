@@ -5,9 +5,9 @@ import vm from 'node:vm';
 
 const scope = 'https://example.test/aut-software/Interlock-test-simulator/';
 const prefix = 'interlock-test-simulator:' + scope + ':';
-const cacheName = prefix + 'retirement-v27';
+const cacheName = prefix + 'retirement-v28';
 const assets = [
-  'index.html', 'opdater.html', 'retirement.css', 'retirement.js', 'manifest.webmanifest',
+  'index.html', 'opdater.html', 'retirement.css', 'retirement.js', 'startup.js', 'icons/bechgate-mark.png', 'manifest.webmanifest',
   'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 const source = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
@@ -64,8 +64,9 @@ function startWorker(cacheKeys = []) {
 
 test('retirement removes only the exact known Interlock caches on its own scope', async () => {
   const previous = [
+    prefix + 'retirement-v27',
     ...Array.from({length: 5}, (_, i) => 'interlock-v' + (i + 1)),
-    ...Array.from({length: 22}, (_, i) => prefix + 'v' + (i + 5))
+    ...Array.from({length: 23}, (_, i) => prefix + 'v' + (i + 5))
   ];
   const keep = [
     cacheName, 'pipe-bend-v45', 'aut-software-instrumentvaerktoj-v2', 'interlock-v50',
@@ -91,7 +92,9 @@ test('both retirement entry points and their UI are available offline', async ()
   for (const [route, expected] of [['?opened=pwa#test', 'index.html'], ['index.html', 'index.html'], ['opdater.html?old=25', 'opdater.html']]) {
     assert.equal((await worker.request(route, {mode: 'navigate'})).url, scope + expected);
     const page = readFileSync(new URL('../' + expected, import.meta.url), 'utf8');
-    assert.match(page, /href="https:\/\/interdok\.bechgate\.com\/interdok\/"/);
+    assert.match(page, /id="startupScreen"/);
+    assert.match(page, /Kontakt Frederik Brøbech Jensen/);
+    assert.doesNotMatch(page, /href="https:\/\/interdok\.bechgate\.com\/interdok\/"/);
     assert.match(page, /src="\.\/retirement\.js"/);
     assert.match(page, /id="exportPlan"/);
     assert.match(page, /id="exportStandalone"/);
@@ -118,5 +121,5 @@ test('legacy updaters can confirm the retirement worker release', () => {
     ports: [{postMessage(data) { answer = data; }}]
   });
   assert.equal(answer.app, 'interlock');
-  assert.equal(answer.release, 27);
+  assert.equal(answer.release, 28);
 });
