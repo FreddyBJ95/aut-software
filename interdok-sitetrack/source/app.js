@@ -1,9 +1,10 @@
-import { createDrawingEditor, markedImage } from './drawing.js?v=7';
+import { initSharing } from './sharing.js';
+import { createDrawingEditor, markedImage } from './drawing.js?v=8';
 import {
   fieldNames, hasLocation, registrationMode, sameTag,
   addSurveyTag, createSurvey, listSurveys, loadRecords, MAX_IMPORT_BYTES, MAX_PHOTOS_PER_TAG,
   parseTagExport, saveRecord, SiteTrackError, replaceTag, renameSurvey, makeBackup, readBackup
-} from './storage.js?v=7';
+} from './storage.js?v=8';
 
 const $ = id => document.getElementById(id);
 const savedDate = new Intl.DateTimeFormat('da', { dateStyle: 'medium', timeStyle: 'short' });
@@ -438,7 +439,7 @@ function returnToList() {
 async function prepareImport(file, restore = false) {
   if (preparingImport || roundDialog.open || $('tag-file').disabled) return;
   preparingImport = true;
-  $('restore').disabled = $('import').disabled = true;
+  $('receive').disabled = $('restore').disabled = $('import').disabled = true;
   $('new-round')?.setAttribute('disabled', '');
   message('notice');
   try {
@@ -453,7 +454,7 @@ async function prepareImport(file, restore = false) {
     message('notice', errorText(error, importErrors['false-file']), true);
   } finally {
     preparingImport = false;
-    $('restore').disabled = $('import').disabled = false;
+    $('receive').disabled = $('restore').disabled = $('import').disabled = false;
     $('new-round')?.removeAttribute('disabled');
   }
 }
@@ -798,7 +799,7 @@ async function startApp() {
     surveys = await listSurveys();
     renderHome();
     message('notice');
-    $('restore').disabled = $('import').disabled = $('tag-file').disabled = false;
+    $('receive').disabled = $('restore').disabled = $('import').disabled = $('tag-file').disabled = false;
     $('new-round')?.removeAttribute('disabled');
   } catch (error) {
     message('notice', errorText(error, 'Lokal lagring kunne ikke åbnes i denne browser.'), true);
@@ -847,6 +848,13 @@ document.addEventListener('keydown', event => {
     $('menu').querySelector('summary').focus();
   }
 });
+initSharing(
+  () => (view === 'round' || view === 'report') && !reportBusy && !preparingImport ? {survey, records} : null,
+  (backup, name) => {
+    openRoundDialog(backup.tags, name, backup);
+    $('import-title').textContent = 'Modtag projekt';
+  }
+);
 startApp();
 
 function clearReport() {

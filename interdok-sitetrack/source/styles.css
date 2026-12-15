@@ -277,6 +277,9 @@ input::placeholder, textarea::placeholder { color:var(--muted); opacity:1; }
 .list-empty { display: grid; justify-items: start; gap: 8px; padding: 15px; color: var(--muted); }
 .list-more { display: grid; justify-items: center; padding: 8px; border-block-start: 1px solid var(--row); }
 
+.detail-nav :is(#edit-record, #edit-tag) { min-width:102px; padding-inline:14px; gap:7px; }
+#edit-record::before { flex-shrink:0; }
+#share-round svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; }
 .detail-header .tag-context, #tag-description { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
 .tag-context { margin-block-end: 3px; }
 .detail-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
@@ -394,15 +397,17 @@ dialog form { display: grid; gap: 10px; }
 }
 @media (max-width: 460px) {
   .heading-actions:not(:empty) { flex:1 0 100%; }
+  #home-actions:has(> :only-child) { flex:0 1 auto; margin-left:auto; }
+  #home-actions:has(> :only-child) .button { padding-inline:14px; }
   .heading-actions .button { flex:1 1 auto; padding-inline:6px; }
   .start-body .button { width:100%; }
-  .detail-nav .button { font-size:.8125rem; padding-inline:5px; }
+  .detail-nav .button { font-size:.8125rem; }
 }
 @media (max-width: 365px) {
   :root { --pad:10px; }
   .brand strong { font-size:1.03rem; }
   .detail-nav { gap:3px; }
-  .detail-nav .button { padding-inline:2px; }
+  .detail-nav .back { padding-inline:0; }
   .photo-actions .button { padding-inline:7px; }
 }
 @media print {
@@ -563,3 +568,19 @@ body:has(#drawing-dialog[open]) { overflow:hidden; overscroll-behavior:none; }
 .preview .draw-actions { justify-content:center; border-top:1px solid var(--draw-line); border-bottom:0; }
 .preview #draw-stage { cursor:grab; }
 .preview #draw-stage:active { cursor:grabbing; }
+
+.transfer[open], .transfer :is(#send-first,#send-key,#send-actions,#receive-key) { display:grid; gap:12px; }
+.transfer { overflow-wrap:anywhere; font-size:.9375rem; }
+.transfer header, .transfer-actions { display:flex; gap:8px; align-items:center; justify-content:space-between; }
+.transfer header { padding-bottom:9px; border-bottom:1px solid var(--line); }
+.transfer h3 { font-size:.975rem; margin:2px 0 0; color:var(--accent); }
+.transfer-actions { flex-wrap:wrap; }
+.transfer-actions .button { flex:1 1 auto; text-decoration:none; }
+.transfer summary { min-height:44px; padding:11px 0; font-size:.875rem; font-weight:650; color:var(--accent); }
+.transfer code { display:block; padding:9px; text-align:center; background:var(--soft); font-size:1.025rem; }
+#transfer-qr, #qr-camera { display:block; margin:auto; width:min(100%, 290px, 45vh); height:auto; aspect-ratio:1; background:#fff; }
+#transfer-qr { image-rendering:pixelated; }
+#qr-camera { object-fit:cover; background:#111; }
+#send-status, #receive-status, #receive-file-label { font-size:.9rem; }
+#send-id { text-align:center; font-variant-numeric:tabular-nums; }
+@media print { .transfer[open] { display:none !important; } }

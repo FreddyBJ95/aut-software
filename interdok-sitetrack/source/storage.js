@@ -1,4 +1,4 @@
-import { validDrawing } from './drawing.js?v=7';
+import { validDrawing } from './drawing.js?v=8';
 
 const databaseName = 'interdok-sitetrack';
 const databaseVersion = 1;

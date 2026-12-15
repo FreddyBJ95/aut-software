@@ -32,12 +32,15 @@ test('the installed worker serves the canonical document and rejects uncached or
   let precache;
   listeners.get('install')({waitUntil: task => { precache = task; }});
   await precache;
-  assert.equal(cached.size, 14);
-  assert(cached.has(scope + '?v=7'));
-  assert(cached.has(scope + 'app.webmanifest?v=7'));
-  assert(cached.has(scope + 'storage.js?v=7'));
+  assert.equal(cached.size, 19);
+  assert(cached.has(scope + '?v=8'));
+  assert(cached.has(scope + 'app.webmanifest?v=8'));
+  assert(cached.has(scope + 'storage.js?v=8'));
+  for (const path of ['sharing.js', 'transfer.js', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt']) {
+    assert(cached.has(scope + path));
+  }
   assert(cached.has(scope + 'startup.js'));
-  assert(cached.has(scope + 'drawing.js?v=7'));
+  assert(cached.has(scope + 'drawing.js?v=8'));
   assert(cached.has(scope + 'startup-sitetrack.webp'));
   assert(cached.has(scope + 'icons/bechgate-mark.png'));
   assert(cached.has(scope + 'icons/sitetrack-apple-v2.png'));
@@ -52,18 +55,18 @@ test('the installed worker serves the canonical document and rejects uncached or
     return response;
   }
   for (const path of ['', 'index.html', '?from=homescreen', '?intro=1']) {
-    assert.equal(await (await request(scope + path)).text(), scope + '?v=7');
+    assert.equal(await (await request(scope + path)).text(), scope + '?v=8');
   }
   const photo = scope + 'startup-sitetrack.webp';
   assert.equal(await (await request(photo, 'no-cors')).text(), photo);
   for (const [url, mode, method] of [
     [scope + 'private-tags.json', 'same-origin', 'GET'],
     [scope + 'app.js?unknown', 'same-origin', 'GET'],
-    [scope + 'app.js?v=7', 'same-origin', 'POST'],
+    [scope + 'app.js?v=8', 'same-origin', 'POST'],
     ['https://example.org/', 'cors', 'GET']
   ]) {
     assert.equal((await request(url, mode, method)).type, 'error');
   }
-  cached.delete(scope + 'app.js?v=7');
-  assert.equal((await request(scope + 'app.js?v=7', 'same-origin')).type, 'error');
+  cached.delete(scope + 'app.js?v=8');
+  assert.equal((await request(scope + 'app.js?v=8', 'same-origin')).type, 'error');
 });
