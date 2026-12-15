@@ -1,11 +1,11 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `interdok-sitetrack:${scope.pathname}:`;
-const cacheName = `${cachePrefix}13`;
+const cacheName = `${cachePrefix}14`;
 const indexPage = new URL('index.html', scope);
-const appShell = new URL('./?v=8', scope).href;
+const appShell = new URL('./?v=9', scope).href;
 const assets = new Set([
   appShell,
-  'styles.css?v=8',
+  'styles.css?v=9',
   'app.js?v=8',
   'storage.js?v=8',
   'sharing.js', 'transfer.js', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt',

@@ -33,7 +33,10 @@ test('the installed worker serves the canonical document and rejects uncached or
   listeners.get('install')({waitUntil: task => { precache = task; }});
   await precache;
   assert.equal(cached.size, 19);
-  assert(cached.has(scope + '?v=8'));
+  assert(cached.has(scope + '?v=9'));
+  const page = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const stylesheet = page.match(/href="(\.\/styles\.css\?v=\d+)"/)[1];
+  assert(cached.has(new URL(stylesheet, scope).href), 'offline cache must contain the stylesheet linked by the app');
   assert(cached.has(scope + 'app.webmanifest?v=8'));
   assert(cached.has(scope + 'storage.js?v=8'));
   for (const path of ['sharing.js', 'transfer.js', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt']) {
@@ -55,7 +58,7 @@ test('the installed worker serves the canonical document and rejects uncached or
     return response;
   }
   for (const path of ['', 'index.html', '?from=homescreen', '?intro=1']) {
-    assert.equal(await (await request(scope + path)).text(), scope + '?v=8');
+    assert.equal(await (await request(scope + path)).text(), scope + '?v=9');
   }
   const photo = scope + 'startup-sitetrack.webp';
   assert.equal(await (await request(photo, 'no-cors')).text(), photo);
