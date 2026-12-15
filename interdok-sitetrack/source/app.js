@@ -1,10 +1,13 @@
-import { initSharing } from './sharing.js?v=10';
+import { checkPictures, displayPhoto } from './photos.js?v=11';
+import { initTeam } from './team.js?v=11';
+import { describeProject } from './combine.js?v=11';
+import { initSharing } from './sharing.js?v=11';
 import { createDrawingEditor, markedImage } from './drawing.js?v=8';
 import {
   fieldNames, hasLocation, registrationMode, sameTag,
-  addSurveyTag, createSurvey, listSurveys, loadRecords, MAX_IMPORT_BYTES, MAX_PHOTOS_PER_TAG,
+  addSurveyTag, createSurvey, listSurveys, loadSurvey, projectIdentity, updateTrash, MAX_IMPORT_BYTES, MAX_PHOTOS_PER_TAG,
   parseTagExport, saveRecord, SiteTrackError, replaceTag, renameSurvey, makeBackup, readBackup
-} from './storage.js?v=8';
+} from './storage.js?v=11';
 
 const $ = id => document.getElementById(id);
 const savedDate = new Intl.DateTimeFormat('da', { dateStyle: 'medium', timeStyle: 'short' });
@@ -19,9 +22,13 @@ const field = name => form.elements.namedItem(name);
 const kindName = kind => kind === 'input' ? 'Indgang' : 'Udgang';
 const panels = { home: 'home-title', round: 'round-title', tag: 'tag-title', report: 'report-title' };
 const importErrors = {
+  'invalid-photo': 'Et billede kunne ikke åbnes. Behold originalen, og send projektet igen.',
+  'missing-choice': 'Vælg, hvad der skal med for hvert tag.',
   'invalid-backup': 'Kunne ikke læse sikkerhedskopien. Vælg en komplet .sitetrack-fil.',
   'backup-size': 'Rundgangen indeholder for meget tekst til én sikkerhedskopi.',
   'stale-record': 'Tagget er ændret i et andet vindue. Dine ændringer er ikke gemt. Genindlæs appen for at se den nyeste registrering.',
+  'missing-survey': 'Projektet er flyttet eller slettet. Tjek Papirkurv i menuen.',
+  'stale-survey': 'Projektet er ændret i et andet vindue. Åbn listen igen.',
   'missing-tag': 'Tagget er ændret. Åbn rundgangen igen.',
   'false-file': 'Filen kunne ikke læses. Vælg den igen fra Filer.',
   'file-too-large': 'Filen er for stor. Vælg en SiteTrack-tagliste på højst 10 MB.',
@@ -84,6 +91,7 @@ function errorText(error, fallback) {
 function showPanel(id, focus = true) {
   if (view === 'report' && id !== view) clearReport();
   view = id;
+  $('trash-project').hidden = id === 'home' || !survey;
   for (const tab of document.querySelectorAll('[data-view]')) {
     tab.disabled = tab.dataset.view !== 'home' && !survey;
     if (tab.dataset.view === (view === 'tag' ? 'round' : view)) tab.setAttribute('aria-current', 'page');
@@ -138,8 +146,169 @@ function renderHome() {
   $('new-round').classList.toggle('primary', !!surveys.length);
 }
 
+const trashDialog = $('trash-dialog');
+let trashTarget;
+let trashBusy = false;
+
+function setSurveyLists({active, trashed}, switching = false) {
+  surveys = active;
+  if (!switching && survey && !dirty && !active.some(item => item.id === survey.id)) clearOpenSurvey();
+  $('open-trash').textContent = trashed.length ? 'Papirkurv (' + trashed.length + ')' : 'Papirkurv';
+  renderHome();
+}
+
+function clearOpenSurvey() {
+  roundRequest++;
+  survey = currentTag = draftTag = mode = undefined;
+  draftPhotos = [];
+  releasePhotoUrls();
+  records.clear();
+  form.reset();
+  for (const id of ['photos', 'tags', 'location-summary']) $(id).replaceChildren();
+  showPanel('home');
+}
+
+function trashDetails(item) {
+  return tagTotal(item.tags.length) + (item.trash.beforeMerge ? ' · Før sammenlægning · ' : ' · Slettet ') + savedDate.format(new Date(item.trash.at));
+}
+
+function showTrash(trashed) {
+  trashTarget = undefined;
+  $('trash-title').textContent = 'Papirkurv';
+  $('trash-confirm').hidden = true;
+  $('trash-browse').hidden = $('close-trash').hidden = false;
+  $('trash-empty').hidden = trashed.length > 0;
+  $('trash-list').replaceChildren(...trashed.map(item => {
+    const entry = element('li');
+    const actions = element('div', 'dialog-footer');
+    const restore = element('button', 'button primary', 'Gendan');
+    const purge = element('button', 'button danger-button', 'Slet permanent');
+    restore.type = purge.type = 'button';
+    restore.addEventListener('click', () => commitTrash(item, 'restore'));
+    purge.addEventListener('click', () => confirmTrash(item));
+    actions.append(restore, purge);
+    entry.append(element('strong', '', item.name), element('span', 'row-meta', trashDetails(item)), actions);
+    return entry;
+  }));
+  message('trash-status');
+  trashDialog.scrollTop = 0;
+  $('trash-title').focus({preventScroll:true});
+}
+
+function confirmTrash(item) {
+  if (trashBusy) return;
+  trashTarget = item;
+  const purge = Boolean(item.trash);
+  $('trash-title').textContent = purge ? 'Slet permanent?' : 'Slet projekt?';
+  $('trash-browse').hidden = $('close-trash').hidden = true;
+  $('trash-confirm').hidden = false;
+  $('trash-name').textContent = item.name;
+  if (purge) {
+    $('trash-summary').textContent = trashDetails(item);
+  } else {
+    const count = [...records.values()].reduce((sum, record) => sum + record.photos.length, 0);
+    $('trash-summary').textContent = tagTotal(item.tags.length) + ' · ' + count + (count === 1 ? ' billede' : ' billeder');
+  }
+  $('trash-explanation').textContent = purge
+    ? 'Alle tags, registreringer, billeder og tegninger i projektet slettes permanent fra denne enhed. Andre kopier bevares.'
+    : 'Projektet flyttes til papirkurven på denne enhed. Du kan gendanne det med alle registreringer, billeder og tegninger. Andre kopier bevares.';
+  $('purge-check').hidden = !purge;
+  $('purge-consent').checked = false;
+  $('trash-accept').textContent = purge ? 'Slet permanent' : 'Flyt til papirkurv';
+  $('trash-accept').disabled = purge;
+  message('trash-status');
+  if (!trashDialog.open) trashDialog.showModal();
+  trashDialog.scrollTop = 0;
+  $('trash-cancel').focus({preventScroll:true});
+}
+
+function readyForTrash() {
+  $('menu').open = false;
+  if (trashBusy) return false;
+  if (!dirty && !saving && !readingPhotos && !addingTag && !creating && !preparingImport && !reportBusy) return true;
+  message('notice', dirty ? 'Gem eller annullér dine ændringer, før du fortsætter.' : 'Vent, til den igangværende handling er færdig.', true);
+  window.scrollTo(0, 0);
+  return false;
+}
+
+function lockTrash(busy) {
+  trashBusy = busy;
+  for (const control of trashDialog.querySelectorAll('button, input')) control.disabled = busy;
+  if (!busy && trashTarget?.trash) $('trash-accept').disabled = !$('purge-consent').checked;
+}
+
+async function openTrash() {
+  if (!readyForTrash()) return;
+  roundRequest++;
+  message('notice');
+  if (!trashDialog.open) {
+    $('trash-title').textContent = 'Papirkurv';
+    $('trash-browse').hidden = $('trash-confirm').hidden = true;
+    $('close-trash').hidden = false;
+    message('trash-status', 'Åbner papirkurven…');
+    trashDialog.showModal();
+  }
+  lockTrash(true);
+  try {
+    const lists = await listSurveys();
+    setSurveyLists(lists);
+    showTrash(lists.trashed);
+  } catch (error) {
+    $('close-trash').hidden = false;
+    message('trash-status', errorText(error, 'Papirkurven kunne ikke åbnes.'), true);
+  } finally {
+    lockTrash(false);
+  }
+}
+
+async function commitTrash(item, action) {
+  if (!readyForTrash()) return;
+  if (action === 'trash' && (survey?.id !== item.id || view === 'home')) return;
+  if (action === 'purge' && !$('purge-consent').checked) return;
+  lockTrash(true);
+  try {
+    const lists = await updateTrash(item, action);
+    setSurveyLists(lists);
+    if (action === 'trash') {
+      trashDialog.close();
+      message('notice', '“' + item.name + '” er flyttet til papirkurven. Gendan via Menu → Papirkurv.');
+    } else {
+      showTrash(lists.trashed);
+      const result = action === 'restore' ? ' er gendannet under Rundgange.' : ' er slettet permanent.';
+      const text = '“' + item.name + '”' + result;
+      message('trash-status', text);
+      message('notice', text);
+    }
+  } catch (error) {
+    message('trash-status', errorText(error, 'Ændringen kunne ikke gemmes. Prøv igen.'), true);
+  } finally {
+    lockTrash(false);
+  }
+}
+
+$('trash-project').addEventListener('click', () => {
+  if (readyForTrash() && survey && view !== 'home') confirmTrash(survey);
+});
+$('open-trash').addEventListener('click', openTrash);
+$('close-trash').addEventListener('click', () => trashDialog.close());
+$('trash-cancel').addEventListener('click', () => trashTarget?.trash ? openTrash() : trashDialog.close());
+$('purge-consent').addEventListener('change', () => {
+  $('trash-accept').disabled = !$('purge-consent').checked;
+});
+$('trash-accept').addEventListener('click', () => {
+  if (trashTarget) commitTrash(trashTarget, trashTarget.trash ? 'purge' : 'trash');
+});
+trashDialog.addEventListener('cancel', event => { if (trashBusy) event.preventDefault(); });
+trashDialog.addEventListener('close', () => {
+  if (trashDialog.open) return;
+  trashTarget = undefined;
+  $('trash-list').replaceChildren();
+  $('menu').querySelector('summary').focus({preventScroll:true});
+});
+
 function renderRound() {
   $('round-title').textContent = survey.name;
+  message('round-version', survey.version ? 'Version ' + survey.version : '');
   const count = {
     all: survey.tags.length,
     input: survey.tags.filter(tag => tag.kind === 'input').length
@@ -238,16 +407,24 @@ function openRoundDialog(tags, fileName = '', backup, rename = false) {
 async function openRound(item) {
   const request = ++roundRequest;
   try {
-    const saved = await loadRecords(item.id);
+    const loaded = await loadSurvey(item.id);
     if (request !== roundRequest) return;
-    survey = item;
-    records = new Map(saved.map(record => [record.tagKey, record]));
+    survey = loaded.survey;
+    records = new Map(loaded.records.map(record => [record.tagKey, record]));
     resetTagFilters();
     listScroll = 0;
     renderRound();
     showPanel('round');
   } catch (error) {
-    if (request === roundRequest) message('notice', errorText(error, 'Rundgangen kunne ikke åbnes.'), true);
+    if (request !== roundRequest) return;
+    if (error.code === 'missing-survey') {
+      try {
+        const lists = await listSurveys();
+        if (request !== roundRequest) return;
+        setSurveyLists(lists);
+      } catch { /* Keep the original error. */ }
+    }
+    message('notice', errorText(error, 'Rundgangen kunne ikke åbnes.'), true);
   }
 }
 
@@ -287,19 +464,17 @@ function renderPhotos() {
     : count ? 'Tryk på et billede for at forstørre det.' : 'Ingen billeder.';
   $('photos').replaceChildren(...draftPhotos.map((photo, index) => {
     const number = index + 1;
-    const src = URL.createObjectURL(photo.blob);
-    photoUrls.push(src);
     const item = element('li');
     const thumb = element('button', 'photo-thumb');
     thumb.type = 'button';
     thumb.setAttribute('aria-label', 'Vis billede ' + number);
     const img = element('img');
-    img.src = src;
+    displayPhoto(img, photo, photoUrls, () => message('photo-status', 'Et billede kunne ikke åbnes. Scan den oprindelige telefon igen.', true));
     img.alt = '';
     img.decoding = 'async';
     thumb.append(markedImage(img, photo.marks));
     if (!canEdit()) {
-      thumb.addEventListener('click', () => drawing.open(src, number, photo.marks));
+      thumb.addEventListener('click', () => drawing.open(img.src, number, photo.marks));
       item.append(thumb);
       if (photo.caption) item.append(element('p', 'photo-caption', photo.caption));
       return item;
@@ -309,7 +484,7 @@ function renderPhotos() {
     draw.setAttribute('aria-label', draw.textContent + ' på billede ' + number);
     function editPhoto() {
       if (!canEdit() || saving || readingPhotos) return;
-      drawing.open(src, number, photo.marks, marks => {
+      drawing.open(img.src, number, photo.marks, marks => {
         if (marks.length) photo.marks = marks;
         else delete photo.marks;
         dirty = true;
@@ -321,7 +496,7 @@ function renderPhotos() {
     draw.addEventListener('click', editPhoto);
     thumb.addEventListener('click', () => {
       const image = element('img');
-      image.src = src;
+      image.src = img.src;
       image.alt = 'Billede ' + number + ' af placering';
       const frame = markedImage(image, photo.marks);
       $('large-frame').replaceChildren(frame);
@@ -445,6 +620,7 @@ async function prepareImport(file, restore = false) {
   try {
     if (restore) {
       const backup = await readBackup(file);
+      await checkPictures(backup.records);
       openRoundDialog(backup.tags, file.name, backup);
       return;
     }
@@ -616,7 +792,7 @@ newTagForm?.addEventListener('submit', async event => {
   }
 });
 function navigate(target) {
-  if (saving || readingPhotos || preparingImport || creating || addingTag || reportBusy || view === target) return;
+  if (trashBusy || saving || readingPhotos || preparingImport || creating || addingTag || reportBusy || view === target) return;
   if (view === 'tag') {
     if (dirty) {
       nextView = target;
@@ -656,10 +832,10 @@ window.addEventListener('popstate', () => {
   }
   history.pushState({ siteTrack: true }, '');
   historyGuard = true;
-  const dialog = document.querySelector('dialog[open]');
+  const dialog = $('drawing-dialog').open ? $('drawing-dialog') : document.querySelector('dialog[open]');
   if (dialog) {
     if (dialog.id === 'drawing-dialog') drawing.requestClose();
-    else if (!creating && !addingTag) dialog.close('stay');
+    else if (!creating && !addingTag && !trashBusy && !dialog.hasAttribute('aria-busy')) dialog.close('stay');
   } else if (view !== 'home') navigate(mode === 'edit' ? 'saved' : 'round');
 });
 $('photos-shortcut').addEventListener('click', () => {
@@ -796,8 +972,8 @@ async function startApp() {
     return;
   }
   try {
-    surveys = await listSurveys();
-    renderHome();
+    setSurveyLists(await listSurveys());
+    $('open-trash').disabled = false;
     message('notice');
     $('receive').disabled = $('restore').disabled = $('import').disabled = $('tag-file').disabled = false;
     $('new-round')?.removeAttribute('disabled');
@@ -848,22 +1024,35 @@ document.addEventListener('keydown', event => {
     $('menu').querySelector('summary').focus();
   }
 });
-initSharing(
+async function activateProject(item) {
+  // Switching to the merged revision must not pop the current navigation entry.
+  setSurveyLists(await listSurveys(), true);
+  await openRound(item);
+  if (survey?.id !== item.id) throw new SiteTrackError('missing-survey');
+}
+
+const sharing = initSharing(
   () => (view === 'round' || view === 'report') && !reportBusy && !preparingImport ? {survey, records} : null,
-  (backup, name) => {
-    openRoundDialog(backup.tags, name, backup);
-    $('import-title').textContent = 'Modtag projekt';
-  },
-  async backup => {
-    const name = backup.name.slice(0,113) + ' (kopi)';
-    const item = await createSurvey(name,backup.tags,backup);
-    surveys.unshift(item);
-    renderHome();
-    await openRound(item);
-    message('notice', 'Projektet er modtaget og gemt som en ny rundgang.');
-    navigator.storage?.persist?.().catch(() => {});
+  async (backup,targetId,fileName) => {
+    const lists = await listSurveys();
+    const matches = lists.active.filter(item => targetId ? item.id === targetId : projectIdentity(item) === projectIdentity(backup));
+    if (matches.length) return () => team.review(backup,matches);
+    if (targetId) throw new SiteTrackError('stale-survey');
+    if (fileName) return () => {
+      openRoundDialog(backup.tags,fileName,backup);
+      $('import-title').textContent = 'Modtag projekt';
+    };
+    const {version} = await describeProject(backup);
+    const item = await createSurvey(backup.name,backup.tags,backup,version);
+    return async () => {
+      try { await activateProject(item); }
+      catch { return message('notice','Projektet er gemt. Åbn det under Rundgange.',true); }
+      message('notice','Projektet er modtaget og gemt som en ny rundgang.');
+      navigator.storage?.persist?.().catch(() => {});
+    };
   }
 );
+const team = initTeam({element, message, errorText, drawing, sharing, getProject:() => survey, activate:activateProject});
 startApp();
 
 function clearReport() {
@@ -899,8 +1088,7 @@ function renderReport() {
           const img = element('img');
           img.alt = photo.caption || tag.tag;
           img.loading = 'lazy';
-          img.src = URL.createObjectURL(photo.blob);
-          reportUrls.push(img.src);
+          displayPhoto(img, photo, reportUrls, () => message('notice', 'Et billede kunne ikke åbnes. Scan den oprindelige telefon igen.', true));
           figure.append(markedImage(img, photo.marks));
           if (photo.caption) figure.append(element('figcaption', '', photo.caption));
           gallery.append(figure);
@@ -911,7 +1099,7 @@ function renderReport() {
     list.append(item);
   }
   $('report-name').textContent = survey.name;
-  $('report-count').textContent = [dateFormat.format(new Date(survey.createdAt)), complete + ' af ' + tagTotal(survey.tags.length) +
+  $('report-count').textContent = (survey.version ? 'Version ' + survey.version + ' · ' : '') + [dateFormat.format(new Date(survey.createdAt)), complete + ' af ' + tagTotal(survey.tags.length) +
     ' med placering', (survey.tags.length - complete) + ' mangler', reportUrls.length + (reportUrls.length === 1 ? ' billede' : ' billeder')].join(' · ');
   $('report-rows').append(list);
   $('print-report').disabled = !survey.tags.length;

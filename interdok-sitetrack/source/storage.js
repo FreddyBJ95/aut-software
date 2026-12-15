@@ -140,25 +140,85 @@ async function transact(storeNames, mode, work) {
   });
 }
 
+export function splitSurveys(items) {
+  const active = items.filter(item => !item.trash);
+  const trashed = items.filter(item => item.trash);
+  active.sort((a,b) => b.createdAt.localeCompare(a.createdAt));
+  trashed.sort((a,b) => b.trash.at.localeCompare(a.trash.at));
+  return {active, trashed};
+}
+
+function readLists(transaction, setResult) {
+  const request = transaction.objectStore('surveys').getAll();
+  request.onsuccess = () => setResult(splitSurveys(request.result));
+}
+
 export async function listSurveys() {
-  return transact(['surveys'], 'readonly', (transaction, setResult) => {
-    const request = transaction.objectStore('surveys').getAll();
-    request.onsuccess = () => setResult(request.result.sort((left, right) => right.createdAt.localeCompare(left.createdAt)));
+  return transact(['surveys'], 'readonly', readLists);
+}
+
+// Match the project ID and the specific trip to the bin. A stale confirmation
+// must never delete an active project, even if it was restored and trashed again.
+export function trashChange(stored, expected, action) {
+  if (!stored || stored.id !== expected.id || stored.name !== expected.name) {
+    throw new SiteTrackError('stale-survey');
+  }
+  if (action === 'trash' && !stored.trash && !expected.trash) {
+    return {...stored, trash:{at:new Date().toISOString(), token:globalThis.crypto.randomUUID()}};
+  }
+  if (!stored.trash?.token || stored.trash.token !== expected.trash?.token) {
+    throw new SiteTrackError('stale-survey');
+  }
+  if (action === 'restore') {
+    const {trash, ...active} = stored;
+    return active;
+  }
+  if (action === 'purge') return null;
+  throw new SiteTrackError('stale-survey');
+}
+
+export async function updateTrash(expected, action) {
+  const id = surveyKey(expected.id);
+  return transact(['surveys','records'], 'readwrite', (transaction, setResult, abort) => {
+    const store = transaction.objectStore('surveys');
+    const request = store.get(id);
+    request.onsuccess = () => {
+      let next;
+      try { next = trashChange(request.result, expected, action); }
+      catch (error) { return abort(error.code); }
+      if (next !== null) {
+        store.put({...next, revision:crypto.randomUUID()});
+        readLists(transaction, setResult);
+        return;
+      }
+      // Index keys are [surveyId, tagKey]. Never load image blobs to purge a project.
+      const records = transaction.objectStore('records');
+      const keys = records.index('survey').getAllKeys(id);
+      keys.onsuccess = () => {
+        for (const key of keys.result) records.delete(key);
+        store.delete(id);
+        readLists(transaction, setResult);
+      };
+    };
   });
 }
 
-export async function createSurvey(name, tags = [], backup) {
+export async function createSurvey(name, tags = [], backup, version) {
   const survey = {
-    name: readText(name, 120, 'invalid-survey', true),
+    version, name: readText(name, 120, 'invalid-survey', true),
     tags: readTags(tags, { allowEmpty: true }),
     id: globalThis.crypto.randomUUID(),
+    projectId: backup ? projectIdentity(backup) : crypto.randomUUID(),
+    revision: crypto.randomUUID(),
     createdAt: backup?.createdAt ?? new Date().toISOString()
   };
+  const prepared = [];
+  for (const record of backup?.records ?? []) prepared.push(await packRecord(record));
   // Restore to a new ID in a single transaction. A failed photo write rolls back everything.
   return transact(['surveys', 'records'], 'readwrite', (transaction, setResult) => {
     transaction.objectStore('surveys').add(survey);
     const store = transaction.objectStore('records');
-    for (const record of backup?.records ?? []) {
+    for (const record of prepared) {
       store.add({ ...record, surveyId: survey.id });
     }
     setResult(survey);
@@ -176,25 +236,64 @@ export async function addSurveyTag(surveyId, value) {
     const store = transaction.objectStore('surveys');
     const request = store.get(id);
     request.onsuccess = () => {
-      if (!request.result) return abort('missing-survey');
+      if (!request.result || request.result.trash) return abort('missing-survey');
       const { tags } = request.result;
       if (tags.some(existing => existing.key === tag.key)) return abort('duplicate-tag');
       if (tags.length >= maxTags) return abort('too-many-tags');
-      const survey = { ...request.result, tags: [...tags, tag] };
+      const survey = { ...request.result, version:undefined, revision:crypto.randomUUID(), tags: [...tags, tag] };
       store.put(survey);
       setResult({ survey, tag });
     };
   });
 }
 
-export async function loadRecords(surveyId) {
+export async function loadSurvey(surveyId) {
   const id = surveyKey(surveyId);
-  return transact(['records'], 'readonly', (transaction, setResult) => {
-    const request = transaction.objectStore('records').index('survey').getAll(id);
+  const data = await transact(['surveys','records'], 'readonly', (transaction, setResult, abort) => {
+    const request = transaction.objectStore('surveys').get(id);
     request.onsuccess = () => {
-      setResult(request.result.map(({ surveyId: _, ...record }) => record));
+      if (!request.result || request.result.trash) return abort('missing-survey');
+      const rows = transaction.objectStore('records').index('survey').getAll(id);
+      rows.onsuccess = () => setResult({
+        survey:request.result,
+        records:rows.result.map(({surveyId: _, ...record}) => record)
+      });
     };
   });
+  for (const record of data.records) record.photos = await unpackPhotos(record.photos);
+  return data;
+}
+
+// A sliced Blob can refer to the original transfer file. Persist the independent
+// image bytes instead. Do all asynchronous reads outside the IndexedDB transaction.
+export async function packRecord(record) {
+  const photos = [];
+  for (const {blob,...fields} of record.photos) {
+    const bytes = await blob.arrayBuffer();
+    if (!bytes.byteLength || bytes.byteLength !== blob.size) throw new SiteTrackError('invalid-photo');
+    photos.push({...fields,bytes,type:blob.type});
+  }
+  return {...record,photos};
+}
+
+export async function unpackPhotos(photos) {
+  const result = [];
+  for (const {bytes,type,blob,...fields} of photos) {
+    if (bytes) {
+      result.push({...fields,blob:new Blob([bytes],{type})});
+    } else {
+      // Older installations stored Blob objects directly. Rebuild them when
+      // possible but keep the project accessible even if one photo is unreadable.
+      try {
+        const data = await blob.arrayBuffer();
+        if (!data.byteLength || data.byteLength !== blob.size) throw new Error();
+        result.push({...fields,blob:new Blob([data],{type:blob.type})});
+      } catch {
+        result.push({...fields,blob:blob instanceof Blob ? blob : new Blob([]),unreadable:true});
+      }
+    }
+  }
+  return result;
 }
 
 function readPhotos(values) {
@@ -237,8 +336,8 @@ export async function renameSurvey(surveyId, name) {
     const store = transaction.objectStore('surveys');
     const request = store.get(id);
     request.onsuccess = () => {
-      if (!request.result) return abort('missing-survey');
-      const survey = { ...request.result, name };
+      if (!request.result || request.result.trash) return abort('missing-survey');
+      const survey = { ...request.result, version:undefined, revision:crypto.randomUUID(), name };
       store.put(survey);
       setResult(survey);
     };
@@ -285,20 +384,22 @@ export function prepareRegistration(survey, previous, record, {original, tag, up
 export async function saveRecord(surveyId, value, edit) {
   const id = surveyKey(surveyId);
   const record = readRecord(value);
+  const packed = await packRecord(record);
   return transact(['surveys', 'records'], 'readwrite', (transaction, setResult, abort) => {
     const surveys = transaction.objectStore('surveys');
     const records = transaction.objectStore('records');
     const request = surveys.get(id);
     request.onsuccess = () => {
-      if (!request.result) return abort('missing-survey');
+      if (!request.result || request.result.trash) return abort('missing-survey');
       const oldKey = [id, record.tagKey];
       const previous = records.get(oldKey);
       previous.onsuccess = () => {
         let result;
         try { result = prepareRegistration(request.result, previous.result, record, edit); }
         catch (error) { return abort(error.code); }
-        if (result.survey !== request.result) surveys.put(result.survey);
-        const saved = { ...result.record, surveyId: id };
+        result.survey = {...result.survey, version:undefined, revision:crypto.randomUUID()};
+        surveys.put(result.survey);
+        const saved = { ...packed, tagKey:result.record.tagKey, surveyId:id };
         if (saved.tagKey !== record.tagKey) {
           records.add(saved);
           records.delete(oldKey);
@@ -317,15 +418,22 @@ const backupHeader = 'STK1';
 const metadataLimit = 64 * 1024 * 1024;
 const backupError = 'invalid-backup';
 
+// Copies made before project IDs were introduced retained the exact creation timestamp.
+// A project ID travels with a copy. IndexedDB IDs and local revision tokens never do.
+export function projectIdentity(survey) {
+  return survey.projectId ?? 'legacy-' + survey.createdAt;
+}
+
 export function makeBackup(survey, records) {
   const parts = [];
   const metadata = {
-    name: survey.name, createdAt: survey.createdAt,
+    name: survey.name, createdAt: survey.createdAt, projectId: projectIdentity(survey),
     tags: survey.tags.map(({kind, tag, description}) => ({kind, tag, description})),
     records: Array.from(records, record => ({
       tagKey: record.tagKey, column: record.column, floor: record.floor,
       nearby: record.nearby, location: record.location, updatedAt: record.updatedAt,
       photos: record.photos.map(({ id, caption, blob, marks }) => {
+        if (!blob?.size) throw new SiteTrackError('invalid-photo');
         parts.push(blob);
         return { id, caption, type: blob.type, size: blob.size, marks };
       })
@@ -372,8 +480,48 @@ export async function readBackup(file) {
       return record;
     });
     if (offset !== file.size) throw new SiteTrackError(backupError);
-    return { name, createdAt, tags, records };
+    for (const row of records) {
+      for (const photo of row.photos) {
+        const bytes = await photo.blob.arrayBuffer();
+        if (bytes.byteLength !== photo.blob.size) throw new SiteTrackError(backupError);
+        photo.blob = new Blob([bytes],{type:photo.blob.type});
+      }
+    }
+    const projectId = source.projectId === undefined ? projectIdentity({createdAt})
+      : readText(source.projectId, 120, backupError, true);
+    return { name, createdAt, projectId, tags, records };
   } catch (error) {
     throw new SiteTrackError(backupError, error);
   }
+}
+
+// Save the replacement and archive the old version in one atomic transaction.
+// A stale review (including any intervening tag/photo edit) must be restarted.
+export async function saveCombined(expected, combined, version) {
+  const survey = {
+    version, id:crypto.randomUUID(), revision:crypto.randomUUID(), projectId:projectIdentity(combined),
+    name:readText(combined.name,120,'invalid-survey',true), createdAt:readDate(combined.createdAt),
+    tags:readTags(combined.tags, {allowEmpty:true})
+  };
+  const keys = new Set(survey.tags.map(tag => tag.key));
+  const rows = [];
+  for (const row of combined.records) {
+    if (!keys.delete(row.tagKey)) throw new SiteTrackError('invalid-record');
+    rows.push({...await packRecord(readRecord(row)), updatedAt:readDate(row.updatedAt), surveyId:survey.id});
+  }
+  return transact(['surveys','records'],'readwrite',(tx,setResult,abort) => {
+    const projects = tx.objectStore('surveys');
+    const request = projects.get(expected.id);
+    request.onsuccess = () => {
+      const stored = request.result;
+      if (!stored || stored.trash || stored.revision !== expected.revision) return abort('stale-survey');
+      const archived = trashChange(stored, stored, 'trash');
+      archived.trash.beforeMerge = true;
+      projects.put(archived);
+      projects.add(survey);
+      const records = tx.objectStore('records');
+      for (const row of rows) records.add(row);
+      setResult(survey);
+    };
+  });
 }

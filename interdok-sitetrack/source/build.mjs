@@ -2,7 +2,7 @@ import { copyFile, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 
 const files = [
   'index.html', 'styles.css', 'app.js', 'storage.js', 'drawing.js', 'sw.js', 'app.webmanifest',
-  'sharing.js', 'quick.js', 'transfer.js', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt',
+  'photos.js', 'combine.js', 'team.js', 'sharing.js', 'quick.js', 'transfer.js', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt',
   'startup.css', 'startup.js', 'startup-sitetrack.webp', 'icons/bechgate-mark.png', 'icons/sitetrack-192-v2.png',
   'icons/sitetrack-512-v2.png', 'icons/sitetrack-maskable-512-v2.png', 'icons/sitetrack-apple-v2.png'
 ];

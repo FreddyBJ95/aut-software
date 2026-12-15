@@ -7,17 +7,17 @@
   <meta name="description" content="Registrér placeringer og fotos af indgangs- og udgangstags under en anlægsrundgang.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="SiteTrack">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://interdok-sitetrack.frederikbj1995.chatgpt.site; frame-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://interdok-sitetrack.frederikbj1995.chatgpt.site; frame-src 'none'; form-action 'none'; base-uri 'none'">
   <title>InterDok SiteTrack</title>
   <link rel="manifest" href="./app.webmanifest?v=8">
   <link rel="icon" href="./icons/sitetrack-192-v2.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="./icons/sitetrack-apple-v2.png" sizes="180x180">
   <link rel="preload" href="./icons/bechgate-mark.png" as="image" media="(prefers-reduced-motion: no-preference)">
   <link rel="preload" href="./startup-sitetrack.webp" as="image" media="(prefers-reduced-motion: no-preference)">
-  <link rel="stylesheet" href="./styles.css?v=10">
+  <link rel="stylesheet" href="./styles.css?v=11">
   <link rel="stylesheet" href="./startup.css">
   <script src="./startup.js" defer></script>
-  <script type="module" src="./app.js?v=10"></script>
+  <script type="module" src="./app.js?v=11"></script>
 </head>
 <body>
   <header class="app-header">
@@ -31,8 +31,12 @@
         <div class="menu-panel">
           <label>Tema<select id="theme"><option value="system">Følg system</option><option value="light">Lyst</option><option value="dark">Mørkt</option></select></label>
           <button id="restore" type="button" class="button" disabled>Åbn sikkerhedskopi</button>
+          <button id="open-trash" type="button" class="button" disabled>Papirkurv</button>
           <button id="replay" type="button" class="button">Vis intro</button>
           <p class="help">En sikkerhedskopi åbnes som en ny rundgang på enheden.</p>
+          <button id="trash-project" type="button" class="button danger-button" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>Slet projekt
+          </button>
         </div>
       </details>
       <input id="backup-file" type="file" hidden>
@@ -93,10 +97,12 @@
             <button id="share-round" type="button" class="button">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 11 7-5m-7 7 7 5"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/></svg>Del
             </button>
+            <button id="team-round" type="button" class="button">Saml</button>
             <button id="rename-round" type="button" class="button">Omdøb</button>
             <button id="new-tag" type="button" class="button primary" disabled>Nyt tag</button>
           </div>
         </div>
+        <p id="round-version" class="row-meta" hidden></p>
         <div id="coverage" class="coverage">
           <label for="coverage-value"><span>Registrerede placeringer</span><strong id="coverage-label"></strong></label>
           <progress id="coverage-value" value="0" max="1"></progress>
@@ -197,6 +203,32 @@
       <ol id="report-rows"></ol>
     </section>
   </main>
+  <dialog id="trash-dialog" aria-labelledby="trash-title">
+    <header>
+      <h2 id="trash-title" tabindex="-1">Papirkurv</h2>
+      <button id="close-trash" type="button" class="button" autofocus>Luk</button>
+    </header>
+    <p class="inline-status" id="trash-status" role="status" hidden></p>
+    <div id="trash-browse">
+      <p class="help">Projekterne bliver på denne enhed, indtil du gendanner eller sletter dem permanent.</p>
+      <p id="trash-empty">Papirkurven er tom.</p>
+      <ul id="trash-list" class="row-list"></ul>
+    </div>
+    <div id="trash-confirm" hidden>
+      <div class="import-file-summary"><strong id="trash-name"></strong><p id="trash-summary"></p></div>
+      <p id="trash-explanation"></p>
+      <label id="purge-check" class="check" hidden><input type="checkbox" id="purge-consent">Jeg forstår, at sletningen ikke kan fortrydes.</label>
+      <div class="dialog-footer">
+        <button type="button" class="button" id="trash-cancel">Annullér</button>
+        <button type="button" class="button danger-button" id="trash-accept">Flyt til papirkurv</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="team-dialog" class="transfer" aria-labelledby="team-title">
+    <header><h2 id="team-title" tabindex="-1">Saml projekt</h2><button id="team-close" type="button" class="button">Luk</button></header>
+    <p class="inline-status" id="team-message" role="status" hidden></p>
+    <div id="team-body"></div>
+  </dialog>
   <dialog id="send-dialog" class="transfer" aria-labelledby="send-heading">
     <header><h2 id="send-heading">Del projekt</h2><button type="button" id="close-send" class="button">Luk</button></header>
     <div id="send-direct">
@@ -205,7 +237,8 @@
       <canvas id="quick-qr" role="img" aria-label="QR-kode til automatisk overførsel" hidden></canvas>
       <p id="quick-status" class="inline-status" role="status"></p>
       <p id="quick-info" class="help">Begge telefoner skal være online. Hold skærmen åben. Projektet sendes krypteret via SiteTrack til den første, der scanner.</p>
-      <button id="quick-done" type="button" class="button primary" hidden>Færdig</button>
+      <button id="quick-next" type="button" class="button primary" hidden>Send til næste telefon</button>
+      <button id="quick-done" type="button" class="button" hidden>Færdig</button>
       <button id="quick-retry" type="button" class="button primary" hidden>Vis ny QR-kode</button>
       <button id="send-by-file" type="button" class="button">Del som fil i stedet</button>
     </div>
@@ -241,7 +274,7 @@
   </dialog>
   <dialog id="receive-dialog" class="transfer" aria-labelledby="receive-heading">
     <header><h2 id="receive-heading">Modtag projekt</h2><button type="button" id="close-receive" class="button">Luk</button></header>
-    <p id="receive-direct">Scan koden på afsenderens skærm. Projektet hentes via internettet og gemmes som en ny rundgang.</p>
+    <p id="receive-direct">Scan koden på afsenderens skærm. Et nyt projekt gemmes på telefonen. Har du allerede projektet, får du mulighed for at sammenligne og samle det.</p>
     <p id="receive-file-label" hidden>Gem først den krypterede SiteTrack-fil (.txt) på telefonen.</p>
     <input id="receive-file" type="file" hidden>
     <div id="receive-key">
