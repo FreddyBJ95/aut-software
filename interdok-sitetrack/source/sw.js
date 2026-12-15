@@ -1,6 +1,6 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `interdok-sitetrack:${scope.pathname}:`;
-const cacheName = `${cachePrefix}8`;
+const cacheName = `${cachePrefix}9`;
 const indexPage = new URL('index.html', scope);
 const appShell = new URL('./?v=4', scope).href;
 const assets = new Set([
@@ -10,6 +10,7 @@ const assets = new Set([
   'storage.js?v=4',
   'startup.css',
   'startup.js',
+  'startup-sitetrack.webp',
   'app.webmanifest?v=4',
   'icons/bechgate-mark.png',
   'icons/sitetrack-192-v2.png',

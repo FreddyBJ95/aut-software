@@ -2,7 +2,7 @@ import { copyFile, mkdir } from 'node:fs/promises';
 
 const files = [
   'index.html', 'styles.css', 'app.js', 'storage.js', 'sw.js', 'app.webmanifest',
-  'startup.css', 'startup.js', 'icons/bechgate-mark.png', 'icons/sitetrack-192-v2.png',
+  'startup.css', 'startup.js', 'startup-sitetrack.webp', 'icons/bechgate-mark.png', 'icons/sitetrack-192-v2.png',
   'icons/sitetrack-512-v2.png', 'icons/sitetrack-maskable-512-v2.png', 'icons/sitetrack-apple-v2.png'
 ];
 
