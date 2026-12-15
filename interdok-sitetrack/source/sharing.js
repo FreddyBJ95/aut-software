@@ -2,6 +2,7 @@ import { t, language } from './i18n.js?v=12';
 import { checkPictures } from './photos.js?v=12';
 import { describeProject } from './combine.js?v=12';
 import { makeBackup, readBackup } from './storage.js?v=12';
+import { TagQr } from './tag-qr.js';
 import { sealBackup, inspectTransfer, keyFromQr, unsealBackup } from './transfer.js';
 
 const $ = id => document.getElementById(id);
@@ -115,13 +116,17 @@ function initSender(getProject) {
   return begin;
 }
 
-function initReceiver(received) {
+function initReceiver(received, previewTags) {
   let targetId;
   const dialog = $('receive-dialog');
   const video = $('qr-camera');
   const scan = $('scan-code');
   const pick = $('pick-transfer');
   const input = $('receive-secret');
+  const scanTags = $('scan-tags');
+  const resetTags = $('tag-qr-reset');
+  const picture = $('tag-qr-picture');
+  let frames;
   let selected;
   let storing = false;
   let session = 0;
@@ -136,20 +141,106 @@ function initReceiver(received) {
     scan.textContent = t('Scan QR-kode');
   }
   function busy(value) {
-    pick.disabled = scan.disabled = input.disabled = $('unlock').disabled = value;
+    scanTags.disabled = resetTags.disabled = picture.disabled = pick.disabled = scan.disabled = input.disabled = $('unlock').disabled = value;
   }
   function clear() {
     session++;
     stopCamera();
-    selected = undefined;
+    selected = frames = undefined;
+    scanTags.hidden = Boolean(targetId);
+    $('tag-qr').hidden = resetTags.hidden = picture.hidden = true;
+    $('tag-qr-progress').value = 0;
+    $('receive-manual').hidden = pick.hidden = false;
     input.value = '';
     $('receive-manual').open = false;
     $('receive-key').hidden = $('receive-file-label').hidden = true;
     $('receive-help').hidden = false;
     pick.textContent = t('Vælg krypteret fil');
-    pick.classList.add('primary');
+    pick.classList.toggle('primary',Boolean(targetId));
     busy(false);
     status('receive', '');
+  }
+  function beginTags() {
+    if (targetId || !dialog.open) return;
+    clear();
+    frames = new TagQr();
+    $('receive-heading').textContent = t('Tagliste fra InterDok');
+    $('receive-help').textContent = t('Hold kameraet mod skærmen, mens koderne skifter.');
+    scanTags.hidden = pick.hidden = $('receive-manual').hidden = true;
+    $('receive-key').hidden = picture.hidden = false;
+    startCamera();
+  }
+  async function previewTagList() {
+    const current = session;
+    stopCamera();
+    busy(true);
+    status('receive', t('Kontrollerer taglisten…'));
+    try {
+      const tags = await frames.tags();
+      if (current !== session || !dialog.open) return;
+      dialog.close();
+      previewTags(tags);
+    } catch (error) {
+      if (current !== session || !dialog.open) return;
+      resetTags.disabled = false;
+      status('receive', error.message === 'no-gzip'
+        ? t('Denne browser kan ikke åbne en tagliste fra QR-koder. Brug Importér tagliste med en JSON-fil.')
+        : t('Taglisten kunne ikke læses. Start forfra, eller importér JSON-filen.'), true);
+    }
+  }
+  function readTagFrame(value) {
+    try {
+      frames.add(value);
+    } catch {
+      status('receive', frames.count ? t('Scan videre på samme tagliste, eller vælg Start forfra.')
+        : t('QR-koden kunne ikke læses. Scan taglisten fra InterDok igen.'), true);
+      return;
+    }
+    const progress = $('tag-qr-progress');
+    if ($('tag-qr').hidden) {
+      $('tag-qr').hidden = resetTags.hidden = false;
+      progress.max = frames.total;
+    }
+    if (progress.value !== frames.count) {
+      progress.value = frames.count;
+      $('tag-qr-count').textContent = t('Læst ') + frames.count + t(' af ') + frames.total;
+    }
+    status('receive', '');
+    if (frames.count === frames.total) previewTagList();
+  }
+  // A single still image can also supply one frame when live capture is unavailable.
+  async function readPicture(file) {
+    const current = session;
+    stopCamera();
+    busy(true);
+    const image = new Image();
+    const url = URL.createObjectURL(file);
+    try {
+      const { default: decode } = await import('./vendor/qr-decode.js');
+      if (file.size > 20 * 1024 * 1024) throw new Error('size');
+      image.src = url;
+      await image.decode();
+      if (session !== current || !dialog.open) return;
+      const frame = document.createElement('canvas');
+      const scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight));
+      frame.width = Math.round(image.naturalWidth * scale);
+      frame.height = Math.round(image.naturalHeight * scale);
+      const ctx = frame.getContext('2d');
+      ctx.drawImage(image,0,0,frame.width,frame.height);
+      const code = decode(ctx.getImageData(0,0,frame.width,frame.height));
+      if (!code) throw new Error('no-code');
+      busy(false);
+      readTagFrame(code);
+      if (frames.count < frames.total && $('receive-status').hidden) {
+        status('receive', t('Vælg et billede af næste kode, eller fortsæt med kameraet.'));
+      }
+    } catch {
+      if (current !== session || !dialog.open) return;
+      busy(false);
+      status('receive', t('Vælg et skarpt billede, hvor hele QR-koden er synlig.'),true);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
   async function choose(file) {
     clear();
@@ -159,6 +250,7 @@ function initReceiver(received) {
       const {id} = await inspectTransfer(file);
       if (current !== session || !dialog.open) return;
       selected = {file, id};
+      scanTags.hidden = true;
       $('receive-file-label').textContent = 'Fil ' + id + ' · ' + file.name;
       pick.textContent = t('Skift fil');
       pick.classList.remove('primary');
@@ -215,11 +307,15 @@ function initReceiver(received) {
   }
   function cameraFailed() {
     stopCamera();
+    if (frames) {
+      status('receive', t('Tillad kamera i browseren og tryk på Scan QR-kode igen, eller vælg et billede af koden.'),true);
+      return;
+    }
     status('receive', t('Kameraet er ikke tilgængeligt. Indtast nøglen fra afsenderen.'),true);
     $('receive-manual').open = true;
   }
   async function startCamera() {
-    if (!selected || scan.disabled || !dialog.open) return;
+    if ((!selected && !frames) || scan.disabled || !dialog.open) return;
     if (!video.hidden) {
       stopCamera();
       status('receive', '');
@@ -259,7 +355,10 @@ function initReceiver(received) {
             ctx.drawImage(video, (w - size) / 2, (h - size) / 2, size, size, 0, 0, 640, 640);
             value = decode(ctx.getImageData(0, 0, 640, 640));
           } catch { /* Wait for a readable frame. */ }
-          if (value) {
+          if (value && frames) {
+            readTagFrame(value);
+            if (!active()) return;
+          } else if (value) {
             try {
               unlock(keyFromQr(value,selected.id));
               return;
@@ -274,15 +373,27 @@ function initReceiver(received) {
     } catch { if (active()) cameraFailed(); }
   }
   function begin(project) {
-    clear();
     targetId = project?.id;
-    $('receive-heading').textContent = project ? t('Saml projekt') : t('Modtag projekt');
+    clear();
+    $('receive-heading').textContent = project ? t('Saml projekt') : t('Modtag');
     $('receive-help').textContent = project
       ? t('Vælg kollegaens fil for at sammenligne med “') + project.name + t('”. Du vælger, hvad der gemmes.')
-      : t('Vælg den krypterede fil fra telefonen. Scan derefter QR-koden på afsenderens skærm.');
+      : t('Fra en anden telefon kan du åbne en krypteret projektfil og låse den op med afsenderens QR-kode.');
     dialog.showModal();
   }
   $('receive').addEventListener('click', () => begin());
+  scanTags.addEventListener('click', beginTags);
+  resetTags.addEventListener('click', beginTags);
+  picture.addEventListener('click', () => {
+    stopCamera();
+    status('receive','');
+    $('tag-qr-file').click();
+  });
+  $('tag-qr-file').addEventListener('change', event => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (file && frames && dialog.open) readPicture(file);
+  });
   dialog.addEventListener('cancel',event => { if (storing) event.preventDefault(); });
   $('close-receive').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', clear);
@@ -317,6 +428,6 @@ function initReceiver(received) {
   return begin;
 }
 
-export function initSharing(getProject, received) {
-  return {send:initSender(getProject), receive:initReceiver(received)};
+export function initSharing(getProject, received, previewTags) {
+  return {send:initSender(getProject), receive:initReceiver(received, previewTags)};
 }

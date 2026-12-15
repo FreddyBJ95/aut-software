@@ -3,7 +3,7 @@ import { t, initLanguage, dateFormatter, translateStatus } from './i18n.js?v=12'
 import { checkPictures, displayPhoto } from './photos.js?v=12';
 import { initTeam } from './team.js?v=13';
 import { describeProject } from './combine.js?v=12';
-import { initSharing } from './sharing.js?v=13';
+import { initSharing } from './sharing.js?v=14';
 import { createDrawingEditor, markedImage } from './drawing.js?v=12';
 import {
   fieldNames, hasLocation, registrationMode, sameTag,
@@ -393,8 +393,8 @@ function openRoundDialog(tags, fileName = '', backup, rename = false) {
   $('import-title').textContent = rename ? t('Omdøb rundgang') : backup ? t('Åbn sikkerhedskopi') : t('Ny rundgang');
   $('confirm-import').textContent = rename ? t('Gem navn') : backup ? t('Opret kopi') : t('Opret rundgang');
   pendingTags = tags;
-  $('import-file')?.toggleAttribute('hidden', !fileName);
-  $('import-filename').textContent = fileName;
+  $('import-file')?.toggleAttribute('hidden', !fileName && !tags.length);
+  $('import-filename').textContent = fileName || (tags.length ? t('Fra InterDok på pc') : '');
   const inputCount = tags.filter(tag => tag.kind === 'input').length;
   const outputCount = tags.length - inputCount;
   $('import-summary').textContent = inputCount + ' ' + (inputCount === 1 ? t('indgang') : t('indgange')) +
@@ -990,22 +990,85 @@ async function startApp() {
   }
 }
 
+$('app-source').textContent = location.hostname === 'freddybj95.github.io' ? 'GitHub Pages'
+  : location.hostname.endsWith('.chatgpt.site') ? 'ChatGPT Sites' : location.hostname;
+
+function updateReady() {
+  $('app-update').hidden = false;
+  $('check-update').hidden = true;
+  $('apply-update').hidden = false;
+  message('update-status', t('En opdatering er klar.'));
+}
+
 if (navigator.serviceWorker) {
   const worker = navigator.serviceWorker;
   let controller = worker.controller;
   worker.addEventListener('controllerchange', () => {
     const next = worker.controller;
-    if (controller && next && next !== controller) $('app-update').hidden = false;
+    if (controller && next && next !== controller) updateReady();
     controller = next;
   });
 }
-$('reload-app').addEventListener('click', () => {
+
+// update() checks the worker script. Only offer a reload once the complete
+// offline app has been cached and the new worker controls this window.
+async function checkForUpdate() {
+  const worker = navigator.serviceWorker;
+  const previous = worker?.controller;
+  if (!previous) throw new Error('No active app');
+  const registration = await worker.getRegistration();
+  if (registration?.scope !== new URL('./', location.href).href) throw new Error('Wrong scope');
+  await registration.update();
+  if (previous !== worker.controller) return;
+  const next = registration.installing || registration.waiting || registration.active;
+  if (!next || next === previous) return;
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => finish(false), 30000);
+    function finish(ok) {
+      clearTimeout(timeout);
+      worker.removeEventListener('controllerchange', check);
+      next.removeEventListener('statechange', check);
+      if (ok) resolve();
+      else reject(new Error('Update unavailable'));
+    }
+    function check() {
+      if (worker.controller === next) finish(true);
+      else if (next.state === 'redundant') finish(false);
+    }
+    worker.addEventListener('controllerchange', check);
+    next.addEventListener('statechange', check);
+    check();
+  });
+}
+
+$('check-update').addEventListener('click', async () => {
+  if (navigator.onLine === false) {
+    message('update-status', t('Gå online for at søge efter opdateringer.'));
+    return;
+  }
+  $('check-update').disabled = true;
+  message('update-status', t('Søger efter opdatering…'));
+  try {
+    await checkForUpdate();
+    if ($('app-update').hidden) message('update-status', t('Du har den nyeste version.'));
+  } catch {
+    if ($('app-update').hidden) message('update-status', t('Kunne ikke opdatere. Prøv igen senere.'), true);
+  } finally {
+    $('check-update').disabled = false;
+  }
+});
+
+function reloadApp() {
   if (reportBusy || dirty || readingPhotos || saving || preparingImport || creating || addingTag || document.querySelector('dialog[open]')) {
-    $('app-update-message').textContent = t('Afslut eller gem dine ændringer, før du genindlæser.');
+    const warning = t('Afslut eller gem dine ændringer, før du genindlæser.');
+    message('app-update-message', warning, true);
+    message('update-status', warning, true);
     return;
   }
   window.location.reload();
-});
+}
+$('reload-app').addEventListener('click', reloadApp);
+$('apply-update').addEventListener('click', reloadApp);
 
 initLanguage(() => {
   // Re-render dynamic labels without navigation or a reload. Edit buffers and
@@ -1021,7 +1084,7 @@ initLanguage(() => {
       renderPhotos();
     }
   }
-  for (const id of ['notice','form-error','photo-status','app-update-message']) {
+  for (const id of ['notice','form-error','photo-status','app-update-message','update-status']) {
     const el = $(id);
     if (el.textContent) el.textContent = dynamicMessages.get(id)?.() ?? translateStatus(el.textContent);
   }
@@ -1075,7 +1138,8 @@ const sharing = initSharing(
       message('notice',t('Projektet er modtaget og gemt som en ny rundgang.'));
       navigator.storage?.persist?.().catch(() => {});
     };
-  }
+  },
+  tags => openRoundDialog(tags)
 );
 const team = initTeam({element, message, errorText, drawing, sharing, getProject:() => survey, activate:activateProject});
 startApp();

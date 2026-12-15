@@ -26,7 +26,8 @@ test('Bokmål includes reports, editing, drawings, QR, merging and trash without
     assert.equal(t(source,'da'),source);
     assert.equal(t(source,'nb'),translation);
   }
-  assert.equal(t('TT-TEST-101','nb'),'TT-TEST-101');
+  const tag = 'TEST-' + crypto.randomUUID();
+  assert.equal(t(tag,'nb'), tag);
 });
 
 test('each translated runtime literal has a catalogue entry and preserves surrounding spaces', async () => {

@@ -14,11 +14,11 @@
   <link rel="apple-touch-icon" href="./icons/sitetrack-apple-v2.png" sizes="180x180">
   <link rel="preload" href="./icons/bechgate-mark.png" as="image" media="(prefers-reduced-motion: no-preference)">
   <link rel="preload" href="./startup-sitetrack.webp" as="image" media="(prefers-reduced-motion: no-preference)">
-  <link rel="stylesheet" href="./styles.css?v=13">
+  <link rel="stylesheet" href="./styles.css?v=14">
   <link rel="stylesheet" href="./report.css?v=13">
   <link rel="stylesheet" href="./startup.css">
   <script src="./startup.js" defer></script>
-  <script type="module" src="./app.js?v=13"></script>
+  <script type="module" src="./app.js?v=14"></script>
 </head>
 <body>
   <header class="app-header">
@@ -36,6 +36,12 @@
             <option value="nb" lang="nb">Norsk bokmål</option>
           </select></label>
           <label>Tema<select id="theme"><option value="system">Følg system</option><option value="light">Lyst</option><option value="dark">Mørkt</option></select></label>
+          <div class="update-tools">
+            <div class="version-row"><strong id="app-version">SiteTrack v14</strong><span id="app-source"></span></div>
+            <button id="check-update" type="button" class="button">Søg efter opdatering</button>
+            <button id="apply-update" type="button" class="button" hidden>Genindlæs</button>
+            <p id="update-status" role="status" hidden></p>
+          </div>
           <button id="restore" type="button" class="button" disabled>Åbn sikkerhedskopi</button>
           <button id="open-trash" type="button" class="button" disabled>Papirkurv</button>
           <button id="replay" type="button" class="button">Vis intro</button>
@@ -76,8 +82,8 @@
             Fra InterDok på pc
           </h2>
           <div class="start-body">
-            <p>Vælg <b>Eksportér tags til SiteTrack</b> under <b>Testplan → Mere</b> i InterDok.</p>
-            <p>Overfør JSON-filen til telefonen, og vælg den her.</p>
+            <p>Vælg <b>Testplan → Mere → Send til SiteTrack</b> på pc’en. Vælg <b>Modtag → Scan tagliste fra InterDok</b> på telefonen.</p>
+            <p>Har du allerede en JSON-fil, kan du importere den her.</p>
             <div id="empty-import"></div>
           </div>
         </section>
@@ -266,13 +272,23 @@
   </dialog>
   <dialog id="receive-dialog" class="transfer" aria-labelledby="receive-heading">
     <header><h2 id="receive-heading">Modtag projekt</h2><button type="button" id="close-receive" class="button">Luk</button></header>
+    <button id="scan-tags" type="button" class="button primary">Scan tagliste fra InterDok</button>
     <p id="receive-help"></p>
     <p id="receive-file-label" hidden></p>
     <input id="receive-file" type="file" hidden>
     <button id="pick-transfer" type="button" class="button primary">Vælg krypteret fil</button>
     <div id="receive-key" hidden>
       <video id="qr-camera" autoplay playsinline muted hidden></video>
-      <button id="scan-code" type="button" class="button primary">Scan QR-kode</button>
+      <div id="tag-qr" hidden>
+        <label for="tag-qr-progress" id="tag-qr-count" role="status"></label>
+        <progress id="tag-qr-progress"></progress>
+      </div>
+      <div class="transfer-actions">
+        <button id="scan-code" type="button" class="button primary">Scan QR-kode</button>
+        <button id="tag-qr-reset" type="button" class="button" hidden>Start forfra</button>
+      </div>
+      <button id="tag-qr-picture" type="button" class="button" hidden>Vælg billede af QR-kode</button>
+      <input type="file" id="tag-qr-file" accept="image/*" hidden>
       <details id="receive-manual">
         <summary>Indtast nøglen uden kamera</summary>
         <form id="key-form" autocomplete="off">
