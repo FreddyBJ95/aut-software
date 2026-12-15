@@ -1,4 +1,4 @@
-import { initSharing } from './sharing.js';
+import { initSharing } from './sharing.js?v=10';
 import { createDrawingEditor, markedImage } from './drawing.js?v=8';
 import {
   fieldNames, hasLocation, registrationMode, sameTag,
@@ -853,6 +853,15 @@ initSharing(
   (backup, name) => {
     openRoundDialog(backup.tags, name, backup);
     $('import-title').textContent = 'Modtag projekt';
+  },
+  async backup => {
+    const name = backup.name.slice(0,113) + ' (kopi)';
+    const item = await createSurvey(name,backup.tags,backup);
+    surveys.unshift(item);
+    renderHome();
+    await openRound(item);
+    message('notice', 'Projektet er modtaget og gemt som en ny rundgang.');
+    navigator.storage?.persist?.().catch(() => {});
   }
 );
 startApp();

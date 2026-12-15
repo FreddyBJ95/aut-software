@@ -1,14 +1,14 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `interdok-sitetrack:${scope.pathname}:`;
-const cacheName = `${cachePrefix}14`;
+const cacheName = `${cachePrefix}15`;
 const indexPage = new URL('index.html', scope);
-const appShell = new URL('./?v=9', scope).href;
+const appShell = new URL('./?v=10', scope).href;
 const assets = new Set([
   appShell,
-  'styles.css?v=9',
-  'app.js?v=8',
+  'styles.css?v=10',
+  'app.js?v=10',
   'storage.js?v=8',
-  'sharing.js', 'transfer.js', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt',
+  'sharing.js?v=10', 'quick.js', 'transfer.js', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt',
   'startup.css',
   'startup.js',
   'drawing.js?v=8',
@@ -40,6 +40,11 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const { request } = event;
   const url = new URL(request.url);
+  // Only the encrypted transfer endpoint goes online. Never cache its traffic.
+  const share = scope.hostname === 'freddybj95.github.io'
+    ? 'https://interdok-sitetrack.frederikbj1995.chatgpt.site/api/quick-share'
+    : scope.origin + '/api/quick-share';
+  if (request.method === 'POST' && url.href === share) return;
   const isAppNavigation = request.mode === 'navigate' && url.origin === scope.origin &&
     (url.pathname === scope.pathname || url.pathname === indexPage.pathname);
   // Hosted sites can redirect /index.html. Cache the canonical document

@@ -570,7 +570,7 @@ body:has(#drawing-dialog[open]) { overflow:hidden; overscroll-behavior:none; }
 .preview #draw-stage { cursor:grab; }
 .preview #draw-stage:active { cursor:grabbing; }
 
-.transfer[open], .transfer :is(#send-first,#send-key,#send-actions,#receive-key) { display:grid; gap:12px; }
+.transfer[open], .transfer :is(#send-direct,#send-first,#send-key,#send-actions,#receive-key) { display:grid; gap:12px; }
 .transfer { overflow-wrap:anywhere; font-size:.9375rem; }
 .transfer header, .transfer-actions { display:flex; gap:8px; align-items:center; justify-content:space-between; }
 .transfer header { padding-bottom:9px; border-bottom:1px solid var(--line); }
@@ -579,9 +579,13 @@ body:has(#drawing-dialog[open]) { overflow:hidden; overscroll-behavior:none; }
 .transfer-actions .button { flex:1 1 auto; text-decoration:none; }
 .transfer summary { min-height:44px; padding:11px 0; font-size:.875rem; font-weight:650; color:var(--accent); }
 .transfer code { display:block; padding:9px; text-align:center; background:var(--soft); font-size:1.025rem; }
-#transfer-qr, #qr-camera { display:block; margin:auto; width:min(100%, 290px, 45vh); height:auto; aspect-ratio:1; background:#fff; }
-#transfer-qr { image-rendering:pixelated; }
+#quick-qr, #transfer-qr, #qr-camera { display:block; margin:auto; width:min(100%, 290px, 45vh); height:auto; aspect-ratio:1; background:#fff; }
+#transfer-qr, #quick-qr { image-rendering:pixelated; }
 #qr-camera { object-fit:cover; background:#111; }
 #send-status, #receive-status, #receive-file-label { font-size:.9rem; }
 #send-id { text-align:center; font-variant-numeric:tabular-nums; }
 @media print { .transfer[open] { display:none !important; } }
+
+#quick-status { text-align:center; font-weight:650; font-variant-numeric:tabular-nums; }
+#quick-qr { width:min(100%, 320px, 42dvh); align-self:center; }
+.transfer :is(#send-direct,#receive-key) { min-width:0; }
