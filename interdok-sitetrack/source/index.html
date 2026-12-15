@@ -14,10 +14,10 @@
   <link rel="apple-touch-icon" href="./icons/sitetrack-apple-v2.png" sizes="180x180">
   <link rel="preload" href="./icons/bechgate-mark.png" as="image" media="(prefers-reduced-motion: no-preference)">
   <link rel="preload" href="./startup-sitetrack.webp" as="image" media="(prefers-reduced-motion: no-preference)">
-  <link rel="stylesheet" href="./styles.css?v=11">
+  <link rel="stylesheet" href="./styles.css?v=12">
   <link rel="stylesheet" href="./startup.css">
   <script src="./startup.js" defer></script>
-  <script type="module" src="./app.js?v=11"></script>
+  <script type="module" src="./app.js?v=12"></script>
 </head>
 <body>
   <header class="app-header">
@@ -29,6 +29,11 @@
       <details id="menu">
         <summary class="button">Menu</summary>
         <div class="menu-panel">
+          <label>Sprog<select id="language" autocomplete="off">
+            <option value="system">Følg telefonen</option>
+            <option value="da" lang="da">Dansk</option>
+            <option value="nb" lang="nb">Norsk bokmål</option>
+          </select></label>
           <label>Tema<select id="theme"><option value="system">Følg system</option><option value="light">Lyst</option><option value="dark">Mørkt</option></select></label>
           <button id="restore" type="button" class="button" disabled>Åbn sikkerhedskopi</button>
           <button id="open-trash" type="button" class="button" disabled>Papirkurv</button>

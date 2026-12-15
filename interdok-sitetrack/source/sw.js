@@ -1,19 +1,19 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `interdok-sitetrack:${scope.pathname}:`;
-const cacheName = `${cachePrefix}16`;
+const cacheName = `${cachePrefix}17`;
 const indexPage = new URL('index.html', scope);
-const appShell = new URL('./?v=11', scope).href;
+const appShell = new URL('./?v=12', scope).href;
 const assets = new Set([
   appShell,
-  'styles.css?v=11',
-  'app.js?v=11',
-  'storage.js?v=11', 'photos.js?v=11', 'combine.js?v=11', 'team.js?v=11',
-  'sharing.js?v=11', 'quick.js', 'transfer.js', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt',
+  'styles.css?v=12',
+  'app.js?v=12',
+  'storage.js?v=12', 'photos.js?v=12', 'combine.js?v=12', 'team.js?v=12',
+  'sharing.js?v=12', 'quick.js', 'transfer.js', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt',
   'startup.css',
   'startup.js',
-  'drawing.js?v=8',
+  'drawing.js?v=12',
   'startup-sitetrack.webp',
-  'app.webmanifest?v=8',
+  'app.webmanifest?v=8', 'app.nb.webmanifest?v=12', 'i18n.js?v=12',
   'icons/bechgate-mark.png',
   'icons/sitetrack-192-v2.png',
   'icons/sitetrack-512-v2.png',

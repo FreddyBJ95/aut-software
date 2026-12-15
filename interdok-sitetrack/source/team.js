@@ -1,16 +1,18 @@
-import { combinedProject, compareProjects, describeProject } from './combine.js?v=11';
-import { checkPictures, displayPhoto } from './photos.js?v=11';
-import { markedImage } from './drawing.js?v=8';
-import { createSurvey, hasLocation, listSurveys, loadSurvey, projectIdentity, saveCombined } from './storage.js?v=11';
+import { t, dateFormatter } from './i18n.js?v=12';
+import { combinedProject, compareProjects, describeProject } from './combine.js?v=12';
+import { checkPictures, displayPhoto } from './photos.js?v=12';
+import { markedImage } from './drawing.js?v=12';
+import { createSurvey, hasLocation, listSurveys, loadSurvey, projectIdentity, saveCombined } from './storage.js?v=12';
 
 const $ = id => document.getElementById(id);
-const when = new Intl.DateTimeFormat('da',{dateStyle:'short', timeStyle:'short'});
+const when = dateFormatter({dateStyle:'short', timeStyle:'short'});
 const date = value => when.format(new Date(value));
-const label = tag => tag.tag + (tag.kind === 'input' ? ' · Indgang' : ' · Udgang');
+const label = tag => tag.tag + (tag.kind === 'input' ? t(' · Indgang') : t(' · Udgang'));
+const tagCount = n => n === 1 ? t('1 tag') : n + t(' tags');
 const tally = project => {
   const photos = project.records.reduce((n,r) => n + r.photos.length,0);
-  return project.tags.length + ' tags · ' + project.records.filter(hasLocation).length + ' registreret · ' +
-    photos + (photos === 1 ? ' billede' : ' billeder');
+  return tagCount(project.tags.length) + ' · ' + project.records.filter(hasLocation).length + t(' registreret · ') +
+    photos + (photos === 1 ? t(' billede') : t(' billeder'));
 };
 
 export function initTeam({element, message, errorText, drawing, sharing, getProject, activate}) {
@@ -31,7 +33,7 @@ export function initTeam({element, message, errorText, drawing, sharing, getProj
     $('team-title').focus({preventScroll:true});
   }
   function error(reason) {
-    message('team-message',errorText(reason,'Kunne ikke åbne eller gemme projektet. Tjek pladsen på telefonen.'),true);
+    message('team-message',errorText(reason,t('Kunne ikke åbne eller gemme projektet. Tjek pladsen på telefonen.')),true);
     dialog.scrollTop = 0;
   }
   const p = (text, cls = '') => element('p',cls,text);
@@ -61,32 +63,32 @@ export function initTeam({element, message, errorText, drawing, sharing, getProj
     sharing.send();
   }
   function finish(version) {
-    page('Fælles version');
-    body.append(p('Version ' + version,'team-version'),
-      p('Den tidligere version ligger i Menu → Papirkurv.'),
-      p('Har I en telefon mere, så scan den nu. Når alle har bidraget, skal de andre scanne den fælles version én ad gangen og vælge “Brug modtaget version”.','help'),
-      action('Scan næste telefon',scan),
-      action('Del fælles version',share,'primary'),
-      action('Færdig',() => dialog.close()));
+    page(t('Fælles version'));
+    body.append(p(t('Version ') + version,'team-version'),
+      p(t('Den tidligere version ligger i Menu → Papirkurv.')),
+      p(t('Har I en telefon mere, så scan den nu. Når alle har bidraget, skal de andre scanne den fælles version én ad gangen og vælge “Brug modtaget version”.'),'help'),
+      action(t('Scan næste telefon'),scan),
+      action(t('Del fælles version'),share,'primary'),
+      action(t('Færdig'),() => dialog.close()));
   }
   async function start() {
     const survey = getProject();
     const token = ++job;
-    page('Saml projekt');
-    body.append(p(survey.name,'team-version'),p('Vælg én telefon til at samle arbejdet. På de andre telefoner åbner I projektet og trykker på Del.'),
-      action('Scan kollegaens QR-kode',scan,'primary'),
-      p('Gennemgå forskellene efter hver scanning. Del så den færdige version med hver kollega, og sammenlign versionskoden.','help'),
-      action('Del fælles version',share));
+    page(t('Saml projekt'));
+    body.append(p(survey.name,'team-version'),p(t('Vælg én telefon til at samle arbejdet. På de andre telefoner åbner I projektet og trykker på Del.')),
+      action(t('Scan kollegaens QR-kode'),scan,'primary'),
+      p(t('Gennemgå forskellene efter hver scanning. Del så den færdige version med hver kollega, og sammenlign versionskoden.'),'help'),
+      action(t('Del fælles version'),share));
     try {
       const {active} = await listSurveys();
       if (token !== job || !dialog.open) return;
       const others = active.filter(s => s.id !== survey.id);
       if (!others.length) return;
       const saved = element('details');
-      saved.append(element('summary','','Saml med en gemt rundgang'));
+      saved.append(element('summary','',t('Saml med en gemt rundgang')));
       const list = element('div','team-choices');
       for (const item of others) {
-        list.append(action(item.name + ' · ' + item.tags.length + ' tags · ' + date(item.createdAt), () => compare(survey, null, item)));
+        list.append(action(item.name + ' · ' + tagCount(item.tags.length) + ' · ' + date(item.createdAt), () => compare(survey, null, item)));
       }
       saved.append(list);
       body.append(saved);
@@ -94,13 +96,13 @@ export function initTeam({element, message, errorText, drawing, sharing, getProj
   }
   function review(backup, matches) {
     if (matches.length === 1) return compare(matches[0],backup);
-    page('Vælg lokal rundgang');
-    body.append(p('Flere rundgange matcher “' + backup.name + '”. Hvilken vil du sammenligne med?'));
+    page(t('Vælg lokal rundgang'));
+    body.append(p(t('Flere rundgange matcher “') + backup.name + t('”. Hvilken vil du sammenligne med?')));
     for (const item of matches) {
-      body.append(action(item.name + ' · ' + item.tags.length + ' tags · ' + (item.version || date(item.createdAt)),
+      body.append(action(item.name + ' · ' + tagCount(item.tags.length) + ' · ' + (item.version || date(item.createdAt)),
         () => compare(item,backup)));
     }
-    body.append(action('Gem som separat kopi',() => keepCopy(backup)));
+    body.append(action(t('Gem som separat kopi'),() => keepCopy(backup)));
   }
   async function read(id) {
     const data = await loadSurvey(id);
@@ -110,7 +112,7 @@ export function initTeam({element, message, errorText, drawing, sharing, getProj
     const token = ++job;
     const valid = () => token === job && dialog.open;
     page('Sammenligner');
-    message('team-message','Tjekker tags, registreringer, billeder og tegninger…');
+    message('team-message',t('Tjekker tags, registreringer, billeder og tegninger…'));
     try {
       const left = await describeProject(await read(local.id),valid);
       const right = await describeProject(backup ?? await read(other.id),valid);
@@ -124,67 +126,67 @@ export function initTeam({element, message, errorText, drawing, sharing, getProj
   function versionLine(side, snapshot) {
     const box = element('div','import-file-summary');
     box.append(element('strong','',side + ' · ' + snapshot.project.name),
-      p('Version ' + snapshot.version + ' · ' + tally(snapshot.project),'row-meta'));
+      p(t('Version ') + snapshot.version + ' · ' + tally(snapshot.project),'row-meta'));
     return box;
   }
   function summary() {
     const {counts:c,local,incoming,issues,received} = plan;
     const same = local.hash === incoming.hash;
-    page(same ? 'Samme version' : 'Sammenlign projekter');
-    body.append(versionLine('Her',local),versionLine(received ? 'Modtaget' : 'Anden rundgang', incoming));
+    page(same ? t('Samme version') : t('Sammenlign projekter'));
+    body.append(versionLine('Her',local),versionLine(received ? t('Modtaget') : t('Anden rundgang'), incoming));
     if (same) {
-      body.append(p('Alle tags, registreringer, billeder og tegninger er ens. Der er ikke oprettet en ekstra kopi.'),
-        action('Åbn projekt',async () => { dialog.close(); await activate(local.project); },'primary'));
+      body.append(p(t('Alle tags, registreringer, billeder og tegninger er ens. Der er ikke oprettet en ekstra kopi.')),
+        action(t('Åbn projekt'),async () => { dialog.close(); await activate(local.project); },'primary'));
       if (received && incoming.project.records.some(row => row.photos.length)) {
-        body.append(p('Mangler du billeder på denne telefon? Gem den kontrollerede kopi igen.','help'),
-          action('Brug modtaget version',() => confirm(true)));
+        body.append(p(t('Mangler du billeder på denne telefon? Gem den kontrollerede kopi igen.'),'help'),
+          action(t('Brug modtaget version'),() => confirm(true)));
       }
       return;
     }
     if (local.project.records.some(row => row.photos.some(photo => photo.unreadable))) {
-      body.append(p('Et lokalt billede kan ikke læses. Vælg en registrering med fungerende billeder eller brug den modtagne version.','team-warning'));
+      body.append(p(t('Et lokalt billede kan ikke læses. Vælg en registrering med fungerende billeder eller brug den modtagne version.'),'team-warning'));
     }
     if (projectIdentity(local.project) !== projectIdentity(incoming.project)) {
-      body.append(p('Forskellige projekt-id’er. Tjek, at begge rundgange dækker det samme anlæg.','team-warning'));
+      body.append(p(t('Forskellige projekt-id’er. Tjek, at begge rundgange dækker det samme anlæg.'),'team-warning'));
     }
     const stats = element('dl','team-stats');
-    for (const [text,count] of [['Forskellige registreringer eller tags',c.conflict],['Kun her',c.local],['Kun i den anden version',c.incoming],
-      ['Fælles tags med én registrering',c.automatic],['Ens tags',c.same]]) {
+    for (const [text,count] of [[t('Forskellige registreringer eller tags'),c.conflict],[t('Kun her'),c.local],[t('Kun i den anden version'),c.incoming],
+      [t('Fælles tags med én registrering'),c.automatic],[t('Ens tags'),c.same]]) {
       stats.append(element('dt','',text),element('dd','',String(count)));
     }
     body.append(stats);
-    if (c.automatic) body.append(p('Hvis kun én har registreret et fælles tag, kommer registreringen automatisk med i sammenlægningen.','help'));
+    if (c.automatic) body.append(p(t('Hvis kun én har registreret et fælles tag, kommer registreringen automatisk med i sammenlægningen.'),'help'));
     if (issues.length) {
-      body.append(action('Gennemgå valg · ' + selected.size + ' af ' + issues.length,() =>
+      body.append(action(t('Gennemgå valg · ') + selected.size + t(' af ') + issues.length,() =>
         issue(Math.max(0,issues.findIndex(row => !selected.has(row.key)))),selected.size < issues.length ? 'primary' : ''));
     }
-    if (selected.size === issues.length) body.append(action('Saml registreringer',() => confirm(false),'primary'));
+    if (selected.size === issues.length) body.append(action(t('Saml registreringer'),() => confirm(false),'primary'));
     if (received) {
-      body.append(p('Har kollegaen allerede samlet jeres arbejde? Vælg hele den modtagne version for at få samme indhold.','help'),
-        action('Brug modtaget version',() => confirm(true)),
-        action('Gem som separat kopi',() => keepCopy(incoming.project)));
+      body.append(p(t('Har kollegaen allerede samlet jeres arbejde? Vælg hele den modtagne version for at få samme indhold.'),'help'),
+        action(t('Brug modtaget version'),() => confirm(true)),
+        action(t('Gem som separat kopi'),() => keepCopy(incoming.project)));
     }
   }
   function card(entry,side,row,index) {
     const box = element('section','team-card');
     const {tag,record} = entry;
-    const title = side === 'local' ? 'Her' : plan.received ? 'Modtaget' : 'Anden rundgang';
+    const title = side === 'local' ? 'Her' : plan.received ? t('Modtaget') : t('Anden rundgang');
     box.append(element('h3','',title + (record ? ' · ' + date(record.updatedAt) : '')));
     if (row.kind === 'conflict' && row.left.tag.tag !== row.right.tag.tag) box.append(element('strong','',tag.tag));
     if (tag.description) box.append(p(tag.description,'row-meta'));
-    if (!hasLocation(record)) box.append(p(record ? 'Registrering ryddet' : 'Ikke registreret','row-meta'));
+    if (!hasLocation(record)) box.append(p(record ? t('Registrering ryddet') : t('Ikke registreret'),'row-meta'));
     else {
       const fields = element('dl','team-fields');
-      for (const [field,text] of [['floor','Etage'],['column','Søjle'],['nearby','Tæt på'],['location','Placering']]) {
+      for (const [field,text] of [['floor',t('Etage')],['column',t('Søjle')],['nearby',t('Tæt på')],['location',t('Placering')]]) {
         if (record[field]) fields.append(element('dt','',text),element('dd','',record[field]));
       }
       if (fields.childElementCount) box.append(fields);
       const gallery = element('div','team-photos');
       record.photos.forEach((photo,i) => {
         const img = element('img');
-        img.alt = photo.caption || 'Billede ' + (i+1);
+        img.alt = photo.caption || t('Billede ') + (i+1);
         const thumb = action('',() => drawing.open(img.src,i+1,photo.marks),'team-photo');
-        thumb.setAttribute('aria-label',title + ' · Vis billede ' + (i+1));
+        thumb.setAttribute('aria-label',title + t(' · Vis billede ') + (i+1));
         displayPhoto(img,photo,urls);
         thumb.append(markedImage(img,photo.marks));
         if (photo.caption) thumb.append(element('span','row-meta',photo.caption));
@@ -192,7 +194,7 @@ export function initTeam({element, message, errorText, drawing, sharing, getProj
       });
       if (gallery.childElementCount) box.append(gallery);
     }
-    const text = row.kind !== 'conflict' ? 'Behold tag' : side === 'local' ? 'Behold herfra' : plan.received ? 'Brug modtaget' : 'Brug anden rundgang';
+    const text = row.kind !== 'conflict' ? t('Behold tag') : side === 'local' ? 'Behold herfra' : plan.received ? t('Brug modtaget') : t('Brug anden rundgang');
     const use = action(text,() => choose(index,side),selected.get(row.key) === side ? 'primary' : '');
     use.setAttribute('aria-pressed', String(selected.get(row.key) === side));
     box.append(use);
@@ -200,25 +202,25 @@ export function initTeam({element, message, errorText, drawing, sharing, getProj
   }
   function issue(index) {
     const row = plan.issues[index];
-    page('Valg ' + (index+1) + ' af ' + plan.issues.length);
+    page('Valg ' + (index+1) + t(' af ') + plan.issues.length);
     body.append(p(label((row.left ?? row.right).tag),'team-version'));
-    if (row.kind === 'conflict') body.append(p('Vælg tag og registrering med tilhørende billeder.','help'));
-    else body.append(p(row.left ? 'Tagget findes kun her.' : 'Tagget findes kun i den anden version.','help'));
+    if (row.kind === 'conflict') body.append(p(t('Vælg tag og registrering med tilhørende billeder.'),'help'));
+    else body.append(p(row.left ? t('Tagget findes kun her.') : t('Tagget findes kun i den anden version.'),'help'));
     if (row.left) body.append(card(row.left,'local',row,index));
     if (row.right) body.append(card(row.right,'incoming',row,index));
     if (row.kind !== 'conflict') {
-      const omit = action('Udelad tag',() => choose(index,'omit'), selected.get(row.key) === 'omit' ? 'primary' : '');
+      const omit = action(t('Udelad tag'),() => choose(index,'omit'), selected.get(row.key) === 'omit' ? 'primary' : '');
       omit.setAttribute('aria-pressed',String(selected.get(row.key) === 'omit'));
       body.append(omit);
       const extras = plan.issues.filter(x => x.kind !== 'conflict' && !selected.has(x.key));
-      if (extras.length > 1) body.append(action('Behold alle resterende ekstra tags (' + extras.length + ')',() => {
+      if (extras.length > 1) body.append(action(t('Behold alle resterende ekstra tags (') + extras.length + ')',() => {
         for (const x of extras) selected.set(x.key,x.kind);
         summary();
       }));
     }
-    const nav = group(action('Oversigt',summary));
+    const nav = group(action(t('Oversigt'),summary));
     if (index) nav.prepend(action('Forrige',() => issue(index-1)));
-    if (index+1 < plan.issues.length) nav.append(action('Næste',() => issue(index+1)));
+    if (index+1 < plan.issues.length) nav.append(action(t('Næste'),() => issue(index+1)));
     body.append(nav);
   }
   function choose(index,side) {
@@ -229,17 +231,17 @@ export function initTeam({element, message, errorText, drawing, sharing, getProj
   function confirm(adopt) {
     try {
       const next = adopt ? plan.incoming.project : combinedProject(plan,selected);
-      page(adopt ? 'Brug modtaget version?' : 'Gem samlet projekt?');
+      page(adopt ? t('Brug modtaget version?') : t('Gem samlet projekt?'));
       body.append(p(next.name,'team-version'),p(tally(next)));
       if (adopt) {
-        body.append(p('Du overtager hele version ' + plan.incoming.version + '. Lokale ændringer og tags, der mangler i den, vil kun være i den tidligere version.','team-warning'));
+        body.append(p(t('Du overtager hele version ') + plan.incoming.version + t('. Lokale ændringer og tags, der mangler i den, vil kun være i den tidligere version.'),'team-warning'));
       } else {
         const omitted = [...selected.values()].filter(x => x === 'omit').length;
         body.append(p('Valgt herfra ' + [...selected.values()].filter(x => x === 'local').length +
-          ' · Fra den anden ' + [...selected.values()].filter(x => x === 'incoming').length + ' · Udeladt ' + omitted,'row-meta'));
+          t(' · Fra den anden ') + [...selected.values()].filter(x => x === 'incoming').length + t(' · Udeladt ') + omitted,'row-meta'));
       }
-      body.append(p('Din nuværende version af “' + plan.local.project.name + '” gemmes i Menu → Papirkurv og kan gendannes.'),
-        group(action('Tilbage',summary),action(adopt ? 'Brug version ' + plan.incoming.version : 'Gem samlet projekt',
+      body.append(p(t('Din nuværende version af “') + plan.local.project.name + t('” gemmes i Menu → Papirkurv og kan gendannes.')),
+        group(action(t('Tilbage'),summary),action(adopt ? t('Brug version ') + plan.incoming.version : t('Gem samlet projekt'),
           () => save(next),'primary')));
     } catch (reason) { error(reason); }
   }
@@ -254,7 +256,7 @@ export function initTeam({element, message, errorText, drawing, sharing, getProj
   }
   async function save(next) {
     lock(true);
-    message('team-message','Kontrollerer billeder og gemmer…');
+    message('team-message',t('Kontrollerer billeder og gemmer…'));
     try {
       await checkPictures(next.records);
       const {version} = await describeProject(next);

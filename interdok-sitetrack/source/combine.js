@@ -1,4 +1,4 @@
-import { fieldNames, projectIdentity, sameTag, SiteTrackError } from './storage.js?v=11';
+import { fieldNames, projectIdentity, sameTag, SiteTrackError } from './storage.js?v=12';
 
 async function digest(bytes) {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));

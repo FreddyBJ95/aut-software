@@ -1,3 +1,4 @@
+import { t } from './i18n.js?v=12';
 // The image stays unchanged. Each mark uses integer coordinates relative to its edges.
 const units = 10000;
 const maxMarks = 200;
@@ -255,7 +256,7 @@ export function createDrawingEditor() {
     const next = [...marks, mark];
     if (validDrawing(next)) update(next);
     else {
-      hint.textContent = 'Der er ikke plads til flere streger. Fortryd eller ryd tegningen.';
+      hint.textContent = t('Der er ikke plads til flere streger. Fortryd eller ryd tegningen.');
       hint.hidden = false;
     }
   }
@@ -273,7 +274,7 @@ export function createDrawingEditor() {
   byId('draw-redo').addEventListener('click', () => historyStep(redo, undo));
   byId('draw-clear').addEventListener('click', () => { if (commit && !active && marks.length) update([]); });
   function requestClose() {
-    if ((base === marks && !active) || window.confirm('Vil du lukke uden at anvende tegningen?')) dialog.close();
+    if ((base === marks && !active) || window.confirm(t('Vil du lukke uden at anvende tegningen?'))) dialog.close();
   }
   dialog.addEventListener('cancel', event => {
     event.preventDefault();
@@ -313,8 +314,8 @@ export function createDrawingEditor() {
       dialog.querySelector('.draw-tools').hidden = preview;
       dialog.querySelector('.draw-actions > div').hidden = preview;
       byId('draw-apply').hidden = preview;
-      byId('draw-cancel').textContent = preview ? 'Luk' : 'Annullér';
-      stage.setAttribute('aria-label', preview ? 'Zoom eller flyt billedet' : 'Tegn på billedet. Brug to fingre til at zoome og flytte billedet.');
+      byId('draw-cancel').textContent = preview ? t('Luk') : t('Annullér');
+      stage.setAttribute('aria-label', preview ? t('Zoom eller flyt billedet') : t('Tegn på billedet. Brug to fingre til at zoome og flytte billedet.'));
       sheet.classList.remove('original');
       original.hidden = !preview || !base.length;
       original.textContent = 'Vis original';
@@ -322,12 +323,12 @@ export function createDrawingEditor() {
       setTool('pen');
       setColor(color);
       showState();
-      byId('draw-title').textContent = 'Billede ' + number;
+      byId('draw-title').textContent = t('Billede ') + number;
       const image = new Image();
       image.draggable = false;
-      image.alt = 'Billede ' + number;
+      image.alt = t('Billede ') + number;
       image.src = src;
-      hint.textContent = 'Åbner billede…';
+      hint.textContent = t('Åbner billede…');
       hint.hidden = false;
       dialog.showModal();
       try {
@@ -340,7 +341,7 @@ export function createDrawingEditor() {
         hint.hidden = true;
         showState();
       } catch {
-        if (session === id) hint.textContent = 'Billedet kunne ikke åbnes.';
+        if (session === id) hint.textContent = t('Billedet kunne ikke åbnes.');
       }
     }
   };

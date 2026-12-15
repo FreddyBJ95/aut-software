@@ -32,18 +32,20 @@ test('the installed worker serves the canonical document and rejects uncached or
   let precache;
   listeners.get('install')({waitUntil: task => { precache = task; }});
   await precache;
-  assert.equal(cached.size, 23);
-  assert(cached.has(scope + '?v=11'));
+  assert.equal(cached.size, 25);
+  assert(cached.has(scope + '?v=12'));
   const page = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   const stylesheet = page.match(/href="(\.\/styles\.css\?v=\d+)"/)[1];
   assert(cached.has(new URL(stylesheet, scope).href), 'offline cache must contain the stylesheet linked by the app');
   assert(cached.has(scope + 'app.webmanifest?v=8'));
-  assert(cached.has(scope + 'storage.js?v=11'));
-  for (const path of ['photos.js?v=11', 'team.js?v=11', 'combine.js?v=11', 'sharing.js?v=11', 'quick.js', 'transfer.js', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt']) {
+  assert(cached.has(scope + 'app.nb.webmanifest?v=12'));
+  assert(cached.has(scope + 'i18n.js?v=12'));
+  assert(cached.has(scope + 'storage.js?v=12'));
+  for (const path of ['photos.js?v=12', 'team.js?v=12', 'combine.js?v=12', 'sharing.js?v=12', 'quick.js', 'transfer.js', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt']) {
     assert(cached.has(scope + path));
   }
   assert(cached.has(scope + 'startup.js'));
-  assert(cached.has(scope + 'drawing.js?v=8'));
+  assert(cached.has(scope + 'drawing.js?v=12'));
   assert(cached.has(scope + 'startup-sitetrack.webp'));
   assert(cached.has(scope + 'icons/bechgate-mark.png'));
   assert(cached.has(scope + 'icons/sitetrack-apple-v2.png'));
@@ -58,7 +60,7 @@ test('the installed worker serves the canonical document and rejects uncached or
     return response;
   }
   for (const path of ['', 'index.html', '?from=homescreen', '?intro=1']) {
-    assert.equal(await (await request(scope + path)).text(), scope + '?v=11');
+    assert.equal(await (await request(scope + path)).text(), scope + '?v=12');
   }
   assert.equal(request('https://example.test/api/quick-share', 'same-origin', 'POST'), undefined);
   assert.equal((await request('https://example.test/api/quick-share', 'same-origin', 'GET')).type, 'error');
@@ -68,11 +70,11 @@ test('the installed worker serves the canonical document and rejects uncached or
   for (const [url, mode, method] of [
     [scope + 'private-tags.json', 'same-origin', 'GET'],
     [scope + 'app.js?unknown', 'same-origin', 'GET'],
-    [scope + 'app.js?v=11', 'same-origin', 'POST'],
+    [scope + 'app.js?v=12', 'same-origin', 'POST'],
     ['https://example.org/', 'cors', 'GET']
   ]) {
     assert.equal((await request(url, mode, method)).type, 'error');
   }
-  cached.delete(scope + 'app.js?v=11');
-  assert.equal((await request(scope + 'app.js?v=11', 'same-origin')).type, 'error');
+  cached.delete(scope + 'app.js?v=12');
+  assert.equal((await request(scope + 'app.js?v=12', 'same-origin')).type, 'error');
 });

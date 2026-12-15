@@ -1,4 +1,5 @@
-import { SiteTrackError } from './storage.js?v=11';
+import { t } from './i18n.js?v=12';
+import { SiteTrackError } from './storage.js?v=12';
 
 function dataSource(blob) {
   return new Promise((resolve,reject) => {
@@ -17,7 +18,7 @@ export function displayPhoto(image, photo, urls, onError) {
   urls.push(src);
   const fail = () => {
     if (!image.isConnected) return;
-    image.alt = 'Billedet kunne ikke åbnes';
+    image.alt = t('Billedet kunne ikke åbnes');
     image.classList.add('photo-unavailable');
     onError?.();
   };
@@ -30,7 +31,7 @@ export function displayPhoto(image, photo, urls, onError) {
     } catch { fail(); }
   },{once:true});
   if (photo.unreadable) {
-    image.alt = 'Billedet kan ikke læses. Scan en ny kopi.';
+    image.alt = t('Billedet kan ikke læses. Scan en ny kopi.');
     image.classList.add('photo-unavailable');
     queueMicrotask(fail);
     return;

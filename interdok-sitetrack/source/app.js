@@ -1,45 +1,46 @@
-import { checkPictures, displayPhoto } from './photos.js?v=11';
-import { initTeam } from './team.js?v=11';
-import { describeProject } from './combine.js?v=11';
-import { initSharing } from './sharing.js?v=11';
-import { createDrawingEditor, markedImage } from './drawing.js?v=8';
+import { t, initLanguage, dateFormatter, translateStatus } from './i18n.js?v=12';
+import { checkPictures, displayPhoto } from './photos.js?v=12';
+import { initTeam } from './team.js?v=12';
+import { describeProject } from './combine.js?v=12';
+import { initSharing } from './sharing.js?v=12';
+import { createDrawingEditor, markedImage } from './drawing.js?v=12';
 import {
   fieldNames, hasLocation, registrationMode, sameTag,
   addSurveyTag, createSurvey, listSurveys, loadSurvey, projectIdentity, updateTrash, MAX_IMPORT_BYTES, MAX_PHOTOS_PER_TAG,
   parseTagExport, saveRecord, SiteTrackError, replaceTag, renameSurvey, makeBackup, readBackup
-} from './storage.js?v=11';
+} from './storage.js?v=12';
 
 const $ = id => document.getElementById(id);
-const savedDate = new Intl.DateTimeFormat('da', { dateStyle: 'medium', timeStyle: 'short' });
+const savedDate = dateFormatter({ dateStyle: 'medium', timeStyle: 'short' });
 const pageSize = 120;
-const dateFormat = new Intl.DateTimeFormat('da', { dateStyle: 'medium' });
+const dateFormat = dateFormatter({ dateStyle: 'medium' });
 const drawing = createDrawingEditor();
 const form = $('record-form');
 const newTagForm = $('new-tag-form');
 const newTagDialog = $('new-tag-dialog');
 const roundDialog = $('import-dialog');
 const field = name => form.elements.namedItem(name);
-const kindName = kind => kind === 'input' ? 'Indgang' : 'Udgang';
+const kindName = kind => kind === 'input' ? t('Indgang') : t('Udgang');
 const panels = { home: 'home-title', round: 'round-title', tag: 'tag-title', report: 'report-title' };
-const importErrors = {
-  'invalid-photo': 'Et billede kunne ikke åbnes. Behold originalen, og send projektet igen.',
-  'missing-choice': 'Vælg, hvad der skal med for hvert tag.',
-  'invalid-backup': 'Kunne ikke læse sikkerhedskopien. Vælg en komplet .sitetrack-fil.',
-  'backup-size': 'Rundgangen indeholder for meget tekst til én sikkerhedskopi.',
-  'stale-record': 'Tagget er ændret i et andet vindue. Dine ændringer er ikke gemt. Genindlæs appen for at se den nyeste registrering.',
-  'missing-survey': 'Projektet er flyttet eller slettet. Tjek Papirkurv i menuen.',
-  'stale-survey': 'Projektet er ændret i et andet vindue. Åbn listen igen.',
-  'missing-tag': 'Tagget er ændret. Åbn rundgangen igen.',
-  'false-file': 'Filen kunne ikke læses. Vælg den igen fra Filer.',
-  'file-too-large': 'Filen er for stor. Vælg en SiteTrack-tagliste på højst 10 MB.',
-  'invalid-import': 'Vælg JSON-filen fra “Eksportér tags til SiteTrack” i InterDok.',
-  'unsupported-version': 'Denne version af SiteTrack kan ikke læse taglisten.',
-  'empty-tags': 'Filen indeholder ingen indgangs- eller udgangstags.',
-  'too-many-tags': 'Taglisten indeholder flere end 15.000 tags.',
-  'duplicate-tag': 'Taglisten indeholder samme tag flere gange inden for én tagtype.',
-  'invalid-survey': 'Indtast et navn på rundgangen.',
-  'storage-unavailable': 'Lokal lagring er utilgængelig. Prøv at åbne appen igen.'
-};
+const importErrors = () => ({
+  'invalid-photo': t('Et billede kunne ikke åbnes. Behold originalen, og send projektet igen.'),
+  'missing-choice': t('Vælg, hvad der skal med for hvert tag.'),
+  'invalid-backup': t('Kunne ikke læse sikkerhedskopien. Vælg en komplet .sitetrack-fil.'),
+  'backup-size': t('Rundgangen indeholder for meget tekst til én sikkerhedskopi.'),
+  'stale-record': t('Tagget er ændret i et andet vindue. Dine ændringer er ikke gemt. Genindlæs appen for at se den nyeste registrering.'),
+  'missing-survey': t('Projektet er flyttet eller slettet. Tjek Papirkurv i menuen.'),
+  'stale-survey': t('Projektet er ændret i et andet vindue. Åbn listen igen.'),
+  'missing-tag': t('Tagget er ændret. Åbn rundgangen igen.'),
+  'false-file': t('Filen kunne ikke læses. Vælg den igen fra Filer.'),
+  'file-too-large': t('Filen er for stor. Vælg en SiteTrack-tagliste på højst 10 MB.'),
+  'invalid-import': t('Vælg JSON-filen fra “Eksportér tags til SiteTrack” i InterDok.'),
+  'unsupported-version': t('Denne version af SiteTrack kan ikke læse taglisten.'),
+  'empty-tags': t('Filen indeholder ingen indgangs- eller udgangstags.'),
+  'too-many-tags': t('Taglisten indeholder flere end 15.000 tags.'),
+  'duplicate-tag': t('Taglisten indeholder samme tag flere gange inden for én tagtype.'),
+  'invalid-survey': t('Indtast et navn på rundgangen.'),
+  'storage-unavailable': t('Lokal lagring er utilgængelig. Prøv at åbne appen igen.')
+});
 
 let surveys = [];
 let survey;
@@ -76,7 +77,12 @@ function element(name, className, content) {
   return result;
 }
 
+const dynamicMessages = new Map();
 function message(id, text = '', error = false) {
+  if (typeof text === 'function') {
+    dynamicMessages.set(id,text);
+    text = text();
+  } else dynamicMessages.delete(id);
   const target = $(id);
   target.textContent = text;
   target.classList.toggle('error', error);
@@ -84,8 +90,8 @@ function message(id, text = '', error = false) {
 }
 
 function errorText(error, fallback) {
-  if (error?.name === 'QuotaExceededError') return 'Telefonens lager er fyldt. Frigør plads, og prøv igen.';
-  return importErrors[error?.code] ?? fallback;
+  if (error?.name === 'QuotaExceededError') return t('Telefonens lager er fyldt. Frigør plads, og prøv igen.');
+  return importErrors()[error?.code] ?? fallback;
 }
 
 function showPanel(id, focus = true) {
@@ -111,7 +117,7 @@ function showPanel(id, focus = true) {
 }
 
 function tagTotal(count) {
-  return count === 1 ? '1 tag' : count + ' tags';
+  return count === 1 ? t('1 tag') : count + t(' tags');
 }
 
 function row(title, detail, action) {
@@ -169,7 +175,7 @@ function clearOpenSurvey() {
 }
 
 function trashDetails(item) {
-  return tagTotal(item.tags.length) + (item.trash.beforeMerge ? ' · Før sammenlægning · ' : ' · Slettet ') + savedDate.format(new Date(item.trash.at));
+  return tagTotal(item.tags.length) + (item.trash.beforeMerge ? t(' · Før sammenlægning · ') : t(' · Slettet ')) + savedDate.format(new Date(item.trash.at));
 }
 
 function showTrash(trashed) {
@@ -181,8 +187,8 @@ function showTrash(trashed) {
   $('trash-list').replaceChildren(...trashed.map(item => {
     const entry = element('li');
     const actions = element('div', 'dialog-footer');
-    const restore = element('button', 'button primary', 'Gendan');
-    const purge = element('button', 'button danger-button', 'Slet permanent');
+    const restore = element('button', 'button primary', t('Gendan'));
+    const purge = element('button', 'button danger-button', t('Slet permanent'));
     restore.type = purge.type = 'button';
     restore.addEventListener('click', () => commitTrash(item, 'restore'));
     purge.addEventListener('click', () => confirmTrash(item));
@@ -199,7 +205,7 @@ function confirmTrash(item) {
   if (trashBusy) return;
   trashTarget = item;
   const purge = Boolean(item.trash);
-  $('trash-title').textContent = purge ? 'Slet permanent?' : 'Slet projekt?';
+  $('trash-title').textContent = purge ? t('Slet permanent?') : t('Slet projekt?');
   $('trash-browse').hidden = $('close-trash').hidden = true;
   $('trash-confirm').hidden = false;
   $('trash-name').textContent = item.name;
@@ -207,14 +213,14 @@ function confirmTrash(item) {
     $('trash-summary').textContent = trashDetails(item);
   } else {
     const count = [...records.values()].reduce((sum, record) => sum + record.photos.length, 0);
-    $('trash-summary').textContent = tagTotal(item.tags.length) + ' · ' + count + (count === 1 ? ' billede' : ' billeder');
+    $('trash-summary').textContent = tagTotal(item.tags.length) + ' · ' + count + (count === 1 ? t(' billede') : t(' billeder'));
   }
   $('trash-explanation').textContent = purge
-    ? 'Alle tags, registreringer, billeder og tegninger i projektet slettes permanent fra denne enhed. Andre kopier bevares.'
-    : 'Projektet flyttes til papirkurven på denne enhed. Du kan gendanne det med alle registreringer, billeder og tegninger. Andre kopier bevares.';
+    ? t('Alle tags, registreringer, billeder og tegninger i projektet slettes permanent fra denne enhed. Andre kopier bevares.')
+    : t('Projektet flyttes til papirkurven på denne enhed. Du kan gendanne det med alle registreringer, billeder og tegninger. Andre kopier bevares.');
   $('purge-check').hidden = !purge;
   $('purge-consent').checked = false;
-  $('trash-accept').textContent = purge ? 'Slet permanent' : 'Flyt til papirkurv';
+  $('trash-accept').textContent = purge ? t('Slet permanent') : t('Flyt til papirkurv');
   $('trash-accept').disabled = purge;
   message('trash-status');
   if (!trashDialog.open) trashDialog.showModal();
@@ -226,7 +232,7 @@ function readyForTrash() {
   $('menu').open = false;
   if (trashBusy) return false;
   if (!dirty && !saving && !readingPhotos && !addingTag && !creating && !preparingImport && !reportBusy) return true;
-  message('notice', dirty ? 'Gem eller annullér dine ændringer, før du fortsætter.' : 'Vent, til den igangværende handling er færdig.', true);
+  message('notice', dirty ? t('Gem eller annullér dine ændringer, før du fortsætter.') : t('Vent, til den igangværende handling er færdig.'), true);
   window.scrollTo(0, 0);
   return false;
 }
@@ -245,7 +251,7 @@ async function openTrash() {
     $('trash-title').textContent = 'Papirkurv';
     $('trash-browse').hidden = $('trash-confirm').hidden = true;
     $('close-trash').hidden = false;
-    message('trash-status', 'Åbner papirkurven…');
+    message('trash-status', t('Åbner papirkurven…'));
     trashDialog.showModal();
   }
   lockTrash(true);
@@ -255,7 +261,7 @@ async function openTrash() {
     showTrash(lists.trashed);
   } catch (error) {
     $('close-trash').hidden = false;
-    message('trash-status', errorText(error, 'Papirkurven kunne ikke åbnes.'), true);
+    message('trash-status', errorText(error, t('Papirkurven kunne ikke åbnes.')), true);
   } finally {
     lockTrash(false);
   }
@@ -271,16 +277,17 @@ async function commitTrash(item, action) {
     setSurveyLists(lists);
     if (action === 'trash') {
       trashDialog.close();
-      message('notice', '“' + item.name + '” er flyttet til papirkurven. Gendan via Menu → Papirkurv.');
+      const name = item.name;
+      message('notice', () => '“' + name + t('” er flyttet til papirkurven. Gendan via Menu → Papirkurv.'));
     } else {
       showTrash(lists.trashed);
-      const result = action === 'restore' ? ' er gendannet under Rundgange.' : ' er slettet permanent.';
-      const text = '“' + item.name + '”' + result;
-      message('trash-status', text);
+      const name = item.name;
+      const text = () => '“' + name + '”' + (action === 'restore' ? t(' er gendannet under Rundgange.') : ' er slettet permanent.');
+      message('trash-status', text());
       message('notice', text);
     }
   } catch (error) {
-    message('trash-status', errorText(error, 'Ændringen kunne ikke gemmes. Prøv igen.'), true);
+    message('trash-status', errorText(error, t('Ændringen kunne ikke gemmes. Prøv igen.')), true);
   } finally {
     lockTrash(false);
   }
@@ -308,7 +315,7 @@ trashDialog.addEventListener('close', () => {
 
 function renderRound() {
   $('round-title').textContent = survey.name;
-  message('round-version', survey.version ? 'Version ' + survey.version : '');
+  message('round-version', survey.version ? t('Version ') + survey.version : '');
   const count = {
     all: survey.tags.length,
     input: survey.tags.filter(tag => tag.kind === 'input').length
@@ -343,7 +350,7 @@ function renderTagList() {
     const title = element('span', 'row-title');
     title.append(element('strong', 'row-tag', tag.tag), element('span', 'kind ' + tag.kind, kindName(tag.kind)));
     const location = [
-      saved?.floor && 'Etage ' + saved.floor, saved?.column && 'Søjle ' + saved.column,
+      saved?.floor && t('Etage ') + saved.floor, saved?.column && t('Søjle ') + saved.column,
       saved?.nearby, saved?.location
     ].filter(Boolean).join(' · ');
     const result = row(title, tag.description, () => openTag(tag));
@@ -351,15 +358,15 @@ function renderTagList() {
     result.button.dataset.kind = tag.kind;
     result.button.classList.toggle('complete', hasLocation(saved));
     if (saved?.photos.length) {
-      result.body.append(element('span', 'row-photo-count', saved.photos.length === 1 ? '1 billede' : saved.photos.length + ' billeder'));
+      result.body.append(element('span', 'row-photo-count', saved.photos.length === 1 ? t('1 billede') : saved.photos.length + t(' billeder')));
     }
     if (location) result.body.append(element('span', 'row-location', location));
-    if (hasLocation(saved)) result.side.prepend(element('span', 'located', 'Registreret'));
+    if (hasLocation(saved)) result.side.prepend(element('span', 'located', t('Registreret')));
     else if (!missingOnly) result.side.prepend(element('span', 'located pending', 'Mangler'));
     return result.item;
   }));
   $('tag-result-count').textContent = shown.length < filtered.length
-    ? shown.length + ' af ' + tagTotal(filtered.length)
+    ? shown.length + t(' af ') + tagTotal(filtered.length)
     : tagTotal(filtered.length);
   $('no-tags').hidden = Boolean(filtered.length);
   $('more-tags').hidden = filtered.length <= visibleLimit;
@@ -382,22 +389,22 @@ function resetTagFilters() {
 function openRoundDialog(tags, fileName = '', backup, rename = false) {
   renaming = rename;
   pendingBackup = backup;
-  $('import-title').textContent = rename ? 'Omdøb rundgang' : backup ? 'Åbn sikkerhedskopi' : 'Ny rundgang';
-  $('confirm-import').textContent = rename ? 'Gem navn' : backup ? 'Opret kopi' : 'Opret rundgang';
+  $('import-title').textContent = rename ? t('Omdøb rundgang') : backup ? t('Åbn sikkerhedskopi') : t('Ny rundgang');
+  $('confirm-import').textContent = rename ? t('Gem navn') : backup ? t('Opret kopi') : t('Opret rundgang');
   pendingTags = tags;
   $('import-file')?.toggleAttribute('hidden', !fileName);
   $('import-filename').textContent = fileName;
   const inputCount = tags.filter(tag => tag.kind === 'input').length;
   const outputCount = tags.length - inputCount;
-  $('import-summary').textContent = inputCount + ' ' + (inputCount === 1 ? 'indgang' : 'indgange') +
-    ' · ' + outputCount + ' ' + (outputCount === 1 ? 'udgang' : 'udgange');
+  $('import-summary').textContent = inputCount + ' ' + (inputCount === 1 ? t('indgang') : t('indgange')) +
+    ' · ' + outputCount + ' ' + (outputCount === 1 ? t('udgang') : t('udgange'));
   const proposed = fileName.replace(/\.json$/i, '').replace(/^interdok-sitetrack[-_]?/i, '');
   $('round-name').value = !proposed || /^\d{4}-\d\d-\d\d$/.test(proposed) ? '' : proposed.slice(0, 120);
   if (rename) $('round-name').value = survey.name;
   if (backup) {
     $('round-name').value = backup.name.slice(0, 113) + ' (kopi)';
     const count = backup.records.reduce((sum, record) => sum + record.photos.length, 0);
-    $('import-summary').textContent += ' · ' + count + (count === 1 ? ' billede' : ' billeder') + '. Originalen bevares.';
+    $('import-summary').textContent += ' · ' + count + (count === 1 ? t(' billede') : t(' billeder')) + t('. Originalen bevares.');
   }
   message('import-error');
   roundDialog.showModal();
@@ -424,7 +431,7 @@ async function openRound(item) {
         setSurveyLists(lists);
       } catch { /* Keep the original error. */ }
     }
-    message('notice', errorText(error, 'Rundgangen kunne ikke åbnes.'), true);
+    message('notice', errorText(error, t('Rundgangen kunne ikke åbnes.')), true);
   }
 }
 
@@ -444,32 +451,32 @@ function updateControls() {
   $('back-round').disabled = busy;
   $('cancel-edit').disabled = $('edit-tag').disabled = !canEdit() || busy;
   for (const button of $('photos').querySelectorAll('button')) button.disabled = busy;
-  $('save').textContent = saving ? 'Gemmer…' : mode === 'edit' ? 'Gem ændringer' : 'Gem registrering';
+  $('save').textContent = saving ? t('Gemmer…') : mode === 'edit' ? t('Gem ændringer') : t('Gem registrering');
   form.setAttribute('aria-busy', String(busy));
   updateSaveStatus();
 }
 
 function updateSaveStatus() {
   $('save').disabled = !canEdit() || saving || readingPhotos || (mode === 'edit' && !dirty);
-  message('save-status', dirty ? 'Ugemte ændringer' : mode === 'edit' ? 'Redigerer registrering' : '');
+  message('save-status', dirty ? t('Ugemte ændringer') : mode === 'edit' ? t('Redigerer registrering') : '');
 }
 
 function renderPhotos() {
   releasePhotoUrls();
   const count = draftPhotos.length;
-  $('photo-count').textContent = canEdit() ? count + ' af ' + MAX_PHOTOS_PER_TAG : String(count);
+  $('photo-count').textContent = canEdit() ? count + t(' af ') + MAX_PHOTOS_PER_TAG : String(count);
   $('photos-shortcut').hidden = !canEdit() && !count;
   $('photo-help').textContent = canEdit()
-    ? 'Vælg Tegn under billedet for at markere en placering. Originalen bevares.'
-    : count ? 'Tryk på et billede for at forstørre det.' : 'Ingen billeder.';
+    ? t('Vælg Tegn under billedet for at markere en placering. Originalen bevares.')
+    : count ? t('Tryk på et billede for at forstørre det.') : t('Ingen billeder.');
   $('photos').replaceChildren(...draftPhotos.map((photo, index) => {
     const number = index + 1;
     const item = element('li');
     const thumb = element('button', 'photo-thumb');
     thumb.type = 'button';
-    thumb.setAttribute('aria-label', 'Vis billede ' + number);
+    thumb.setAttribute('aria-label', t('Vis billede ') + number);
     const img = element('img');
-    displayPhoto(img, photo, photoUrls, () => message('photo-status', 'Et billede kunne ikke åbnes. Scan den oprindelige telefon igen.', true));
+    displayPhoto(img, photo, photoUrls, () => message('photo-status', t('Et billede kunne ikke åbnes. Scan den oprindelige telefon igen.'), true));
     img.alt = '';
     img.decoding = 'async';
     thumb.append(markedImage(img, photo.marks));
@@ -479,9 +486,9 @@ function renderPhotos() {
       if (photo.caption) item.append(element('p', 'photo-caption', photo.caption));
       return item;
     }
-    const draw = element('button', 'button photo-draw', photo.marks?.length ? 'Ret tegning' : 'Tegn');
+    const draw = element('button', 'button photo-draw', photo.marks?.length ? t('Ret tegning') : 'Tegn');
     draw.type = 'button';
-    draw.setAttribute('aria-label', draw.textContent + ' på billede ' + number);
+    draw.setAttribute('aria-label', draw.textContent + t(' på billede ') + number);
     function editPhoto() {
       if (!canEdit() || saving || readingPhotos) return;
       drawing.open(img.src, number, photo.marks, marks => {
@@ -489,7 +496,7 @@ function renderPhotos() {
         else delete photo.marks;
         dirty = true;
         renderPhotos();
-        message('photo-status', 'Tegningen gemmes sammen med registreringen.');
+        message('photo-status', t('Tegningen gemmes sammen med registreringen.'));
         $('photos').children[index].querySelector('.photo-draw').focus({ preventScroll: true });
       });
     }
@@ -497,7 +504,7 @@ function renderPhotos() {
     thumb.addEventListener('click', () => {
       const image = element('img');
       image.src = img.src;
-      image.alt = 'Billede ' + number + ' af placering';
+      image.alt = t('Billede ') + number + t(' af placering');
       const frame = markedImage(image, photo.marks);
       $('large-frame').replaceChildren(frame);
       message('large-caption', photo.caption);
@@ -515,17 +522,17 @@ function renderPhotos() {
       };
       $('photo-dialog').showModal();
     });
-    const label = element('label', '', 'Billedtekst');
+    const label = element('label', '', t('Billedtekst'));
     const caption = element('input');
     caption.value = photo.caption;
     caption.maxLength = 250;
-    caption.placeholder = 'Fx oversigt';
-    caption.setAttribute('aria-label', 'Billedtekst til billede ' + number);
+    caption.placeholder = t('Fx oversigt');
+    caption.setAttribute('aria-label', t('Billedtekst til billede ') + number);
     caption.addEventListener('input', () => { photo.caption = caption.value; });
     label.append(caption);
     const remove = element('button', 'button photo-remove', 'Fjern');
     remove.type = 'button';
-    remove.setAttribute('aria-label', 'Fjern billede ' + number);
+    remove.setAttribute('aria-label', t('Fjern billede ') + number);
     remove.addEventListener('click', () => {
       if (!canEdit() || saving || readingPhotos) return;
       draftPhotos.splice(index, 1);
@@ -564,7 +571,7 @@ function showRegistration(editRequested = false) {
     time.hidden = !Number.isFinite(date.getTime());
     if (!time.hidden) {
       time.dateTime = record.updatedAt;
-      time.textContent = 'Senest gemt ' + savedDate.format(date);
+      time.textContent = t('Senest gemt ') + savedDate.format(date);
     }
     const summary = $('location-summary');
     summary.replaceChildren();
@@ -576,7 +583,7 @@ function showRegistration(editRequested = false) {
     }
     if (!summary.childElementCount) {
       const row = element('div', 'wide');
-      row.append(element('dt', 'sr-only', 'Placering'), element('dd', '', record.photos.length === 1 ? 'Se billedet.' : 'Se billederne.'));
+      row.append(element('dt', 'sr-only', t('Placering')), element('dd', '', record.photos.length === 1 ? t('Se billedet.') : t('Se billederne.')));
       summary.append(row);
     }
   }
@@ -627,7 +634,7 @@ async function prepareImport(file, restore = false) {
     if (file.size > MAX_IMPORT_BYTES) throw new SiteTrackError('file-too-large');
     openRoundDialog(parseTagExport(await file.text()), file.name);
   } catch (error) {
-    message('notice', errorText(error, importErrors['false-file']), true);
+    message('notice', errorText(error, importErrors()['false-file']), true);
   } finally {
     preparingImport = false;
     $('receive').disabled = $('restore').disabled = $('import').disabled = false;
@@ -664,7 +671,7 @@ async function addPhotos(files) {
   const remaining = MAX_PHOTOS_PER_TAG - draftPhotos.length;
   readingPhotos = true;
   updateControls();
-  message('photo-status', 'Behandler billeder…');
+  message('photo-status', t('Behandler billeder…'));
   let failed = 0;
   for (const file of files.slice(0, remaining)) {
     try {
@@ -676,8 +683,8 @@ async function addPhotos(files) {
   }
   readingPhotos = false;
   renderPhotos();
-  if (failed) message('photo-status', 'Nogle billeder kunne ikke læses. Prøv med JPG eller PNG.', true);
-  else if (files.length > remaining) message('photo-status', 'Der er plads til ' + MAX_PHOTOS_PER_TAG + ' billeder pr. tag.');
+  if (failed) message('photo-status', t('Nogle billeder kunne ikke læses. Prøv med JPG eller PNG.'), true);
+  else if (files.length > remaining) message('photo-status', () => t('Der er plads til ') + MAX_PHOTOS_PER_TAG + t(' billeder pr. tag.'));
   else message('photo-status');
 }
 
@@ -699,7 +706,7 @@ $('rename-round').addEventListener('click', () => openRoundDialog([], '', null, 
 $('restore').addEventListener('click', () => {
   $('menu').open = false;
   if (view === 'tag' && (dirty || readingPhotos || saving)) {
-    message('notice', 'Gem eller afslut registreringen, før du åbner en kopi.', true);
+    message('notice', t('Gem eller afslut registreringen, før du åbner en kopi.'), true);
     return;
   }
   $('backup-file').click();
@@ -731,7 +738,7 @@ $('import-form').addEventListener('submit', async event => {
     await openRound(item);
     navigator.storage?.persist?.().catch(() => {});
   } catch (error) {
-    message('import-error', errorText(error, 'Rundgangen kunne ikke gemmes.'), true);
+    message('import-error', errorText(error, t('Rundgangen kunne ikke gemmes.')), true);
   } finally {
     creating = false;
     $('cancel-import').disabled = $('confirm-import').disabled = false;
@@ -741,8 +748,8 @@ function tagDialog(edit) {
   if (edit && (!canEdit() || saving || readingPhotos)) return;
   editingTag = edit;
   newTagForm.reset();
-  $('new-tag-title').textContent = edit ? 'Ret tag' : 'Nyt tag';
-  $('confirm-new-tag').textContent = edit ? 'Anvend' : 'Tilføj tag';
+  $('new-tag-title').textContent = edit ? t('Ret tag') : t('Nyt tag');
+  $('confirm-new-tag').textContent = edit ? t('Anvend') : t('Tilføj tag');
   if (edit) {
     for (const name of ['tag', 'description', 'kind']) newTagForm.elements.namedItem(name).value = draftTag[name];
   }
@@ -781,11 +788,11 @@ newTagForm?.addEventListener('submit', async event => {
     openTag(result.tag);
   } catch (error) {
     const feedback = {
-      'duplicate-tag': 'Der findes allerede et tag med dette navn og denne type i rundgangen.',
-      'invalid-tag': 'Indtast et gyldigt tag, og vælg en tagtype.',
-      'too-many-tags': 'Rundgangen kan højst indeholde 15.000 tags.'
+      'duplicate-tag': t('Der findes allerede et tag med dette navn og denne type i rundgangen.'),
+      'invalid-tag': t('Indtast et gyldigt tag, og vælg en tagtype.'),
+      'too-many-tags': t('Rundgangen kan højst indeholde 15.000 tags.')
     };
-    message('new-tag-error', feedback[error.code] ?? errorText(error, 'Tagget kunne ikke gemmes.'), true);
+    message('new-tag-error', feedback[error.code] ?? errorText(error, t('Tagget kunne ikke gemmes.')), true);
   } finally {
     addingTag = false;
     $('cancel-new-tag').disabled = $('confirm-new-tag').disabled = false;
@@ -893,12 +900,12 @@ form.addEventListener('submit', async event => {
   const draft = Object.fromEntries(fieldNames.map(name => [name, field(name).value.trim()]));
   const record = { ...draft, tagKey: currentTag.key, photos: draftPhotos };
   if (!hasLocation(record) && !editing && sameTag(currentTag, draftTag)) {
-    message('form-error', 'Tilføj en placering eller et billede.', true);
+    message('form-error', t('Tilføj en placering eller et billede.'), true);
     field('floor').focus();
     return;
   }
   if (editing && !hasLocation(record) &&
-      !window.confirm('Fjern hele registreringen? Tagget bliver markeret som “Mangler” i taglisten.')) return;
+      !window.confirm(t('Fjern hele registreringen? Tagget bliver markeret som “Mangler” i taglisten.'))) return;
   saving = true;
   updateControls();
   for (const input of form.querySelectorAll('input, textarea')) input.readOnly = true;
@@ -918,16 +925,16 @@ form.addEventListener('submit', async event => {
     renderHome();
     if (editing && hasLocation(result.record)) {
       showRegistration();
-      message('notice', 'Ændringerne er gemt.');
+      message('notice', t('Ændringerne er gemt.'));
     } else {
       returnToList();
-      message('notice', hasLocation(result.record) ? 'Placering gemt.' : editing ? 'Placering ryddet.' : 'Tagoplysninger gemt.');
+      message('notice', hasLocation(result.record) ? t('Placering gemt.') : editing ? t('Placering ryddet.') : t('Tagoplysninger gemt.'));
     }
   } catch (error) {
     const photoStorageBlocked = error?.name === 'UnknownError' && /Blob\/File data/.test(error.message);
     const fallback = photoStorageBlocked
-      ? 'Browseren kunne ikke gemme billederne. Brug den installerede app eller en almindelig browserfane.'
-      : 'Placeringen kunne ikke gemmes. Dine ændringer er stadig åbne.';
+      ? t('Browseren kunne ikke gemme billederne. Brug den installerede app eller en almindelig browserfane.')
+      : t('Placeringen kunne ikke gemmes. Dine ændringer er stadig åbne.');
     message('form-error', errorText(error, fallback), true);
   } finally {
     saving = false;
@@ -943,14 +950,14 @@ window.addEventListener('beforeunload', event => {
 
 async function waitForOfflineControl() {
   const worker = navigator.serviceWorker;
-  if (!worker) throw new Error('Offlinebrug kræver en service worker.');
+  if (!worker) throw new Error(t('Offlinebrug kræver en service worker.'));
   if (worker.controller) return;
 
   await worker.register('./sw.js');
   await new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
       worker.removeEventListener('controllerchange', check);
-      reject(new Error('Offlinebeskyttelsen blev ikke aktiv.'));
+      reject(new Error(t('Offlinebeskyttelsen blev ikke aktiv.')));
     }, 15000);
     function check() {
       if (!worker.controller) return;
@@ -965,10 +972,10 @@ async function waitForOfflineControl() {
 
 async function startApp() {
   try {
-    if (!navigator.serviceWorker?.controller) message('notice', 'Klargør SiteTrack til offlinebrug…');
+    if (!navigator.serviceWorker?.controller) message('notice', t('Klargør SiteTrack til offlinebrug…'));
     await waitForOfflineControl();
   } catch {
-    message('notice', 'SiteTrack kunne ikke blive klar til offlinebrug. Åbn appen online i Safari eller Chrome, og prøv igen.', true);
+    message('notice', t('SiteTrack kunne ikke blive klar til offlinebrug. Åbn appen online i Safari eller Chrome, og prøv igen.'), true);
     return;
   }
   try {
@@ -978,7 +985,7 @@ async function startApp() {
     $('receive').disabled = $('restore').disabled = $('import').disabled = $('tag-file').disabled = false;
     $('new-round')?.removeAttribute('disabled');
   } catch (error) {
-    message('notice', errorText(error, 'Lokal lagring kunne ikke åbnes i denne browser.'), true);
+    message('notice', errorText(error, t('Lokal lagring kunne ikke åbnes i denne browser.')), true);
   }
 }
 
@@ -993,10 +1000,31 @@ if (navigator.serviceWorker) {
 }
 $('reload-app').addEventListener('click', () => {
   if (reportBusy || dirty || readingPhotos || saving || preparingImport || creating || addingTag || document.querySelector('dialog[open]')) {
-    $('app-update-message').textContent = 'Afslut eller gem dine ændringer, før du genindlæser.';
+    $('app-update-message').textContent = t('Afslut eller gem dine ændringer, før du genindlæser.');
     return;
   }
   window.location.reload();
+});
+
+initLanguage(() => {
+  // Re-render dynamic labels without navigation or a reload. Edit buffers and
+  // photo captions stay in memory, including an unfinished registration.
+  const y = window.scrollY;
+  if (!$('open-trash').disabled) renderHome();
+  if (survey) renderRound();
+  if (view === 'report') renderReport();
+  if (view === 'tag') {
+    if (mode === 'view') showRegistration();
+    else {
+      renderTagHeading();
+      renderPhotos();
+    }
+  }
+  for (const id of ['notice','form-error','photo-status','app-update-message']) {
+    const el = $(id);
+    if (el.textContent) el.textContent = dynamicMessages.get(id)?.() ?? translateStatus(el.textContent);
+  }
+  window.scrollTo(0,y);
 });
 
 const appearance = matchMedia('(prefers-color-scheme: dark)');
@@ -1040,14 +1068,14 @@ const sharing = initSharing(
     if (targetId) throw new SiteTrackError('stale-survey');
     if (fileName) return () => {
       openRoundDialog(backup.tags,fileName,backup);
-      $('import-title').textContent = 'Modtag projekt';
+      $('import-title').textContent = t('Modtag projekt');
     };
     const {version} = await describeProject(backup);
     const item = await createSurvey(backup.name,backup.tags,backup,version);
     return async () => {
       try { await activateProject(item); }
-      catch { return message('notice','Projektet er gemt. Åbn det under Rundgange.',true); }
-      message('notice','Projektet er modtaget og gemt som en ny rundgang.');
+      catch { return message('notice',t('Projektet er gemt. Åbn det under Rundgange.'),true); }
+      message('notice',t('Projektet er modtaget og gemt som en ny rundgang.'));
       navigator.storage?.persist?.().catch(() => {});
     };
   }
@@ -1072,12 +1100,12 @@ function renderReport() {
     const item = element('li', 'report-item');
     const heading = element('div', 'row-title');
     heading.append(element('strong', 'row-tag', tag.tag), element('span', 'kind ' + tag.kind, kindName(tag.kind)));
-    heading.append(element('span', found ? 'located' : 'located pending', found ? 'Registreret' : 'Mangler placering'));
+    heading.append(element('span', found ? 'located' : 'located pending', found ? t('Registreret') : t('Mangler placering')));
     item.append(heading);
     if (tag.description) item.append(element('p', 'row-meta', tag.description));
     if (found) {
       const details = element('dl');
-      for (const [name, title] of [['floor', 'Etage'], ['column', 'Søjle'], ['nearby', 'Tæt på'], ['location', 'Placering']]) {
+      for (const [name, title] of [['floor', t('Etage')], ['column', t('Søjle')], ['nearby', t('Tæt på')], ['location', t('Placering')]]) {
         if (record[name]) details.append(element('dt', '', title), element('dd', '', record[name]));
       }
       if (details.children.length) item.append(details);
@@ -1088,7 +1116,7 @@ function renderReport() {
           const img = element('img');
           img.alt = photo.caption || tag.tag;
           img.loading = 'lazy';
-          displayPhoto(img, photo, reportUrls, () => message('notice', 'Et billede kunne ikke åbnes. Scan den oprindelige telefon igen.', true));
+          displayPhoto(img, photo, reportUrls, () => message('notice', t('Et billede kunne ikke åbnes. Scan den oprindelige telefon igen.'), true));
           figure.append(markedImage(img, photo.marks));
           if (photo.caption) figure.append(element('figcaption', '', photo.caption));
           gallery.append(figure);
@@ -1099,8 +1127,8 @@ function renderReport() {
     list.append(item);
   }
   $('report-name').textContent = survey.name;
-  $('report-count').textContent = (survey.version ? 'Version ' + survey.version + ' · ' : '') + [dateFormat.format(new Date(survey.createdAt)), complete + ' af ' + tagTotal(survey.tags.length) +
-    ' med placering', (survey.tags.length - complete) + ' mangler', reportUrls.length + (reportUrls.length === 1 ? ' billede' : ' billeder')].join(' · ');
+  $('report-count').textContent = (survey.version ? t('Version ') + survey.version + ' · ' : '') + [dateFormat.format(new Date(survey.createdAt)), complete + t(' af ') + tagTotal(survey.tags.length) +
+    t(' med placering'), (survey.tags.length - complete) + ' mangler', reportUrls.length + (reportUrls.length === 1 ? t(' billede') : t(' billeder'))].join(' · ');
   $('report-rows').append(list);
   $('print-report').disabled = !survey.tags.length;
 }
@@ -1110,7 +1138,7 @@ $('print-report').addEventListener('click', async () => {
   reportBusy = true;
   const button = $('print-report');
   button.disabled = true;
-  button.textContent = 'Klargør…';
+  button.textContent = t('Klargør…');
   try {
     const images = [...$('report-rows').querySelectorAll('img')];
     // Print must also include images that have not yet scrolled into view.
@@ -1122,9 +1150,9 @@ $('print-report').addEventListener('click', async () => {
     }
     window.print();
   } catch {
-    message('notice', 'Rapporten kunne ikke klargøres. Kontrollér, at alle billeder kan åbnes.', true);
+    message('notice', t('Rapporten kunne ikke klargøres. Kontrollér, at alle billeder kan åbnes.'), true);
   } finally {
-    button.textContent = 'Udskriv / PDF';
+    button.textContent = t('Udskriv / PDF');
     button.disabled = reportBusy = false;
   }
 });
@@ -1141,6 +1169,6 @@ $('download-backup').addEventListener('click', () => {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
   } catch (error) {
-    message('notice', errorText(error, 'Sikkerhedskopien kunne ikke oprettes.'), true);
+    message('notice', errorText(error, t('Sikkerhedskopien kunne ikke oprettes.')), true);
   }
 });
