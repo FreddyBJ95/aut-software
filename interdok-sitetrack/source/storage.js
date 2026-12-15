@@ -129,7 +129,12 @@ async function transact(storeNames, mode, work) {
       failure = new SiteTrackError(code);
       transaction.abort();
     };
-    work(transaction, setResult, abort);
+    try {
+      work(transaction, setResult, abort);
+    } catch (error) {
+      failure = error;
+      transaction.abort();
+    }
   });
 }
 
@@ -140,15 +145,20 @@ export async function listSurveys() {
   });
 }
 
-export async function createSurvey(name, tags = []) {
+export async function createSurvey(name, tags = [], backup) {
   const survey = {
     name: readText(name, 120, 'invalid-survey', true),
     tags: readTags(tags, { allowEmpty: true }),
     id: globalThis.crypto.randomUUID(),
-    createdAt: new Date().toISOString()
+    createdAt: backup?.createdAt ?? new Date().toISOString()
   };
-  return transact(['surveys'], 'readwrite', (transaction, setResult) => {
+  // Restore to a new ID in a single transaction. A failed photo write rolls back everything.
+  return transact(['surveys', 'records'], 'readwrite', (transaction, setResult) => {
     transaction.objectStore('surveys').add(survey);
+    const store = transaction.objectStore('records');
+    for (const record of backup?.records ?? []) {
+      store.add({ ...record, surveyId: survey.id });
+    }
     setResult(survey);
   });
 }
@@ -202,11 +212,10 @@ function readPhotos(values) {
   });
 }
 
-export async function saveRecord(surveyId, value) {
-  const id = surveyKey(surveyId);
+function readRecord(value) {
   const code = 'invalid-record';
   const { tagKey: key, column = '', floor = '', nearby = '', location = '', photos = [] } = readObject(value, code);
-  const record = {
+  return {
     tagKey: readText(key, 2 * maxTagLength + 'output:'.length, code, true),
     column: readText(column, 120, code),
     floor: readText(floor, 120, code),
@@ -215,6 +224,11 @@ export async function saveRecord(surveyId, value) {
     photos: readPhotos(photos),
     updatedAt: new Date().toISOString()
   };
+}
+
+export async function saveRecord(surveyId, value) {
+  const id = surveyKey(surveyId);
+  const record = readRecord(value);
   return transact(['surveys', 'records'], 'readwrite', (transaction, setResult, abort) => {
     const request = transaction.objectStore('surveys').get(id);
     request.onsuccess = () => {
@@ -224,4 +238,122 @@ export async function saveRecord(surveyId, value) {
       setResult(record);
     };
   });
+}
+
+export async function renameSurvey(surveyId, name) {
+  const id = surveyKey(surveyId);
+  name = readText(name, 120, 'invalid-survey', true);
+  return transact(['surveys'], 'readwrite', (transaction, setResult, abort) => {
+    const store = transaction.objectStore('surveys');
+    const request = store.get(id);
+    request.onsuccess = () => {
+      if (!request.result) return abort('missing-survey');
+      const survey = { ...request.result, name };
+      store.put(survey);
+      setResult(survey);
+    };
+  });
+}
+
+export function replaceTag(survey, oldKey, value) {
+  const tag = readTag(value, 'invalid-tag');
+  const index = survey.tags.findIndex(item => item.key === oldKey);
+  if (index < 0) throw new SiteTrackError('missing-tag');
+  if (tag.key !== oldKey && survey.tags.some(item => item.key === tag.key)) {
+    throw new SiteTrackError('duplicate-tag');
+  }
+  const tags = survey.tags.slice();
+  tags[index] = tag;
+  return { survey: { ...survey, tags }, tag };
+}
+
+export async function editSurveyTag(surveyId, oldKey, value) {
+  const id = surveyKey(surveyId);
+  return transact(['surveys', 'records'], 'readwrite', (transaction, setResult, abort) => {
+    const store = transaction.objectStore('surveys');
+    const request = store.get(id);
+    request.onsuccess = () => {
+      if (!request.result) return abort('missing-survey');
+      let result;
+      try { result = replaceTag(request.result, oldKey, value); }
+      catch (error) { return abort(error.code); }
+      store.put(result.survey);
+      setResult(result);
+      if (result.tag.key === oldKey) return;
+      const records = transaction.objectStore('records');
+      const previous = records.get([id, oldKey]);
+      previous.onsuccess = () => {
+        if (!previous.result) return;
+        records.add({ ...previous.result, tagKey: result.tag.key });
+        records.delete([id, oldKey]);
+      };
+    };
+  });
+}
+
+// Keep images as binary Blob slices. Large rounds need no base64 conversion on the phone.
+// Layout: STK1, uint32 metadata byte length (big endian), UTF-8 JSON, then photo bytes in order.
+const backupHeader = 'STK1';
+const metadataLimit = 64 * 1024 * 1024;
+const backupError = 'invalid-backup';
+
+export function makeBackup(survey, records) {
+  const parts = [];
+  const metadata = {
+    name: survey.name, createdAt: survey.createdAt,
+    tags: survey.tags.map(({kind, tag, description}) => ({kind, tag, description})),
+    records: Array.from(records, record => ({
+      tagKey: record.tagKey, column: record.column, floor: record.floor,
+      nearby: record.nearby, location: record.location, updatedAt: record.updatedAt,
+      photos: record.photos.map(({ id, caption, blob }) => {
+        parts.push(blob);
+        return { id, caption, type: blob.type, size: blob.size };
+      })
+    }))
+  };
+  const json = new Blob([JSON.stringify(metadata)]);
+  if (json.size > metadataLimit) throw new SiteTrackError('backup-size');
+  const size = new DataView(new ArrayBuffer(4));
+  size.setUint32(0, json.size);
+  return new Blob([backupHeader, size, json, ...parts], { type: 'application/octet-stream' });
+}
+
+function readDate(value) {
+  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw new SiteTrackError(backupError);
+  return new Date(value).toISOString();
+}
+
+export async function readBackup(file) {
+  if (file.size < 8 || await file.slice(0, 4).text() !== backupHeader) throw new SiteTrackError(backupError);
+  const length = new DataView(await file.slice(4, 8).arrayBuffer()).getUint32(0);
+  let offset = 8 + length;
+  if (length > metadataLimit || offset > file.size) throw new SiteTrackError(backupError);
+  try {
+    const source = readObject(JSON.parse(await file.slice(8, offset).text()), backupError);
+    const name = readText(source.name, 120, backupError, true);
+    const createdAt = readDate(source.createdAt);
+    const tags = readTags(source.tags, { allowEmpty: true });
+    const unused = new Set(tags.map(tag => tag.key));
+    if (!Array.isArray(source.records) || source.records.length > tags.length) throw new SiteTrackError(backupError);
+    const records = source.records.map(row => {
+      if (!unused.delete(row.tagKey) || !Array.isArray(row.photos) || row.photos.length > MAX_PHOTOS_PER_TAG) {
+        throw new SiteTrackError(backupError);
+      }
+      const photos = row.photos.map(({id, caption, type, size}) => {
+        if (!photoTypes.has(type) || !Number.isInteger(size) || size <= 0 || size > MAX_PHOTO_BYTES || offset + size > file.size) {
+          throw new SiteTrackError(backupError);
+        }
+        const blob = file.slice(offset, offset + size, type);
+        offset += size;
+        return { id, caption, blob };
+      });
+      const record = readRecord({ ...row, photos });
+      record.updatedAt = readDate(row.updatedAt);
+      return record;
+    });
+    if (offset !== file.size) throw new SiteTrackError(backupError);
+    return { name, createdAt, tags, records };
+  } catch (error) {
+    throw new SiteTrackError(backupError, error);
+  }
 }

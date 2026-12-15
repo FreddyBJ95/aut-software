@@ -7,8 +7,8 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#eef2f8",
-  "theme_color": "#17233d",
+  "background_color": "#e9efee",
+  "theme_color": "#1c2122",
   "icons": [
     {
       "src": "./icons/sitetrack-192-v2.png",

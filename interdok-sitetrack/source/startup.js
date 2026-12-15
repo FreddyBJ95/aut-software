@@ -1,7 +1,8 @@
-(() => {
+function showIntro(replay = false) {
+  if (document.querySelector('.sitetrack-startup')) return;
   const key = 'sitetrack-intro-shown';
   const version = 'field-v1';
-  const preview = new URLSearchParams(location.search).get('intro') === '1';
+  const preview = replay || new URLSearchParams(location.search).get('intro') === '1';
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   try {
     if (!preview && sessionStorage.getItem(key) === version) return;
@@ -60,4 +61,12 @@
   const logo = new Image();
   logo.src = './icons/bechgate-mark.png';
   Promise.allSettled([logo.decode(), screen.querySelector('.startup-photo').decode()]).then(start);
-})();
+}
+
+const replay = document.getElementById('replay');
+replay.hidden = matchMedia('(prefers-reduced-motion: reduce)').matches;
+replay.addEventListener('click', () => {
+  document.getElementById('menu').open = false;
+  showIntro(true);
+});
+showIntro();

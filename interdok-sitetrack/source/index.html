@@ -3,31 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#17233d">
+  <meta name="theme-color" content="#1c2122">
   <meta name="description" content="Registrér placeringer og fotos af indgangs- og udgangstags under en anlægsrundgang.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="SiteTrack">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
   <title>InterDok SiteTrack</title>
-  <link rel="manifest" href="./app.webmanifest?v=4">
+  <link rel="manifest" href="./app.webmanifest?v=5">
   <link rel="icon" href="./icons/sitetrack-192-v2.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="./icons/sitetrack-apple-v2.png" sizes="180x180">
   <link rel="preload" href="./icons/bechgate-mark.png" as="image" media="(prefers-reduced-motion: no-preference)">
   <link rel="preload" href="./startup-sitetrack.webp" as="image" media="(prefers-reduced-motion: no-preference)">
-  <link rel="stylesheet" href="./styles.css?v=4">
+  <link rel="stylesheet" href="./styles.css?v=5">
   <link rel="stylesheet" href="./startup.css">
   <script src="./startup.js" defer></script>
-  <script type="module" src="./app.js?v=4"></script>
+  <script type="module" src="./app.js?v=5"></script>
 </head>
 <body>
   <header class="app-header">
     <div class="header-inner">
       <div class="brand">
-        <img src="./icons/sitetrack-192-v2.png" alt="" width="38" height="38">
+        <span class="brand-mark" aria-hidden="true"></span>
         <strong>Inter<span>Dok</span><small>SiteTrack</small></strong>
       </div>
-      <span class="header-track" aria-hidden="true"></span>
+      <details id="menu">
+        <summary class="button">Menu</summary>
+        <div class="menu-panel">
+          <label>Tema<select id="theme"><option value="system">Følg system</option><option value="light">Lyst</option><option value="dark">Mørkt</option></select></label>
+          <button id="restore" type="button" class="button" disabled>Åbn sikkerhedskopi</button>
+          <button id="replay" type="button" class="button">Vis intro</button>
+          <p class="help">En sikkerhedskopi åbnes som en ny rundgang på enheden.</p>
+        </div>
+      </details>
+      <input id="backup-file" type="file" hidden>
     </div>
+    <nav class="main-nav" aria-label="Hovednavigation">
+      <button type="button" data-view="home" aria-current="page">Rundgange</button>
+      <button type="button" data-view="round" disabled>Tagliste</button>
+      <button type="button" data-view="report" disabled>Rapport</button>
+    </nav>
   </header>
   <main class="workspace">
     <p id="notice" class="notice" role="status" hidden></p>
@@ -38,29 +52,46 @@
     <section id="home" aria-labelledby="home-title">
       <div class="page-heading">
         <h1 id="home-title" tabindex="-1">Rundgange</h1>
-        <div class="heading-actions">
-          <button id="new-round" type="button" class="button" disabled>Ny rundgang</button>
-          <div id="home-import"><button id="import" type="button" class="button primary" disabled>Importér tagliste</button></div>
+        <div class="heading-actions" id="home-actions">
+          <button id="import" type="button" class="button" disabled>Importér tagliste</button>
+          <button id="new-round" type="button" class="button primary" disabled>Ny rundgang</button>
         </div>
         <input id="tag-file" type="file" accept=".json,application/json" hidden disabled>
       </div>
-      <div id="empty-home" class="panel empty" hidden>
-        <h2>Importér tags fra InterDok</h2>
-        <ol class="transfer-steps">
-          <li><strong>På pc’en</strong><span>Vælg <b>Eksportér tags til SiteTrack</b> under <b>Testplan → Mere</b> i InterDok.</span></li>
-          <li><strong>På telefonen</strong><span>Overfør JSON-filen til telefonen, og vælg den her.</span></li>
-        </ol>
-        <div id="empty-import"></div>
+      <div id="empty-home" hidden>
+        <section class="start-option">
+          <h2 class="panel-title">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13"/><path d="M12 17v4m-5 0h10M6 8h5m-5 4h9"/></svg>
+            Fra InterDok på pc
+          </h2>
+          <div class="start-body">
+            <p>Vælg <b>Eksportér tags til SiteTrack</b> under <b>Testplan → Mere</b> i InterDok.</p>
+            <p>Overfør JSON-filen til telefonen, og vælg den her.</p>
+            <div id="empty-import"></div>
+          </div>
+        </section>
+        <section class="start-option">
+          <h2 class="panel-title">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="2" width="13" height="20"/><path d="M10 19h4M8.5 10h7m-3.5-3.5v7"/></svg>
+            Direkte på telefonen
+          </h2>
+          <div class="start-body">
+            <p>Start med en tom rundgang, og tilføj indgange og udgange, mens du går gennem anlægget.</p>
+            <div id="empty-new"></div>
+          </div>
+        </section>
       </div>
       <ul id="rounds" class="panel row-list" hidden></ul>
-      <p class="device-note">Taglister, placeringer og billeder gemmes på denne enhed.</p>
+      <p class="device-note">Rundgange gemmes på denne enhed. Du kan gemme en sikkerhedskopi med billeder under Rapport.</p>
     </section>
     <section id="round" aria-labelledby="round-title" hidden>
-      <button id="back-home" type="button" class="button back">Til rundgange</button>
       <div class="panel round-header">
         <div class="round-heading">
           <h1 id="round-title" tabindex="-1"></h1>
-          <button id="new-tag" type="button" class="button primary" disabled>Nyt tag</button>
+          <div class="heading-actions">
+            <button id="rename-round" type="button" class="button">Omdøb</button>
+            <button id="new-tag" type="button" class="button primary" disabled>Nyt tag</button>
+          </div>
         </div>
         <div id="coverage" class="coverage">
           <label for="coverage-value"><span>Registrerede placeringer</span><strong id="coverage-label"></strong></label>
@@ -95,6 +126,7 @@
     <section id="tag" aria-labelledby="tag-title" hidden>
       <div class="detail-nav">
         <button id="back-round" type="button" class="button back">Til taglisten</button>
+        <button id="edit-tag" type="button" class="button">Ret tag</button>
         <button id="photos-shortcut" type="button" class="button back">Til billeder</button>
       </div>
       <div class="panel detail-header">
@@ -111,7 +143,7 @@
           <div class="fields location-fields">
             <label>Etage<input name="floor" maxlength="120" placeholder="Fx 2 eller terræn" autocomplete="off"></label>
             <label>Søjle<input name="column" maxlength="120" placeholder="Fx C14" autocomplete="off" autocapitalize="characters"></label>
-            <label class="wide">Tæt på<input name="nearby" maxlength="240" placeholder="Fx ved pumpe P-201" autocomplete="off"></label>
+            <label class="wide">Tæt på<input name="nearby" maxlength="300" placeholder="Fx ved pumpe P-201" autocomplete="off"></label>
             <label class="wide">Præcis placering<textarea name="location" maxlength="1000" rows="2" placeholder="Fx bag tanken over gangbroen"></textarea></label>
           </div>
         </section>
@@ -137,6 +169,21 @@
           <button id="save" type="submit" class="button primary">Gem registrering</button>
         </div>
       </form>
+    </section>
+    <section id="report" aria-labelledby="report-title" hidden>
+      <div class="page-heading">
+        <h1 id="report-title" tabindex="-1">Rundgangsrapport</h1>
+        <div class="heading-actions">
+          <button type="button" class="button" id="download-backup">Gem sikkerhedskopi</button>
+          <button type="button" class="button primary" id="print-report">Udskriv / PDF</button>
+        </div>
+      </div>
+      <div class="report-summary">
+        <h2 id="report-name"></h2>
+        <p id="report-count"></p>
+      </div>
+      <p class="device-note">Sikkerhedskopien indeholder alle tags, placeringer og billeder. Åbn .sitetrack-filen i SiteTrack under Menu på en anden enhed.</p>
+      <ol id="report-rows"></ol>
     </section>
   </main>
   <dialog id="import-dialog" aria-labelledby="import-title">

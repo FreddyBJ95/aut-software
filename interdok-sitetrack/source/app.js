@@ -1,7 +1,7 @@
 import {
   addSurveyTag, createSurvey, listSurveys, loadRecords, MAX_IMPORT_BYTES, MAX_PHOTOS_PER_TAG,
-  parseTagExport, saveRecord, SiteTrackError
-} from './storage.js?v=4';
+  parseTagExport, saveRecord, SiteTrackError, editSurveyTag, renameSurvey, makeBackup, readBackup
+} from './storage.js?v=5';
 
 const $ = id => document.getElementById(id);
 const fieldNames = ['floor', 'column', 'nearby', 'location'];
@@ -13,8 +13,11 @@ const newTagDialog = $('new-tag-dialog');
 const roundDialog = $('import-dialog');
 const field = name => form.elements.namedItem(name);
 const kindName = kind => kind === 'input' ? 'Indgang' : 'Udgang';
-const panels = { home: 'home-title', round: 'round-title', tag: 'tag-title' };
+const panels = { home: 'home-title', round: 'round-title', tag: 'tag-title', report: 'report-title' };
 const importErrors = {
+  'invalid-backup': 'Kunne ikke læse sikkerhedskopien. Vælg en komplet .sitetrack-fil.',
+  'backup-size': 'Rundgangen indeholder for meget tekst til én sikkerhedskopi.',
+  'missing-tag': 'Tagget er ændret. Åbn rundgangen igen.',
   'false-file': 'Filen kunne ikke læses. Vælg den igen fra Filer.',
   'file-too-large': 'Filen er for stor. Vælg en SiteTrack-tagliste på højst 10 MB.',
   'invalid-import': 'Vælg JSON-filen fra “Eksportér tags til SiteTrack” i InterDok.',
@@ -42,6 +45,13 @@ let preparingImport = false;
 let creating = false;
 let addingTag = false;
 let pendingTags;
+let pendingBackup;
+let renaming = false;
+let editingTag = false;
+let nextView = 'round';
+let reportUrls = [];
+let reportBusy = false;
+let historyGuard = false;
 let roundRequest = 0;
 let listScroll = 0;
 
@@ -65,7 +75,20 @@ function errorText(error, fallback) {
 }
 
 function showPanel(id, focus = true) {
+  if (view === 'report' && id !== view) clearReport();
   view = id;
+  for (const tab of document.querySelectorAll('[data-view]')) {
+    tab.disabled = tab.dataset.view !== 'home' && !survey;
+    if (tab.dataset.view === (view === 'tag' ? 'round' : view)) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  }
+  if (view !== 'home' && !historyGuard) {
+    history.pushState({ siteTrack: true }, '');
+    historyGuard = true;
+  } else if (view === 'home' && historyGuard) {
+    historyGuard = false;
+    history.back();
+  }
   for (const panel of Object.keys(panels)) $(panel).hidden = panel !== id;
   message('notice');
   window.scrollTo(0, 0);
@@ -102,7 +125,10 @@ function renderHome() {
   ).item));
   list.hidden = !surveys.length;
   $('empty-home').hidden = Boolean(surveys.length);
-  $(surveys.length ? 'home-import' : 'empty-import').append($('import'));
+  $(surveys.length ? 'home-actions' : 'empty-import').append($('import'));
+  $(surveys.length ? 'home-actions' : 'empty-new').append($('new-round'));
+  $('import').classList.toggle('primary', !surveys.length);
+  $('new-round').classList.toggle('primary', !!surveys.length);
 }
 
 function hasLocation(record) {
@@ -137,7 +163,7 @@ function renderTagList() {
     const saved = records.get(tag.key);
     return (selectedFilter === 'all' || selectedFilter === tag.kind) &&
       (!missingOnly || !hasLocation(saved)) &&
-      (!search || [tag.tag, tag.description, ...fieldNames.map(name => saved?.[name])].join(' ').toLowerCase().includes(search));
+      (!search || [tag.tag, tag.description, ...fieldNames.map(name => saved?.[name]), ...(saved?.photos.map(photo => photo.caption) ?? [])].join(' ').toLowerCase().includes(search));
   });
   const shown = filtered.slice(0, visibleLimit);
   $('tags').replaceChildren(...shown.map(tag => {
@@ -146,11 +172,15 @@ function renderTagList() {
     title.append(element('strong', 'row-tag', tag.tag), element('span', 'kind ' + tag.kind, kindName(tag.kind)));
     const location = [
       saved?.floor && 'Etage ' + saved.floor, saved?.column && 'Søjle ' + saved.column,
-      saved?.nearby || saved?.location
+      saved?.nearby, saved?.location
     ].filter(Boolean).join(' · ');
     const result = row(title, tag.description, () => openTag(tag, saved));
     result.button.dataset.tagKey = tag.key;
     result.button.dataset.kind = tag.kind;
+    result.button.classList.toggle('complete', hasLocation(saved));
+    if (saved?.photos.length) {
+      result.body.append(element('span', 'row-photo-count', saved.photos.length === 1 ? '1 billede' : saved.photos.length + ' billeder'));
+    }
     if (location) result.body.append(element('span', 'row-location', location));
     if (hasLocation(saved)) result.side.prepend(element('span', 'located', 'Registreret'));
     else if (!missingOnly) result.side.prepend(element('span', 'located pending', 'Mangler'));
@@ -177,7 +207,11 @@ function resetTagFilters() {
   selectTagFilter('all');
 }
 
-function openRoundDialog(tags, fileName = '') {
+function openRoundDialog(tags, fileName = '', backup, rename = false) {
+  renaming = rename;
+  pendingBackup = backup;
+  $('import-title').textContent = rename ? 'Omdøb rundgang' : backup ? 'Åbn sikkerhedskopi' : 'Ny rundgang';
+  $('confirm-import').textContent = rename ? 'Gem navn' : backup ? 'Opret kopi' : 'Opret rundgang';
   pendingTags = tags;
   $('import-file')?.toggleAttribute('hidden', !fileName);
   $('import-filename').textContent = fileName;
@@ -187,6 +221,12 @@ function openRoundDialog(tags, fileName = '') {
     ' · ' + outputCount + ' ' + (outputCount === 1 ? 'udgang' : 'udgange');
   const proposed = fileName.replace(/\.json$/i, '').replace(/^interdok-sitetrack[-_]?/i, '');
   $('round-name').value = !proposed || /^\d{4}-\d\d-\d\d$/.test(proposed) ? '' : proposed.slice(0, 120);
+  if (rename) $('round-name').value = survey.name;
+  if (backup) {
+    $('round-name').value = backup.name.slice(0, 113) + ' (kopi)';
+    const count = backup.records.reduce((sum, record) => sum + record.photos.length, 0);
+    $('import-summary').textContent += ' · ' + count + (count === 1 ? ' billede' : ' billeder') + '. Originalen bevares.';
+  }
   message('import-error');
   roundDialog.showModal();
   $('round-name').focus();
@@ -200,6 +240,7 @@ async function openRound(item) {
     survey = item;
     records = new Map(saved.map(record => [record.tagKey, record]));
     resetTagFilters();
+    listScroll = 0;
     renderRound();
     showPanel('round');
   } catch (error) {
@@ -217,7 +258,7 @@ function updateControls() {
   const busy = saving || readingPhotos;
   $('take-photo').disabled = busy || full;
   $('pick-photo').disabled = busy || full;
-  $('back-round').disabled = busy;
+  $('back-round').disabled = $('edit-tag').disabled = busy;
   $('save').disabled = busy;
   $('save').textContent = saving ? 'Gemmer…' : 'Gem registrering';
   form.setAttribute('aria-busy', String(busy));
@@ -281,16 +322,21 @@ function openTag(tag, record) {
   dirty = false;
   draftPhotos = (record?.photos ?? []).map(photo => ({ ...photo }));
   for (const name of fieldNames) field(name).value = record?.[name] ?? '';
+  renderTagHeading();
+  message('form-error');
+  message('photo-status');
+  renderPhotos();
+  showPanel('tag');
+}
+
+function renderTagHeading() {
+  const tag = currentTag;
   $('tag-context').textContent = survey.name;
   $('tag-title').textContent = tag.tag;
   $('tag-kind').textContent = kindName(tag.kind);
   $('tag-kind').className = 'kind ' + tag.kind;
   $('tag-description').textContent = tag.description;
   $('tag-description').hidden = !tag.description;
-  message('form-error');
-  message('photo-status');
-  renderPhotos();
-  showPanel('tag');
 }
 
 function returnToList() {
@@ -307,20 +353,25 @@ function returnToList() {
   (row ?? $('round-title')).focus({ preventScroll: true });
 }
 
-async function prepareImport(file) {
+async function prepareImport(file, restore = false) {
   if (preparingImport || roundDialog.open || $('tag-file').disabled) return;
   preparingImport = true;
-  $('import').disabled = true;
+  $('restore').disabled = $('import').disabled = true;
   $('new-round')?.setAttribute('disabled', '');
   message('notice');
   try {
+    if (restore) {
+      const backup = await readBackup(file);
+      openRoundDialog(backup.tags, file.name, backup);
+      return;
+    }
     if (file.size > MAX_IMPORT_BYTES) throw new SiteTrackError('file-too-large');
     openRoundDialog(parseTagExport(await file.text()), file.name);
   } catch (error) {
     message('notice', errorText(error, importErrors['false-file']), true);
   } finally {
     preparingImport = false;
-    $('import').disabled = false;
+    $('restore').disabled = $('import').disabled = false;
     $('new-round')?.removeAttribute('disabled');
   }
 }
@@ -382,14 +433,39 @@ $('tag-file').addEventListener('change', event => {
 });
 $('cancel-import').addEventListener('click', () => roundDialog.close());
 roundDialog.addEventListener('cancel', event => { if (creating) event.preventDefault(); });
-roundDialog.addEventListener('close', () => { if (!roundDialog.open) pendingTags = undefined; });
+roundDialog.addEventListener('close', () => {
+  if (!roundDialog.open) pendingTags = pendingBackup = undefined;
+});
+$('rename-round').addEventListener('click', () => openRoundDialog([], '', null, true));
+$('restore').addEventListener('click', () => {
+  $('menu').open = false;
+  if (view === 'tag' && (dirty || readingPhotos || saving)) {
+    message('notice', 'Gem eller afslut registreringen, før du åbner en kopi.', true);
+    return;
+  }
+  $('backup-file').click();
+});
+$('backup-file').addEventListener('change', event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (file) prepareImport(file, true);
+});
 $('import-form').addEventListener('submit', async event => {
   event.preventDefault();
   if (creating || !pendingTags) return;
   creating = true;
   $('cancel-import').disabled = $('confirm-import').disabled = true;
   try {
-    const item = await createSurvey($('round-name').value, pendingTags);
+    if (renaming) {
+      survey = await renameSurvey(survey.id, $('round-name').value);
+      surveys = surveys.map(item => item.id === survey.id ? survey : item);
+      renderHome();
+      renderRound();
+      roundDialog.close();
+      return;
+    }
+    const item = await createSurvey($('round-name').value, pendingTags, pendingBackup);
+    if (view === 'tag') returnToList();
     surveys.unshift(item);
     renderHome();
     roundDialog.close();
@@ -402,28 +478,47 @@ $('import-form').addEventListener('submit', async event => {
     $('cancel-import').disabled = $('confirm-import').disabled = false;
   }
 });
-$('new-tag')?.addEventListener('click', () => {
+function tagDialog(edit) {
+  editingTag = edit;
   newTagForm.reset();
+  $('new-tag-title').textContent = edit ? 'Ret tag' : 'Nyt tag';
+  $('confirm-new-tag').textContent = edit ? 'Gem tag' : 'Tilføj tag';
+  if (edit) {
+    for (const name of ['tag', 'description', 'kind']) newTagForm.elements.namedItem(name).value = currentTag[name];
+  }
   message('new-tag-error');
   newTagDialog.showModal();
-});
+}
+$('new-tag').addEventListener('click', () => tagDialog(false));
+$('edit-tag').addEventListener('click', () => tagDialog(true));
 $('cancel-new-tag')?.addEventListener('click', () => newTagDialog.close());
 newTagDialog?.addEventListener('cancel', event => { if (addingTag) event.preventDefault(); });
 newTagForm?.addEventListener('submit', async event => {
   event.preventDefault();
-  if (view !== 'round' || addingTag) return;
+  if (view !== (editingTag ? 'tag' : 'round') || addingTag) return;
   addingTag = true;
   $('cancel-new-tag').disabled = $('confirm-new-tag').disabled = true;
   message('new-tag-error');
   try {
     const draft = Object.fromEntries(new FormData(newTagForm));
-    const result = await addSurveyTag(survey.id, draft);
+    const result = editingTag ? await editSurveyTag(survey.id, currentTag.key, draft) : await addSurveyTag(survey.id, draft);
     survey = result.survey;
     surveys = surveys.map(item => item.id === survey.id ? survey : item);
     renderHome();
-    resetTagFilters();
     newTagDialog.close();
-    openTag(result.tag);
+    if (editingTag) {
+      const previous = records.get(currentTag.key);
+      if (previous) {
+        records.delete(currentTag.key);
+        records.set(result.tag.key, { ...previous, tagKey: result.tag.key });
+      }
+      if (currentTag.key !== result.tag.key) resetTagFilters();
+      currentTag = result.tag;
+      renderTagHeading();
+    } else {
+      resetTagFilters();
+      openTag(result.tag);
+    }
   } catch (error) {
     const feedback = {
       'duplicate-tag': 'Der findes allerede et tag med dette navn og denne type i rundgangen.',
@@ -436,24 +531,56 @@ newTagForm?.addEventListener('submit', async event => {
     $('cancel-new-tag').disabled = $('confirm-new-tag').disabled = false;
   }
 });
-$('back-home').addEventListener('click', () => {
-  roundRequest++;
-  records.clear();
-  showPanel('home');
-});
-$('back-round').addEventListener('click', () => {
-  if (!dirty) returnToList();
-  else {
-    $('leave-dialog').returnValue = '';
-    $('leave-dialog').showModal();
+function navigate(target) {
+  if (saving || readingPhotos || preparingImport || creating || addingTag || reportBusy || view === target) return;
+  if (view === 'tag') {
+    if (dirty) {
+      nextView = target;
+      $('leave-dialog').returnValue = '';
+      $('leave-dialog').showModal();
+      return;
+    }
+    returnToList();
+    if (target === 'round') return;
   }
+  if (target === 'home') {
+    roundRequest++;
+    showPanel('home');
+  } else if (target === 'report') {
+    renderReport();
+    showPanel('report');
+  } else {
+    renderRound();
+    showPanel('round');
+  }
+}
+for (const tab of document.querySelectorAll('[data-view]')) {
+  tab.addEventListener('click', () => navigate(tab.dataset.view));
+}
+$('back-round').addEventListener('click', () => navigate('round'));
+window.addEventListener('popstate', () => {
+  if (!historyGuard) return;
+  historyGuard = false;
+  if (view === 'round' && !document.querySelector('dialog[open]') && !preparingImport) {
+    navigate('home');
+    return;
+  }
+  history.pushState({ siteTrack: true }, '');
+  historyGuard = true;
+  const dialog = document.querySelector('dialog[open]');
+  if (dialog) {
+    if (!creating && !addingTag) dialog.close('stay');
+  } else if (view !== 'home') navigate('round');
 });
 $('photos-shortcut').addEventListener('click', () => {
   $('photos-title').focus({ preventScroll: true });
   $('photos-title').closest('section').scrollIntoView({ block: 'start' });
 });
 $('leave-dialog').addEventListener('close', event => {
-  if (event.currentTarget.returnValue === 'leave') returnToList();
+  if (event.currentTarget.returnValue === 'leave') {
+    dirty = false;
+    navigate(nextView);
+  }
 });
 $('photo-dialog').addEventListener('close', () => $('large-photo').removeAttribute('src'));
 $('tag-search').addEventListener('input', () => { visibleLimit = pageSize; renderTagList(); });
@@ -484,8 +611,8 @@ for (const [button, input] of [['take-photo', 'camera-file'], ['pick-photo', 'ph
   });
 }
 
-form.addEventListener('input', () => {
-  if (dirty) return;
+form.addEventListener('input', event => {
+  if (dirty || event.target.type === 'file') return;
   dirty = true;
   updateSaveStatus();
 });
@@ -560,7 +687,7 @@ async function startApp() {
     surveys = await listSurveys();
     renderHome();
     message('notice');
-    $('import').disabled = $('tag-file').disabled = false;
+    $('restore').disabled = $('import').disabled = $('tag-file').disabled = false;
     $('new-round')?.removeAttribute('disabled');
   } catch (error) {
     message('notice', errorText(error, 'Lokal lagring kunne ikke åbnes i denne browser.'), true);
@@ -577,11 +704,127 @@ if (navigator.serviceWorker) {
   });
 }
 $('reload-app').addEventListener('click', () => {
-  if (dirty || readingPhotos || saving || preparingImport || creating || addingTag || document.querySelector('dialog[open]')) {
+  if (reportBusy || dirty || readingPhotos || saving || preparingImport || creating || addingTag || document.querySelector('dialog[open]')) {
     $('app-update-message').textContent = 'Afslut eller gem dine ændringer, før du genindlæser.';
     return;
   }
   window.location.reload();
 });
 
+const appearance = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const selection = $('theme').value;
+  const dark = selection === 'dark' || (selection === 'system' && appearance.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+}
+try {
+  const theme = localStorage.getItem('sitetrack-theme');
+  if (['system','light','dark'].includes(theme)) $('theme').value = theme;
+} catch { /* A blocked preference store need not block the app. */ }
+applyTheme();
+appearance.addEventListener('change', applyTheme);
+$('theme').addEventListener('change', () => {
+  applyTheme();
+  try { localStorage.setItem('sitetrack-theme', $('theme').value); } catch { /* Session only. */ }
+});
+document.addEventListener('click', event => {
+  if (!$('menu').contains(event.target)) $('menu').open = false;
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && $('menu').open) {
+    $('menu').open = false;
+    $('menu').querySelector('summary').focus();
+  }
+});
 startApp();
+
+function clearReport() {
+  $('report-rows').replaceChildren();
+  for (const url of reportUrls) URL.revokeObjectURL(url);
+  reportUrls = [];
+}
+
+function renderReport() {
+  clearReport();
+  const list = document.createDocumentFragment();
+  let complete = 0;
+  for (const tag of survey.tags) {
+    const record = records.get(tag.key);
+    const found = hasLocation(record);
+    if (found) complete++;
+    const item = element('li', 'report-item');
+    const heading = element('div', 'row-title');
+    heading.append(element('strong', 'row-tag', tag.tag), element('span', 'kind ' + tag.kind, kindName(tag.kind)));
+    heading.append(element('span', found ? 'located' : 'located pending', found ? 'Registreret' : 'Mangler placering'));
+    item.append(heading);
+    if (tag.description) item.append(element('p', 'row-meta', tag.description));
+    if (found) {
+      const details = element('dl');
+      for (const [name, title] of [['floor', 'Etage'], ['column', 'Søjle'], ['nearby', 'Tæt på'], ['location', 'Placering']]) {
+        if (record[name]) details.append(element('dt', '', title), element('dd', '', record[name]));
+      }
+      if (details.children.length) item.append(details);
+      if (record.photos.length) {
+        const gallery = element('div', 'report-photos');
+        for (const photo of record.photos) {
+          const figure = element('figure');
+          const img = element('img');
+          img.alt = photo.caption || tag.tag;
+          img.loading = 'lazy';
+          img.src = URL.createObjectURL(photo.blob);
+          reportUrls.push(img.src);
+          figure.append(img);
+          if (photo.caption) figure.append(element('figcaption', '', photo.caption));
+          gallery.append(figure);
+        }
+        item.append(gallery);
+      }
+    }
+    list.append(item);
+  }
+  $('report-name').textContent = survey.name;
+  $('report-count').textContent = [dateFormat.format(new Date(survey.createdAt)), complete + ' af ' + tagTotal(survey.tags.length) +
+    ' med placering', (survey.tags.length - complete) + ' mangler', reportUrls.length + (reportUrls.length === 1 ? ' billede' : ' billeder')].join(' · ');
+  $('report-rows').append(list);
+  $('print-report').disabled = !survey.tags.length;
+}
+
+$('print-report').addEventListener('click', async () => {
+  if (reportBusy) return;
+  reportBusy = true;
+  const button = $('print-report');
+  button.disabled = true;
+  button.textContent = 'Klargør…';
+  try {
+    const images = [...$('report-rows').querySelectorAll('img')];
+    // Print must also include images that have not yet scrolled into view.
+    for (let index = 0; index < images.length; index += 6) {
+      await Promise.all(images.slice(index, index + 6).map(image => {
+        image.loading = 'eager';
+        return image.decode();
+      }));
+    }
+    window.print();
+  } catch {
+    message('notice', 'Rapporten kunne ikke klargøres. Kontrollér, at alle billeder kan åbnes.', true);
+  } finally {
+    button.textContent = 'Udskriv / PDF';
+    button.disabled = reportBusy = false;
+  }
+});
+
+$('download-backup').addEventListener('click', () => {
+  try {
+    const backup = makeBackup(survey, records.values());
+    const link = element('a');
+    const safeName = survey.name.replace(/[^a-z0-9æøå_-]+/gi, '-').slice(0, 70);
+    link.download = 'SiteTrack-' + safeName + '-' + new Date().toISOString().slice(0, 10) + '.sitetrack';
+    link.href = URL.createObjectURL(backup);
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  } catch (error) {
+    message('notice', errorText(error, 'Sikkerhedskopien kunne ikke oprettes.'), true);
+  }
+});
