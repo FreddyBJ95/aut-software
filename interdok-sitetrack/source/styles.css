@@ -611,9 +611,17 @@ body:has(#drawing-dialog[open]) { overflow:hidden; overscroll-behavior:none; }
 #wifi-project { width:100%; min-width:0; height:46px; text-overflow:ellipsis; }
 #wifi-backup { padding-top:10px; border-top:1px solid var(--line); }
 .wifi-note { font-size:.875rem; border-left:3px solid var(--accent); padding:8px 10px; background:var(--soft); }
-#wifi-qr, #wifi-video { display:block; width:min(100%,340px,45vh); width:min(100%,340px,45dvh); aspect-ratio:1; height:auto; margin:auto; }
+#wifi-qr, .wifi-viewfinder { display:block; width:min(100%,360px,46vh); width:min(100%,360px,46dvh); aspect-ratio:1; height:auto; margin:auto; }
 #wifi-qr { image-rendering:pixelated; background:white; }
-#wifi-video { object-fit:cover; background:#111; }
+#wifi-dialog { width:min(calc(100% - 20px),460px); }
+.wifi-viewfinder { position:relative; }
+.wifi-viewfinder:has(video[hidden]) { display:none; }
+#wifi-video { display:block; width:100%; height:100%; object-fit:cover; background:#111; }
+.wifi-viewfinder span {
+  position:absolute; inset:16%; pointer-events:none;
+  outline:2px solid white; box-shadow:0 0 0 1px #0006,0 0 0 1px #0006 inset;
+}
+#wifi-connection-help { line-height:1.45; }
 #wifi-meter { height:8px; }
 #wifi-count { font-variant-numeric:tabular-nums; }
 @media (max-width:520px) {

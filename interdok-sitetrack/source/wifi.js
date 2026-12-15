@@ -1,16 +1,28 @@
 import { t, dateFormatter } from './i18n.js?v=12';
 import { loadSurvey, projectIdentity } from './storage.js?v=12';
-import { WifiLink, inspectOffer } from './wifi-link.js';
+import { WifiLink, inspectOffer } from './wifi-link.js?v=17';
 import { sendProject, receiveProject } from './wifi-transfer.js';
-import { paintCode, qrScanner, readQrPicture } from './qr-tools.js';
+import { paintCode, qrScanner, readQrPicture, prepareCamera } from './qr-tools.js?v=17';
 
 const $ = id => document.getElementById('wifi-' + id);
 const date = dateFormatter({dateStyle:'short', timeStyle:'short'});
 
-function reason(code) {
+function reason(code, session) {
   switch (code) {
     case 'unsupported': return t('Telefonen understøtter ikke direkte overførsel. Brug en krypteret fil.');
-    case 'no-network': return t('Ingen lokal forbindelse. Tjek Wi-Fi og adgang til lokalnetværket.');
+    case 'no-network': return t('W1 · Ingen lokal adresse. Forbind begge telefoner til samme Wi-Fi, og tillad kameraet i SiteTrack.');
+    case 'make-offer': return t('W2 · Masteren kunne ikke oprette en kode. Luk vinduet på begge telefoner, og start igen.');
+    case 'make-answer': return t('W3 · Første kode er læst. Deltageren kunne ikke danne svarkoden. Start forfra med en ny kode.');
+    case 'accept-answer': return t('W4 · Masteren kunne ikke bruge svarkoden. Start forfra på begge telefoner.');
+    case 'connection':
+      if (session.master && session.accepted) {
+        return t('W5 · Begge koder er læst. Der kom ingen direkte forbindelse mellem telefonerne.');
+      }
+      if (!session.master && session.showedAnswer) {
+        return t('W6 · Deltageren fik ingen forbindelse. Tjek, om masteren har læst svarkoden.');
+      }
+      return session.master ? t('W2 · Masteren kunne ikke oprette en kode. Luk vinduet på begge telefoner, og start igen.')
+        : t('W3 · Første kode er læst. Deltageren kunne ikke danne svarkoden. Start forfra med en ny kode.');
     case 'wrong-session': return t('Svarkoden hører til en anden session. Scan den aktuelle deltagers kode.');
     case 'invalid-code': return t('Vælg Wi-Fi på begge telefoner, og scan koden fra den aktuelle session.');
     case 'backup-size': return t('Rundgangen indeholder for meget tekst til én sikkerhedskopi.');
@@ -19,7 +31,7 @@ function reason(code) {
     case 'missing-survey': case 'stale-survey': return t('Rundgangen er ændret eller slettet. Åbn den igen.');
     case 'invalid-photo': case 'invalid-transfer': return t('Kopien kunne ikke kontrolleres. Intet er gemt. Prøv igen.');
     case 'timeout': case 'disconnected': return t('Forbindelsen blev afbrudt. Tjek begge telefoner, og start forfra.');
-    default: return t('Telefonerne fik ikke forbindelse. Brug samme Wi-Fi, tillad lokalnetværk, og tjek, at nettet tillader kontakt mellem enheder.');
+    default: return t('Kunne ikke klargøre rundgangen. Åbn den igen, eller brug filoverførsel.');
   }
 }
 
@@ -48,6 +60,7 @@ export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, er
     }
     $('step').hidden = !task;
     $('task').textContent = task;
+    $('connection-help').hidden = true;
     $('backup').hidden = !['roles','error'].includes(name);
     $('reset').hidden = !['setup','scanner','code','error'].includes(name);
     dialog.scrollTop = 0;
@@ -69,9 +82,16 @@ export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, er
   }
   function fail(s, code) {
     if (!active(s)) return;
+    const byName = s.link?.namesOnly;
     disconnect();
     page('error');
-    status(reason(code),true);
+    status(reason(code,s),true);
+    if (code === 'connection' || code === 'no-network') {
+      $('connection-help').hidden = false;
+      $('connection-help').textContent = byName
+        ? t('Kun lokale enhedsnavne var tilgængelige. Tillad kamera på begge telefoner, og prøv igen på et fælles Wi-Fi.')
+        : t('Prøv et fælles Wi-Fi, hvor enheder kan tale sammen. Gæstenet og nogle hotspots kan blokere forbindelsen.');
+    }
   }
   function deadline(s, ms, code) {
     clearTimeout(s.timer);
@@ -106,6 +126,7 @@ export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, er
     s.send = send;
     page('setup', send ? t('Du sender') : t('Du modtager'));
     $('direction').hidden = !s.master;
+    $('prepare-note').hidden = !s.master;
     $('send').setAttribute('aria-pressed',String(send));
     $('receive').setAttribute('aria-pressed',String(!send));
     $('send').disabled = !getRounds().length;
@@ -115,6 +136,7 @@ export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, er
       project.add(new Option(item.name + ' · ' + date.format(new Date(item.createdAt)),item.id));
     }
     project.value = getRounds().some(r => r.id === s.preferred) ? s.preferred : '';
+    if (!s.master) $('task').textContent = t('Første kode læst') + ' · ' + (send ? t('Du sender') : t('Du modtager'));
     $('start').textContent = s.master ? t('Vis QR-kode') : send ? t('Godkend og vis svarkode') : t('Vis svarkode');
     updateChoice();
     if (send && !getRounds().length) status(t('Masteren vil modtage, men der er ingen rundgange her. Tjek retningen på masteren.'),true);
@@ -135,21 +157,30 @@ export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, er
   };
 
   function showCode(s) {
-    page('code',s.send ? t('Du sender') : t('Du modtager'));
+    page('code',s.master ? t('1 af 2 · Vis QR-kode') : t('2 af 2 · Vis svarkode'));
+    if (!s.master) s.showedAnswer = true;
     paintCode($('qr'),s.matrix);
     $('instructions').textContent = s.master
-      ? t('Deltageren vælger Wi-Fi → Deltager og scanner koden her. Scan derefter svarkoden.')
-      : t('Lad masteren scanne denne svarkode nu. Overførslen starter automatisk.');
+      ? t('Lad deltageren scanne koden i SiteTrack. Tryk derefter på Scan svarkode her.')
+      : t('Tryk på Scan svarkode på masteren, og scan denne kode. Hold begge skærme åbne.');
     $('scan-answer').hidden = !s.master;
+    if (s.master && !s.cameraReady) status(t('Kameraet kunne ikke startes. Du kan også vælge et billede af svarkoden, når du scanner.'));
   }
   $('start').onclick = async () => {
     const s = session;
     if (!active(s) || s.link || $('start').disabled) return;
     s.target = project.value || undefined;
     page('wait',t('Opretter forbindelse'));
-    status(t('Klargør QR-kode…'));
-    deadline(s,30000,'connection');
     try {
+      if (s.master) {
+        // Get permission from the user gesture before ICE gathering. Otherwise
+        // the first QR may contain only mDNS names unreachable on the other phone.
+        status(t('Klargør kamera til svarkoden…'));
+        s.cameraReady = await prepareCamera();
+        if (!active(s)) return;
+      }
+      status(s.master ? t('Klargør QR-kode…') : t('Klargør svarkode…'));
+      deadline(s,30000,s.master ? 'make-offer' : 'make-answer');
       if (s.send) {
         const item = getRounds().find(round => round.id === s.target);
         const outgoing = await loadSurvey(s.target);
@@ -184,7 +215,8 @@ export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, er
     $('camera').textContent = t('Stop kamera');
     status(t('Starter kamera…'));
     camera.start({
-      ready: () => status(t('Hold hele QR-koden midt i billedet.')),
+      detailed:true,
+      ready: () => status(t('Hold hele koden i rammen, så den fylder ca. to tredjedele af billedet.')),
       fail() {
         stopCamera();
         status(t('Tillad kamera, og prøv igen, eller vælg et billede af koden.'),true);
@@ -200,8 +232,9 @@ export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, er
       if (s.master) {
         await s.link.accept(code);
         if (!active(s) || s.started) return;
+        s.accepted = true;
         deadline(s,30000,'connection');
-        status(t('Venter på deltageren. Hold begge skærme åbne.'));
+        status(t('Svarkoden er læst. Venter på lokal forbindelse…'));
       } else {
         const {direction} = await inspectOffer(code);
         if (!active(s)) return;
@@ -308,7 +341,9 @@ export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, er
       paintCode($('qr'),session.matrix);
     }
   });
-  window.addEventListener('pagehide', () => {
+  window.addEventListener('pagehide', event => {
+    // A system picker can temporarily suspend an installed PWA.
+    if (event.persisted && !$('scanner').hidden) { stopCamera(); return; }
     if (session && active(session)) fail(session,'disconnected');
   });
 

@@ -32,39 +32,100 @@ export async function readQrPicture(file) {
   }
 }
 
+// Master will need the rear camera to read the reply. Request access on
+// the button press before gathering local routes. No frames are read or
+// sent. Release the camera even if the user already closed the dialog.
+export async function prepareCamera() {
+  let timer;
+  async function request() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio:false, video:{facingMode:{ideal:'environment'}}
+      });
+      for (const track of stream.getTracks()) track.stop();
+      return true;
+    } catch {
+      // A user can still pair via a picture when live capture is unavailable.
+      return false;
+    }
+  }
+  try {
+    return await Promise.race([
+      request(), new Promise(resolve => { timer = setTimeout(() => resolve(false), 15000); })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Each camera start owns its stream. Permission may resolve after cancellation.
 export function qrScanner(video) {
   let generation = 0;
   let timer;
+  let release;
+  const frames = new Map();
+  function frameContext(side) {
+    if (!frames.has(side)) {
+      const frame = document.createElement('canvas');
+      frame.width = frame.height = side;
+      const ctx = frame.getContext('2d', {willReadFrequently:true});
+      if (!ctx) throw new Error('no-camera-frame');
+      frames.set(side,ctx);
+    }
+    return frames.get(side);
+  }
   function stop() {
     generation++;
     clearTimeout(timer);
-    video.srcObject?.getTracks().forEach(track => track.stop());
+    release?.();
+    release = undefined;
     video.srcObject = null;
     video.hidden = true;
+    for (const ctx of frames.values()) ctx.canvas.width = 0;
+    frames.clear();
   }
-  async function start({ready, read, fail}) {
+  async function start({ready, read, fail, detailed = false}) {
     stop();
     const current = generation;
-    const active = () => generation === current && !document.hidden;
+    function active() {
+      if (generation !== current) return false;
+      if (!document.hidden) return true;
+      stop();
+      return false;
+    }
+    function failed() {
+      if (!active()) return;
+      stop();
+      fail();
+    }
     video.hidden = false;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false, video: { facingMode: {ideal:'environment'}, width: {ideal:1280} }
+        audio: false, video: {
+          facingMode: {ideal:'environment'}, width: {ideal:1280},
+          ...(detailed ? {height:{ideal:960}} : {})
+        }
       });
       if (!active()) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
+      const track = stream.getVideoTracks()[0];
+      release = () => {
+        track?.removeEventListener('ended',failed);
+        stream.getTracks().forEach(item => item.stop());
+      };
+      if (!track || track.readyState === 'ended') return failed();
+      track.addEventListener('ended',failed);
       video.srcObject = stream;
-      stream.getVideoTracks()[0].addEventListener('ended', () => { if (active()) fail(); });
       await video.play();
+      if (!active()) return;
       const { default: decode } = await import('./vendor/qr-decode.js');
       if (!active()) return;
-      const frame = document.createElement('canvas');
-      frame.width = frame.height = 640;
-      const ctx = frame.getContext('2d', { willReadFrequently:true });
+      const normal = frameContext(640);
+      let retry = false;
       ready();
+      if (!active()) return;
       video.scrollIntoView({block:'center'});
       function scan() {
         if (!active()) return;
@@ -73,15 +134,20 @@ export function qrScanner(video) {
         if (video.readyState >= 2 && size) {
           let value;
           try {
-            ctx.drawImage(video, (w-size)/2, (h-size)/2, size, size, 0, 0, 640, 640);
-            value = decode(ctx.getImageData(0,0,640,640));
+            // Dense Wi-Fi codes benefit from a second sampling scale. Alternate
+            // on misses so the camera preview only does one decode per tick.
+            const ctx = retry ? frameContext(1024) : normal;
+            const side = ctx.canvas.width;
+            ctx.drawImage(video, (w-size)/2, (h-size)/2, size, size, 0, 0, side, side);
+            value = decode(ctx.getImageData(0,0,side,side));
           } catch { /* Wait for a readable frame. */ }
+          retry = detailed && !value && !retry;
           if (value) read(value);
         }
         if (active()) timer = setTimeout(scan,220);
       }
       scan();
-    } catch { if (active()) fail(); }
+    } catch { failed(); }
   }
   return {start, stop};
 }

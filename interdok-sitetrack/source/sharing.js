@@ -1,4 +1,4 @@
-import { paintCode, readQrPicture, qrScanner } from './qr-tools.js';
+import { paintCode, readQrPicture, qrScanner } from './qr-tools.js?v=17';
 import { t, language } from './i18n.js?v=12';
 import { checkPictures } from './photos.js?v=12';
 import { describeProject } from './combine.js?v=12';

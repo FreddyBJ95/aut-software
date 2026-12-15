@@ -3,8 +3,8 @@ import { t, initLanguage, dateFormatter, translateStatus } from './i18n.js?v=12'
 import { checkPictures, displayPhoto } from './photos.js?v=12';
 import { initTeam } from './team.js?v=16';
 import { describeProject } from './combine.js?v=12';
-import { initWifi } from './wifi.js';
-import { initSharing } from './sharing.js?v=16';
+import { initWifi } from './wifi.js?v=17';
+import { initSharing } from './sharing.js?v=17';
 import { createDrawingEditor, markedImage } from './drawing.js?v=12';
 import {
   fieldNames, hasLocation, registrationMode, sameTag,

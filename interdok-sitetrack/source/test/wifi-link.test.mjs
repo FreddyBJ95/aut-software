@@ -5,7 +5,7 @@ import encode from '../vendor/qr.js';
 
 const local = 'a=candidate:1 1 udp 2113937151 ' + crypto.randomUUID() + '.local 56000 typ host generation 0';
 
-function simulate(t, candidates = [local]) {
+function simulate(t, candidates = [local], eventLines = []) {
   const peers = [];
   class Peer extends EventTarget {
     constructor(settings) {
@@ -30,6 +30,9 @@ function simulate(t, candidates = [local]) {
         'a=setup:' + (type === 'offer' ? 'actpass' : 'active')
       ];
       this.localDescription = {type, sdp:lines.join('\r\n')};
+      for (const candidate of eventLines) {
+        this.dispatchEvent(Object.assign(new Event('icecandidate'),{candidate:{candidate}}));
+      }
     }
     close() { this.closed = true; }
   }
@@ -116,4 +119,49 @@ test('no eligible candidates and pre-open disconnection fail cleanly', async t =
   other.close();
   assert.equal(peers.at(-1).closed,true);
   assert.deepEqual(errors,['connection']);
+});
+
+test('event-only addresses reach the answer, with deduplication and no public routes', async t => {
+  const direct = 'candidate:2 1 UDP 2113937151 192.168.30.12 56001 typ host';
+  const peers = simulate(t, [], [
+    direct, direct, direct.replace('192.168.30.12','203.0.113.2'),
+    direct.replace('typ host','typ relay'), direct.replace(' UDP ',' TCP ')
+  ]);
+  const a = new WifiLink({}), b = new WifiLink({});
+  const offer = await a.offer('send');
+  const {code} = await b.answer(offer);
+  await a.accept(code);
+  for (const peer of peers) {
+    const hosts = peer.remote.sdp.split('\r\n').filter(line => line.startsWith('a=candidate:'));
+    assert.equal(hosts.length,1);
+    assert.ok(hosts[0].includes('192.168.30.12 56001 typ host'));
+  }
+  assert.equal(b.namesOnly,false);
+  a.close(); b.close();
+});
+
+test('a private IPv4 route will not be crowded out by other interfaces in a QR', async t => {
+  const many = Array.from({length:10},() => local.replace(/[^ ]+\.local/,crypto.randomUUID()+'.local'));
+  simulate(t, [...many, 'a=candidate:3 1 udp 2101234567 192.168.1.7 56999 typ host']);
+  const a = new WifiLink({});
+  const offer = await a.offer('receive');
+  const rows = JSON.parse(offer.slice(7))[6];
+  assert.equal(rows[0][0],'192.168.1.7');
+  assert.equal(rows.length,8);
+  assert.equal(a.namesOnly,false);
+  a.close();
+});
+
+test('peer connection errors after the first scan are distinct from rejected replies', async t => {
+  const peers = simulate(t);
+  const a = new WifiLink({}), b = new WifiLink({});
+  const offer = await a.offer('send');
+  const {code} = await b.answer(offer);
+  assert.equal(b.namesOnly,true);
+  peers[0].setRemoteDescription = () => { throw Error('unusable answer'); };
+  await assert.rejects(a.accept(code),{code:'accept-answer'});
+  const c = new WifiLink({});
+  Object.getPrototypeOf(peers[1]).setRemoteDescription = () => { throw Error('unusable offer'); };
+  await assert.rejects(c.answer(offer),{code:'make-answer'});
+  a.close(); b.close(); c.close();
 });

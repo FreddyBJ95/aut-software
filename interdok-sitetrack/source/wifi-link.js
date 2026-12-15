@@ -31,7 +31,25 @@ function candidateValid(row) {
     Number.isInteger(row[2]) && row[2] > 0 && row[2] <= 2147483647;
 }
 
-function pack(description, id, direction) {
+// Some mobile browsers report addresses as ICE events before updating SDP.
+// Keep only private host candidates and prefer direct Wi-Fi addresses when
+// there is not enough room in the QR for every network interface.
+function localHosts(lines) {
+  const unique = new Map();
+  for (const line of lines) {
+    const match = /^(?:a=)?candidate:\S+ 1 udp (\d+) (\S+) (\d+) typ host(?: |$)/i.exec(line);
+    if (!match) continue;
+    const host = match[2].replace(/\.local\.$/i,'.local');
+    const row = [host,Number(match[3]),Number(match[1])];
+    if (!candidateValid(row)) continue;
+    const key = host + ' ' + row[1];
+    if (!unique.has(key) || row[2] > unique.get(key)[2]) unique.set(key,row);
+  }
+  const rank = host => /\.local$/i.test(host) ? 3 : /^(169\.254\.|fe[89ab])/i.test(host) ? 2 : host.includes(':') ? 1 : 0;
+  return [...unique.values()].sort((a,b) => rank(a[0]) - rank(b[0]) || b[2] - a[2]);
+}
+
+function pack(description, id, direction, events) {
   const {sdp, type} = description;
   const lines = sdp.split(/\r?\n/);
   const field = name => lines.find(line => line.startsWith(name))?.slice(name.length);
@@ -39,19 +57,15 @@ function pack(description, id, direction) {
   const hosts = [];
   const data = [id, direction, field('a=ice-ufrag:'), field('a=ice-pwd:'), fingerprint, field('a=setup:'), hosts];
   const prefix = type === 'offer' ? 'STW1:O:' : 'STW1:A:';
-  for (const line of lines) {
-    const candidate = /^a=candidate:\S+ 1 udp (\d+) (\S+) (\d+) typ host(?: |$)/i.exec(line);
-    if (!candidate) continue;
-    const row = [candidate[2], Number(candidate[3]), Number(candidate[1])];
-    if (!candidateValid(row)) continue;
+  for (const row of localHosts([...lines, ...events])) {
     hosts.push(row);
     if (prefix.length + JSON.stringify(data).length > codeLimit) hosts.pop();
     if (hosts.length >= 8) break;
   }
   if (!hosts.length) throw failure('no-network');
   const code = prefix + JSON.stringify(data);
-  try { unpack(code, type); } catch { throw failure('unsupported'); }
-  return code;
+  try { return {code, namesOnly:unpack(code,type).namesOnly}; }
+  catch { throw failure('unsupported'); }
 }
 
 function unpack(code, type) {
@@ -76,7 +90,7 @@ function unpack(code, type) {
     'a=fingerprint:sha-256 ' + hash.match(/../g).join(':'), 'a=setup:' + role,
     'a=mid:0','a=sctp-port:5000','a=max-message-size:65536',''
   ].join('\r\n');
-  return {id, direction, description:{type, sdp}};
+  return {id, direction, description:{type, sdp}, namesOnly:hosts.every(([host]) => /\.local$/i.test(host))};
 }
 
 export async function inspectOffer(code) {
@@ -84,10 +98,15 @@ export async function inspectOffer(code) {
   return {direction};
 }
 
-function gather(peer, signal) {
+function gather(peer, signal, events) {
   if (peer.iceGatheringState === 'complete' || signal.aborted) return;
   return new Promise(resolve => {
-    const timeout = setTimeout(done, 3500);
+    // Give a phone changing network interfaces more time if it is still
+    // gathering and has not reported a usable address.
+    let timeout = setTimeout(() => {
+      if (localHosts([...events, ...(peer.localDescription?.sdp || '').split(/\r?\n/)]).length) done();
+      else timeout = setTimeout(done, 4500);
+    }, 3500);
     function done() {
       clearTimeout(timeout);
       peer.removeEventListener('icegatheringstatechange', check);
@@ -105,6 +124,8 @@ export class WifiLink {
   #channel;
   #session;
   #opened = false;
+  #namesOnly = false;
+  get namesOnly() { return this.#namesOnly; }
   #controller = new AbortController();
   #onChannel;
   #onError;
@@ -144,26 +165,36 @@ export class WifiLink {
     try { this.#peer = new RTCPeerConnection({iceServers: []}); }
     catch { throw failure('unsupported'); }
     const peer = this.#peer;
+    const events = [];
+    function candidate(event) {
+      const line = event.candidate?.candidate;
+      if (line) events.push(line);
+    }
+    peer.addEventListener('icecandidate', candidate);
     peer.onconnectionstatechange = () => {
       if (peer.connectionState === 'failed' || peer.connectionState === 'closed') this.#failed();
     };
     try {
       if (remote) {
         peer.ondatachannel = event => this.#attach(event.channel);
-        await peer.setRemoteDescription(remote);
+        await peer.setRemoteDescription(remote.description);
         await peer.setLocalDescription(await peer.createAnswer());
       } else {
         this.#attach(peer.createDataChannel(channelName));
         await peer.setLocalDescription(await peer.createOffer());
       }
-      await gather(peer, this.#controller.signal);
+      await gather(peer, this.#controller.signal, events);
       if (this.#controller.signal.aborted) throw failure('closed');
-      return pack(peer.localDescription, id, direction);
+      const packed = pack(peer.localDescription, id, direction, events);
+      this.#namesOnly = packed.namesOnly && (!remote || remote.namesOnly);
+      return packed.code;
     } catch (error) {
       if (this.#controller.signal.aborted) throw failure('closed');
       this.close();
       if (error.code === 'no-network' || error.code === 'unsupported') throw error;
-      throw failure('connection');
+      throw failure(remote ? 'make-answer' : 'make-offer');
+    } finally {
+      peer.removeEventListener('icecandidate', candidate);
     }
   }
 
@@ -176,19 +207,20 @@ export class WifiLink {
   }
 
   async answer(code) {
-    const {id, direction, description} = unpack(code, 'offer');
-    return {code:await this.#start(id, direction, description), direction};
+    const remote = unpack(code, 'offer');
+    return {code:await this.#start(remote.id, remote.direction, remote), direction:remote.direction};
   }
 
   async accept(code) {
-    const {id, direction, description} = unpack(code, 'answer');
+    const {id, direction, description, namesOnly} = unpack(code, 'answer');
     if (!this.#session || this.#session.id !== id || this.#session.direction !== direction) throw failure('wrong-session');
     this.#session = null;
+    this.#namesOnly &&= namesOnly;
     try { await this.#peer.setRemoteDescription(description); }
     catch {
       if (this.#controller.signal.aborted) throw failure('closed');
       this.close();
-      throw failure('connection');
+      throw failure('accept-answer');
     }
   }
 

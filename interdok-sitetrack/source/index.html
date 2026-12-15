@@ -14,11 +14,11 @@
   <link rel="apple-touch-icon" href="./icons/sitetrack-apple-v2.png" sizes="180x180">
   <link rel="preload" href="./icons/bechgate-mark.png" as="image" media="(prefers-reduced-motion: no-preference)">
   <link rel="preload" href="./startup-sitetrack.webp" as="image" media="(prefers-reduced-motion: no-preference)">
-  <link rel="stylesheet" href="./styles.css?v=16">
+  <link rel="stylesheet" href="./styles.css?v=17">
   <link rel="stylesheet" href="./report.css?v=13">
   <link rel="stylesheet" href="./startup.css">
   <script src="./startup.js" defer></script>
-  <script type="module" src="./app.js?v=16"></script>
+  <script type="module" src="./app.js?v=17"></script>
 </head>
 <body>
   <header class="app-header">
@@ -37,7 +37,7 @@
           </select></label>
           <label>Tema<select id="theme"><option value="system">Følg system</option><option value="light">Lyst</option><option value="dark">Mørkt</option></select></label>
           <div class="update-tools">
-            <div class="version-row"><strong id="app-version">SiteTrack v16</strong><span id="app-source"></span></div>
+            <div class="version-row"><strong id="app-version">SiteTrack v17</strong><span id="app-source"></span></div>
             <button id="check-update" type="button" class="button">Søg efter opdatering</button>
             <button id="apply-update" type="button" class="button" hidden>Genindlæs</button>
             <p id="update-status" role="status" hidden></p>
@@ -271,6 +271,7 @@
       </div>
       <label><span id="wifi-project-label"></span><select id="wifi-project"></select></label>
       <p id="wifi-summary" class="help"></p>
+      <p id="wifi-prepare-note" class="help">SiteTrack klargør kameraet til svarkoden, før den første kode vises.</p>
       <p class="wifi-note">Vis kun koden til din kollega. Hold begge skærme åbne under overførslen.</p>
       <button type="button" id="wifi-start" class="button primary"></button>
     </div>
@@ -280,7 +281,10 @@
       <button type="button" id="wifi-scan-answer" class="button primary">Scan svarkode</button>
     </div>
     <div id="wifi-scanner" class="wifi-panel" hidden>
-      <video id="wifi-video" playsinline autoplay muted hidden></video>
+      <div class="wifi-viewfinder">
+        <video id="wifi-video" playsinline autoplay muted hidden></video>
+        <span aria-hidden="true"></span>
+      </div>
       <input type="file" accept="image/*" id="wifi-file" hidden>
       <div class="transfer-actions">
         <button type="button" id="wifi-camera" class="button">Start kamera</button>
@@ -294,6 +298,7 @@
       <p id="wifi-count" class="help"></p>
     </div>
     <p id="wifi-status" role="status" class="inline-status" hidden></p>
+    <p id="wifi-connection-help" class="help" hidden></p>
     <div id="wifi-finish" class="wifi-panel" hidden>
       <div class="import-file-summary"><strong id="wifi-name"></strong><p id="wifi-info"></p></div>
       <button id="wifi-save" type="button" class="button primary"></button>
