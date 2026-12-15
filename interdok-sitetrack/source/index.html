@@ -14,11 +14,11 @@
   <link rel="apple-touch-icon" href="./icons/sitetrack-apple-v2.png" sizes="180x180">
   <link rel="preload" href="./icons/bechgate-mark.png" as="image" media="(prefers-reduced-motion: no-preference)">
   <link rel="preload" href="./startup-sitetrack.webp" as="image" media="(prefers-reduced-motion: no-preference)">
-  <link rel="stylesheet" href="./styles.css?v=14">
+  <link rel="stylesheet" href="./styles.css?v=15">
   <link rel="stylesheet" href="./report.css?v=13">
   <link rel="stylesheet" href="./startup.css">
   <script src="./startup.js" defer></script>
-  <script type="module" src="./app.js?v=14"></script>
+  <script type="module" src="./app.js?v=15"></script>
 </head>
 <body>
   <header class="app-header">
@@ -37,7 +37,7 @@
           </select></label>
           <label>Tema<select id="theme"><option value="system">Følg system</option><option value="light">Lyst</option><option value="dark">Mørkt</option></select></label>
           <div class="update-tools">
-            <div class="version-row"><strong id="app-version">SiteTrack v14</strong><span id="app-source"></span></div>
+            <div class="version-row"><strong id="app-version">SiteTrack v15</strong><span id="app-source"></span></div>
             <button id="check-update" type="button" class="button">Søg efter opdatering</button>
             <button id="apply-update" type="button" class="button" hidden>Genindlæs</button>
             <p id="update-status" role="status" hidden></p>
@@ -247,19 +247,19 @@
       <div class="import-file-summary"><strong id="send-name"></strong><p id="send-count"></p></div>
       <p id="send-status" class="inline-status" role="status"></p>
       <div id="send-actions" hidden>
-        <h3>1. Gem og overfør lokalt</h3>
-        <p>Gem filen på telefonen uden skysynkronisering. Overfør den med kabel eller Bluetooth, hvis begge enheder understøtter det.</p>
-        <a id="save-file" class="button primary" download>Gem krypteret fil</a>
+        <h3>1. Overfør filen</h3>
+        <p>Gem filen på telefonen uden skysynkronisering, og overfør den lokalt.</p>
+        <a id="save-file" class="button primary" download target="_blank" rel="noopener noreferrer">Gem krypteret fil</a>
         <h3>2. Vis QR-koden</h3>
-        <p>Modtageren vælger <b>Rundgange → Modtag</b> og åbner filen. Hold denne side åben, til kopien er modtaget.</p>
-        <button id="show-code" type="button" class="button" hidden>Vis QR-kode</button>
+        <p>Modtageren åbner filen i SiteTrack og scanner koden. Hold delingen åben, indtil filen er låst op.</p>
+        <button id="show-code" type="button" class="button" aria-controls="send-key">Vis QR-kode</button>
       </div>
     </div>
     <div id="send-key" hidden>
       <h3 id="send-id"></h3>
-      <p id="scan-hint">Overfør filen lokalt. Modtageren vælger Rundgange → Modtag, åbner filen og scanner koden her.</p>
+      <p id="scan-hint">Modtageren vælger Modtag eller Saml, åbner filen og scanner koden her.</p>
       <canvas id="transfer-qr" role="img" aria-label="QR-kode til den krypterede fil"></canvas>
-      <p class="help">Alle med filen og koden kan åbne kopien. Vis kun koden til modtageren. Når du lukker, forsvinder nøglen fra skærmen.</p>
+      <p class="help">Vis kun koden til modtageren. Når du lukker delingen, skal du dele en ny fil med en ny kode.</p>
       <details id="send-manual">
         <summary>Vis nøgle til manuel indtastning</summary>
         <code id="send-secret"></code>

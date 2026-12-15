@@ -38,23 +38,29 @@ function paintCode(canvas, matrix) {
 
 function initSender(getProject) {
   const dialog = $('send-dialog');
+  const saveFile = $('save-file');
+  const canvas = $('transfer-qr');
   let session = 0;
   let packet;
+  let matrix;
+  function redraw() {
+    if (dialog.open && matrix && !$('send-key').hidden) paintCode(canvas, matrix);
+  }
   function showCode(visible) {
     $('send-first').hidden = visible;
     $('send-key').hidden = !visible;
     $('send-manual').open = false;
-    if (visible) $('show-code').hidden = false;
+    redraw();
     dialog.scrollTop = 0;
   }
   function clear() {
     session++;
-    packet = undefined;
-    const url = $('save-file').getAttribute('href');
-    $('save-file').removeAttribute('href');
+    packet = matrix = undefined;
+    const url = saveFile.getAttribute('href');
+    saveFile.removeAttribute('href');
     if (url) setTimeout(() => URL.revokeObjectURL(url), 60000);
     $('send-secret').textContent = '';
-    $('transfer-qr').width = 0;
+    canvas.width = 0;
     $('send-manual').open = false;
   }
   async function begin() {
@@ -68,7 +74,7 @@ function initSender(getProject) {
     $('send-name').textContent = survey.name;
     $('send-count').textContent = survey.tags.length + (survey.tags.length === 1 ? t(' tag') : t(' tags')) +
       ' · ' + pictures + (pictures === 1 ? t(' billede') : t(' billeder')) + t(' · inkl. tegninger');
-    $('send-actions').hidden = $('show-code').hidden = true;
+    $('send-actions').hidden = true;
     showCode(false);
     status('send', t('Klargør krypteret kopi…'));
     if (!dialog.open) dialog.showModal();
@@ -81,12 +87,12 @@ function initSender(getProject) {
       const {default: encode} = await import('./vendor/qr.js');
       if (!valid()) return;
       const backup = makeBackup(survey, records.values());
-      const result = await sealBackup(backup, progress('send', t('Krypterer'), valid));
+      const sealed = await sealBackup(backup, progress('send', t('Krypterer'), valid));
       if (!valid()) return;
-      paintCode($('transfer-qr'), encode(result.qr, 'raw', { border: 4, ecc: 'high' }));
-      packet = result;
-      $('save-file').href = URL.createObjectURL(packet.file);
-      $('save-file').download = packet.file.name;
+      matrix = encode(sealed.qr, 'raw', { border: 4, ecc: 'high' });
+      packet = sealed;
+      saveFile.href = URL.createObjectURL(packet.file);
+      saveFile.download = packet.file.name;
       $('send-id').textContent = 'Fil ' + packet.id;
       const size = Math.ceil(packet.file.size / 1024);
       status('send', packet.file.name + ' · ' + (size < 1024 ? size + ' KB' : (size / 1024).toLocaleString(language, {maximumFractionDigits:1}) + ' MB'));
@@ -95,13 +101,17 @@ function initSender(getProject) {
       if (valid()) status('send', t('Kunne ikke klargøre en krypteret kopi. Prøv igen i en opdateret browser med ledig plads.'), true);
     }
   }
-  window.addEventListener('pagehide', () => { if (dialog.open) dialog.close(); });
-  $('save-file').addEventListener('click', () => {
-    if (!packet) return;
-    const current = packet;
-    setTimeout(() => {
-      if (current === packet && dialog.open) showCode(true);
-    }, 0);
+  // A file preview can temporarily hide an installed iOS web app. Keep the
+  // original key in this dialog only, and restore the canvas on return.
+  window.addEventListener('pageshow', redraw);
+  document.addEventListener('visibilitychange', () => {
+    if (!dialog.open) return;
+    if (document.hidden) $('send-manual').open = false;
+    else redraw();
+  });
+  // Switch before iOS can suspend the page or show the file.
+  saveFile.addEventListener('click', () => {
+    if (packet) showCode(true);
   });
   $('send-manual').addEventListener('toggle', () => {
     $('send-secret').textContent = packet && $('send-manual').open ? packet.secret.match(/.{4}/g).join(' ') : '';
@@ -110,7 +120,7 @@ function initSender(getProject) {
   $('send-again').addEventListener('click', () => showCode(false));
   $('send-done').addEventListener('click', () => dialog.close());
   $('close-send').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', clear);
+  dialog.addEventListener('close', () => { if (!dialog.open) clear(); });
   $('share-round').addEventListener('click', begin);
   $('share-report').addEventListener('click', begin);
   return begin;
