@@ -1,8 +1,9 @@
+import { buildReport } from './report.js?v=13';
 import { t, initLanguage, dateFormatter, translateStatus } from './i18n.js?v=12';
 import { checkPictures, displayPhoto } from './photos.js?v=12';
-import { initTeam } from './team.js?v=12';
+import { initTeam } from './team.js?v=13';
 import { describeProject } from './combine.js?v=12';
-import { initSharing } from './sharing.js?v=12';
+import { initSharing } from './sharing.js?v=13';
 import { createDrawingEditor, markedImage } from './drawing.js?v=12';
 import {
   fieldNames, hasLocation, registrationMode, sameTag,
@@ -476,7 +477,7 @@ function renderPhotos() {
     thumb.type = 'button';
     thumb.setAttribute('aria-label', t('Vis billede ') + number);
     const img = element('img');
-    displayPhoto(img, photo, photoUrls, () => message('photo-status', t('Et billede kunne ikke åbnes. Scan den oprindelige telefon igen.'), true));
+    displayPhoto(img, photo, photoUrls, () => message('photo-status', t('Et billede kunne ikke åbnes. Hent en ny fil fra den oprindelige telefon.'), true));
     img.alt = '';
     img.decoding = 'async';
     thumb.append(markedImage(img, photo.marks));
@@ -1061,15 +1062,11 @@ async function activateProject(item) {
 
 const sharing = initSharing(
   () => (view === 'round' || view === 'report') && !reportBusy && !preparingImport ? {survey, records} : null,
-  async (backup,targetId,fileName) => {
+  async (backup,targetId) => {
     const lists = await listSurveys();
     const matches = lists.active.filter(item => targetId ? item.id === targetId : projectIdentity(item) === projectIdentity(backup));
     if (matches.length) return () => team.review(backup,matches);
     if (targetId) throw new SiteTrackError('stale-survey');
-    if (fileName) return () => {
-      openRoundDialog(backup.tags,fileName,backup);
-      $('import-title').textContent = t('Modtag projekt');
-    };
     const {version} = await describeProject(backup);
     const item = await createSurvey(backup.name,backup.tags,backup,version);
     return async () => {
@@ -1083,7 +1080,23 @@ const sharing = initSharing(
 const team = initTeam({element, message, errorText, drawing, sharing, getProject:() => survey, activate:activateProject});
 startApp();
 
+function clearPrint() {
+  $('print-pages')?.remove();
+}
+
+function printPages() {
+  return buildReport(survey, records, $('report-rows').children);
+}
+
+window.addEventListener('beforeprint', () => {
+  if (view !== 'report' || $('print-pages') || !survey?.tags.length) return;
+  for (const image of $('report-rows').querySelectorAll('img')) image.loading = 'eager';
+  printPages();
+});
+window.addEventListener('afterprint', clearPrint);
+
 function clearReport() {
+  clearPrint();
   $('report-rows').replaceChildren();
   for (const url of reportUrls) URL.revokeObjectURL(url);
   reportUrls = [];
@@ -1116,7 +1129,7 @@ function renderReport() {
           const img = element('img');
           img.alt = photo.caption || tag.tag;
           img.loading = 'lazy';
-          displayPhoto(img, photo, reportUrls, () => message('notice', t('Et billede kunne ikke åbnes. Scan den oprindelige telefon igen.'), true));
+          displayPhoto(img, photo, reportUrls, () => message('notice', t('Et billede kunne ikke åbnes. Hent en ny fil fra den oprindelige telefon.'), true));
           figure.append(markedImage(img, photo.marks));
           if (photo.caption) figure.append(element('figcaption', '', photo.caption));
           gallery.append(figure);
@@ -1128,7 +1141,7 @@ function renderReport() {
   }
   $('report-name').textContent = survey.name;
   $('report-count').textContent = (survey.version ? t('Version ') + survey.version + ' · ' : '') + [dateFormat.format(new Date(survey.createdAt)), complete + t(' af ') + tagTotal(survey.tags.length) +
-    t(' med placering'), (survey.tags.length - complete) + ' mangler', reportUrls.length + (reportUrls.length === 1 ? t(' billede') : t(' billeder'))].join(' · ');
+    t(' med placering'), (survey.tags.length - complete) + t(' mangler'), reportUrls.length + (reportUrls.length === 1 ? t(' billede') : t(' billeder'))].join(' · ');
   $('report-rows').append(list);
   $('print-report').disabled = !survey.tags.length;
 }
@@ -1148,8 +1161,16 @@ $('print-report').addEventListener('click', async () => {
         return image.decode();
       }));
     }
-    window.print();
+    if (view !== 'report') return;
+    clearPrint();
+    const pages = printPages();
+    const copies = [...pages.querySelectorAll('img')];
+    for (let index = 0; index < copies.length; index += 6) {
+      await Promise.all(copies.slice(index, index + 6).map(image => image.decode()));
+    }
+    if (pages.isConnected) window.print();
   } catch {
+    clearPrint();
     message('notice', t('Rapporten kunne ikke klargøres. Kontrollér, at alle billeder kan åbnes.'), true);
   } finally {
     button.textContent = t('Udskriv / PDF');

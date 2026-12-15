@@ -54,7 +54,7 @@ export function initTeam({element, message, errorText, drawing, sharing, getProj
     $('team-close').disabled = value;
     body.inert = value;
   }
-  function scan() {
+  function receiveFile() {
     dialog.close();
     sharing.receive(getProject());
   }
@@ -66,8 +66,8 @@ export function initTeam({element, message, errorText, drawing, sharing, getProj
     page(t('Fælles version'));
     body.append(p(t('Version ') + version,'team-version'),
       p(t('Den tidligere version ligger i Menu → Papirkurv.')),
-      p(t('Har I en telefon mere, så scan den nu. Når alle har bidraget, skal de andre scanne den fælles version én ad gangen og vælge “Brug modtaget version”.'),'help'),
-      action(t('Scan næste telefon'),scan),
+      p(t('Åbn næste fil, eller del den fælles version lokalt. På de andre telefoner åbner I filen, scanner koden og vælger “Brug modtaget version”.'),'help'),
+      action(t('Åbn næste fil'),receiveFile),
       action(t('Del fælles version'),share,'primary'),
       action(t('Færdig'),() => dialog.close()));
   }
@@ -76,8 +76,8 @@ export function initTeam({element, message, errorText, drawing, sharing, getProj
     const token = ++job;
     page(t('Saml projekt'));
     body.append(p(survey.name,'team-version'),p(t('Vælg én telefon til at samle arbejdet. På de andre telefoner åbner I projektet og trykker på Del.')),
-      action(t('Scan kollegaens QR-kode'),scan,'primary'),
-      p(t('Gennemgå forskellene efter hver scanning. Del så den færdige version med hver kollega, og sammenlign versionskoden.'),'help'),
+      action(t('Åbn kollegaens fil'),receiveFile,'primary'),
+      p(t('Åbn én fil ad gangen, scan QR-koden og gennemgå forskellene. Del så den færdige version med hver kollega, og sammenlign versionskoden.'),'help'),
       action(t('Del fælles version'),share));
     try {
       const {active} = await listSurveys();

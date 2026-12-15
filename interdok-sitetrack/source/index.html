@@ -7,17 +7,18 @@
   <meta name="description" content="Registrér placeringer og fotos af indgangs- og udgangstags under en anlægsrundgang.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="SiteTrack">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://interdok-sitetrack.frederikbj1995.chatgpt.site; frame-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
   <title>InterDok SiteTrack</title>
   <link rel="manifest" href="./app.webmanifest?v=8">
   <link rel="icon" href="./icons/sitetrack-192-v2.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="./icons/sitetrack-apple-v2.png" sizes="180x180">
   <link rel="preload" href="./icons/bechgate-mark.png" as="image" media="(prefers-reduced-motion: no-preference)">
   <link rel="preload" href="./startup-sitetrack.webp" as="image" media="(prefers-reduced-motion: no-preference)">
-  <link rel="stylesheet" href="./styles.css?v=12">
+  <link rel="stylesheet" href="./styles.css?v=13">
+  <link rel="stylesheet" href="./report.css?v=13">
   <link rel="stylesheet" href="./startup.css">
   <script src="./startup.js" defer></script>
-  <script type="module" src="./app.js?v=12"></script>
+  <script type="module" src="./app.js?v=13"></script>
 </head>
 <body>
   <header class="app-header">
@@ -204,7 +205,7 @@
         <h2 id="report-name"></h2>
         <p id="report-count"></p>
       </div>
-      <p class="device-note">Del projekt beskytter kopien med en QR-kode. Gem sikkerhedskopi opretter en ukrypteret .sitetrack-fil, som kan åbnes under Menu.</p>
+      <p class="device-note">Del projekt opretter en krypteret fil til lokal overførsel. QR-koden låser filen op. Gem sikkerhedskopi giver en ukrypteret .sitetrack-fil.</p>
       <ol id="report-rows"></ol>
     </section>
   </main>
@@ -236,27 +237,13 @@
   </dialog>
   <dialog id="send-dialog" class="transfer" aria-labelledby="send-heading">
     <header><h2 id="send-heading">Del projekt</h2><button type="button" id="close-send" class="button">Luk</button></header>
-    <div id="send-direct">
-      <div class="import-file-summary"><strong id="quick-name"></strong><p id="quick-count"></p></div>
-      <p id="quick-help">På den anden telefon vælges <b>Rundgange → Modtag</b>. Scan koden for at starte overførslen.</p>
-      <canvas id="quick-qr" role="img" aria-label="QR-kode til automatisk overførsel" hidden></canvas>
-      <p id="quick-status" class="inline-status" role="status"></p>
-      <p id="quick-info" class="help">Begge telefoner skal være online. Hold skærmen åben. Projektet sendes krypteret via SiteTrack til den første, der scanner.</p>
-      <button id="quick-next" type="button" class="button primary" hidden>Send til næste telefon</button>
-      <button id="quick-done" type="button" class="button" hidden>Færdig</button>
-      <button id="quick-retry" type="button" class="button primary" hidden>Vis ny QR-kode</button>
-      <button id="send-by-file" type="button" class="button">Del som fil i stedet</button>
-    </div>
-    <div id="send-first" hidden>
+    <div id="send-first">
       <div class="import-file-summary"><strong id="send-name"></strong><p id="send-count"></p></div>
       <p id="send-status" class="inline-status" role="status"></p>
       <div id="send-actions" hidden>
-        <h3>1. Send den krypterede fil</h3>
-        <p id="send-instructions"></p>
-        <div class="transfer-actions">
-          <button id="share-file" type="button" class="button primary">Del fil</button>
-          <a id="save-file" class="button" download>Gem fil</a>
-        </div>
+        <h3>1. Gem og overfør lokalt</h3>
+        <p>Gem filen på telefonen uden skysynkronisering. Overfør den med kabel eller Bluetooth, hvis begge enheder understøtter det.</p>
+        <a id="save-file" class="button primary" download>Gem krypteret fil</a>
         <h3>2. Vis QR-koden</h3>
         <p>Modtageren vælger <b>Rundgange → Modtag</b> og åbner filen. Hold denne side åben, til kopien er modtaget.</p>
         <button id="show-code" type="button" class="button" hidden>Vis QR-kode</button>
@@ -264,7 +251,7 @@
     </div>
     <div id="send-key" hidden>
       <h3 id="send-id"></h3>
-      <p id="scan-hint">Scan koden med modtagerens telefon i SiteTrack.</p>
+      <p id="scan-hint">Overfør filen lokalt. Modtageren vælger Rundgange → Modtag, åbner filen og scanner koden her.</p>
       <canvas id="transfer-qr" role="img" aria-label="QR-kode til den krypterede fil"></canvas>
       <p class="help">Alle med filen og koden kan åbne kopien. Vis kun koden til modtageren. Når du lukker, forsvinder nøglen fra skærmen.</p>
       <details id="send-manual">
@@ -272,21 +259,21 @@
         <code id="send-secret"></code>
       </details>
       <div class="transfer-actions">
-        <button id="send-again" type="button" class="button">Send fil igen</button>
+        <button id="send-again" type="button" class="button">Tilbage til filen</button>
         <button id="send-done" type="button" class="button primary">Færdig</button>
       </div>
     </div>
   </dialog>
   <dialog id="receive-dialog" class="transfer" aria-labelledby="receive-heading">
     <header><h2 id="receive-heading">Modtag projekt</h2><button type="button" id="close-receive" class="button">Luk</button></header>
-    <p id="receive-direct">Scan koden på afsenderens skærm. Et nyt projekt gemmes på telefonen. Har du allerede projektet, får du mulighed for at sammenligne og samle det.</p>
-    <p id="receive-file-label" hidden>Gem først den krypterede SiteTrack-fil (.txt) på telefonen.</p>
+    <p id="receive-help"></p>
+    <p id="receive-file-label" hidden></p>
     <input id="receive-file" type="file" hidden>
-    <div id="receive-key">
-      <p id="receive-file-info" hidden>Scan koden til den valgte fil, eller indtast nøglen fra afsenderen.</p>
+    <button id="pick-transfer" type="button" class="button primary">Vælg krypteret fil</button>
+    <div id="receive-key" hidden>
       <video id="qr-camera" autoplay playsinline muted hidden></video>
       <button id="scan-code" type="button" class="button primary">Scan QR-kode</button>
-      <details id="receive-manual" hidden>
+      <details id="receive-manual">
         <summary>Indtast nøglen uden kamera</summary>
         <form id="key-form" autocomplete="off">
           <label>Nøgle fra afsenderen<input id="receive-secret" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" maxlength="64" placeholder="32 tegn" required></label>
@@ -295,8 +282,6 @@
       </details>
     </div>
     <p id="receive-status" class="inline-status" role="status" hidden></p>
-    <button id="pick-transfer" type="button" class="button">Åbn en delt fil i stedet</button>
-    <button id="receive-by-qr" type="button" class="button" hidden>Tilbage til direkte scanning</button>
   </dialog>
   <dialog id="import-dialog" aria-labelledby="import-title">
     <form id="import-form">

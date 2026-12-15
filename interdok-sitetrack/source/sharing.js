@@ -1,7 +1,6 @@
 import { t, language } from './i18n.js?v=12';
 import { checkPictures } from './photos.js?v=12';
 import { describeProject } from './combine.js?v=12';
-import {sendQuick, receiveQuick, parseCode} from './quick.js';
 import { makeBackup, readBackup } from './storage.js?v=12';
 import { sealBackup, inspectTransfer, keyFromQr, unsealBackup } from './transfer.js';
 
@@ -24,11 +23,6 @@ function progress(side, action, valid) {
   };
 }
 
-function canShare(file) {
-  try { return !!navigator.share && !!navigator.canShare?.({ files: [file] }); }
-  catch { return false; }
-}
-
 function paintCode(canvas, matrix) {
   const unit = 10;
   canvas.width = canvas.height = matrix.length * unit;
@@ -44,53 +38,8 @@ function paintCode(canvas, matrix) {
 function initSender(getProject) {
   const dialog = $('send-dialog');
   let session = 0;
-  let packet, direct;
-  function stopDirect() {
-    direct?.abort();
-    direct = undefined;
-    $('quick-qr').width = 0;
-    $('quick-qr').hidden = true;
-  }
-  async function quickSend() {
-    stopDirect();
-    const job = direct = new AbortController();
-    const active = () => direct === job && dialog.open;
-    $('quick-next').hidden = $('quick-done').hidden = $('quick-retry').hidden = true;
-    $('quick-help').hidden = $('quick-info').hidden = false;
-    $('send-by-file').hidden = false;
-    status('quick', t('Klargør QR-kode…'));
-    try {
-      const {default: encode} = await import('./vendor/qr.js');
-      if (!active()) return;
-      await sendQuick(packet, job.signal, code => {
-        if (!active()) return;
-        paintCode($('quick-qr'), encode(code, 'raw', {border:4, ecc:'medium'}));
-        $('quick-qr').hidden = false;
-        status('quick',t('Venter på scanning · gyldig i 3 minutter'));
-      }, fraction => {
-        if (!active()) return;
-        $('quick-qr').hidden = $('quick-help').hidden = $('send-by-file').hidden = true;
-        status('quick',fraction === 1 ? t('Modtageren tjekker projektet…') : 'Sender ' + Math.floor(100*fraction) + ' %');
-      });
-      if (!active()) return;
-      $('quick-next').hidden = $('quick-done').hidden = false;
-      $('quick-info').hidden = true;
-      status('quick',t('Overført. Tjek på den anden telefon, at den ønskede version er gemt.'));
-    } catch (error) {
-      if (!active()) return;
-      const message = error.message === 'expired' ? t('Delingen er udløbet eller afbrudt. Opret en ny kode.')
-        : error.message === 'too-large' ? t('Projektet er for stort til direkte overførsel. Del det som fil.')
-        : t('Direkte overførsel er utilgængelig. Kontrollér internetforbindelsen, eller del som fil.');
-      $('quick-qr').hidden = $('quick-help').hidden = $('quick-info').hidden = true;
-      $('quick-retry').hidden = error.message === 'too-large';
-      $('send-by-file').hidden = false;
-      status('quick',message,true);
-    }
-  }
-  function showCode(visible, saved = false) {
-    $('scan-hint').textContent = saved
-      ? t('Send den gemte fil fra Filer. Modtageren vælger Rundgange → Modtag i SiteTrack, vælger filen og scanner koden.')
-      : t('Modtageren vælger Rundgange → Modtag i SiteTrack, vælger filen og scanner koden.');
+  let packet;
+  function showCode(visible) {
     $('send-first').hidden = visible;
     $('send-key').hidden = !visible;
     $('send-manual').open = false;
@@ -99,7 +48,6 @@ function initSender(getProject) {
   }
   function clear() {
     session++;
-    stopDirect();
     packet = undefined;
     const url = $('save-file').getAttribute('href');
     $('save-file').removeAttribute('href');
@@ -108,9 +56,9 @@ function initSender(getProject) {
     $('transfer-qr').width = 0;
     $('send-manual').open = false;
   }
-  async function begin(next = false) {
+  async function begin() {
     const project = getProject();
-    if (!project || (dialog.open && next !== true)) return;
+    if (!project || dialog.open) return;
     clear();
     const current = session;
     const valid = () => dialog.open && current === session;
@@ -120,73 +68,38 @@ function initSender(getProject) {
     $('send-count').textContent = survey.tags.length + (survey.tags.length === 1 ? t(' tag') : t(' tags')) +
       ' · ' + pictures + (pictures === 1 ? t(' billede') : t(' billeder')) + t(' · inkl. tegninger');
     $('send-actions').hidden = $('show-code').hidden = true;
-    $('share-file').disabled = false;
-    $('quick-name').textContent = survey.name;
-    $('quick-count').textContent = $('send-count').textContent;
-    $('send-key').hidden = $('send-first').hidden = $('quick-next').hidden = $('quick-done').hidden = $('quick-retry').hidden = true;
-    $('send-direct').hidden = $('quick-help').hidden = $('quick-info').hidden = false;
-    $('send-by-file').hidden = true;
-    status('quick', t('Klargør krypteret kopi…'));
+    showCode(false);
+    status('send', t('Klargør krypteret kopi…'));
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
     try {
       const snapshot = {...survey,records:[...records.values()]};
       const {version} = await describeProject(snapshot, valid);
       if (!valid()) return;
-      $('quick-count').textContent += t(' · Version ') + version;
+      $('send-count').textContent += t(' · Version ') + version;
       const {default: encode} = await import('./vendor/qr.js');
       if (!valid()) return;
       const backup = makeBackup(survey, records.values());
-      const result = await sealBackup(backup, progress('quick', 'Krypterer', valid));
+      const result = await sealBackup(backup, progress('send', t('Krypterer'), valid));
       if (!valid()) return;
       paintCode($('transfer-qr'), encode(result.qr, 'raw', { border: 4, ecc: 'high' }));
       packet = result;
       $('save-file').href = URL.createObjectURL(packet.file);
       $('save-file').download = packet.file.name;
-      const share = canShare(packet.file);
-      $('share-file').hidden = !share;
-      $('save-file').classList.toggle('primary', !share);
-      $('send-instructions').textContent = share
-        ? t('Vælg fx Bluetooth, Quick Share eller AirDrop i telefonens delingsmenu, hvis det er muligt.')
-        : t('Gem filen, og send den fra telefonens filhåndtering med fx Bluetooth, Quick Share eller AirDrop.');
       $('send-id').textContent = 'Fil ' + packet.id;
       const size = Math.ceil(packet.file.size / 1024);
       status('send', packet.file.name + ' · ' + (size < 1024 ? size + ' KB' : (size / 1024).toLocaleString(language, {maximumFractionDigits:1}) + ' MB'));
       $('send-actions').hidden = false;
-      quickSend();
     } catch {
-      if (valid()) status('quick', t('Kunne ikke klargøre en krypteret kopi. Prøv igen i en opdateret browser med ledig plads.'), true);
+      if (valid()) status('send', t('Kunne ikke klargøre en krypteret kopi. Prøv igen i en opdateret browser med ledig plads.'), true);
     }
   }
-  $('quick-next').addEventListener('click', () => begin(true));
-  $('quick-retry').addEventListener('click',quickSend);
-  $('quick-done').addEventListener('click',() => dialog.close());
-  $('send-by-file').addEventListener('click',() => {
-    stopDirect();
-    $('send-direct').hidden = true;
-    showCode(false);
-  });
-  window.addEventListener('pagehide', () => { if (dialog.open) dialog.close(); stopDirect(); });
-  $('share-file').addEventListener('click', async () => {
-    const current = packet;
-    if (!current) return;
-    $('share-file').disabled = true;
-    try {
-      await navigator.share({ files: [current.file] });
-      if (current === packet && dialog.open) showCode(true);
-    } catch (error) {
-      if (current === packet && error.name !== 'AbortError') {
-        status('send', t('Delingsmenuen kunne ikke sende filen. Gem filen og del den fra Filer.'), true);
-      }
-    } finally {
-      if (current === packet) $('share-file').disabled = false;
-    }
-  });
+  window.addEventListener('pagehide', () => { if (dialog.open) dialog.close(); });
   $('save-file').addEventListener('click', () => {
     if (!packet) return;
     const current = packet;
     setTimeout(() => {
-      if (current === packet && dialog.open) showCode(true, true);
+      if (current === packet && dialog.open) showCode(true);
     }, 0);
   });
   $('send-manual').addEventListener('toggle', () => {
@@ -209,7 +122,7 @@ function initReceiver(received) {
   const scan = $('scan-code');
   const pick = $('pick-transfer');
   const input = $('receive-secret');
-  let selected, direct;
+  let selected;
   let storing = false;
   let session = 0;
   let camera = 0;
@@ -223,18 +136,18 @@ function initReceiver(received) {
     scan.textContent = t('Scan QR-kode');
   }
   function busy(value) {
-    pick.disabled = scan.disabled = input.disabled = $('unlock').disabled = $('receive-by-qr').disabled = value;
+    pick.disabled = scan.disabled = input.disabled = $('unlock').disabled = value;
   }
   function clear() {
     session++;
     stopCamera();
-    direct?.abort();
-    selected = direct = undefined;
+    selected = undefined;
     input.value = '';
     $('receive-manual').open = false;
-    $('receive-file-label').hidden = $('receive-manual').hidden = $('receive-file-info').hidden = $('receive-by-qr').hidden = true;
-    $('receive-direct').hidden = $('receive-key').hidden = pick.hidden = false;
-    pick.textContent = t('Åbn en delt fil i stedet');
+    $('receive-key').hidden = $('receive-file-label').hidden = true;
+    $('receive-help').hidden = false;
+    pick.textContent = t('Vælg krypteret fil');
+    pick.classList.add('primary');
     busy(false);
     status('receive', '');
   }
@@ -248,8 +161,9 @@ function initReceiver(received) {
       selected = {file, id};
       $('receive-file-label').textContent = 'Fil ' + id + ' · ' + file.name;
       pick.textContent = t('Skift fil');
-      $('receive-direct').hidden = true;
-      $('receive-file-label').hidden = $('receive-manual').hidden = $('receive-file-info').hidden = $('receive-by-qr').hidden = false;
+      pick.classList.remove('primary');
+      $('receive-help').hidden = true;
+      $('receive-file-label').hidden = $('receive-key').hidden = false;
       status('receive', t('Fil valgt. Tryk på Scan QR-kode for at låse den op.'));
     } catch (error) {
       if (current !== session) return;
@@ -283,7 +197,7 @@ function initReceiver(received) {
       if (!valid()) return;
       const backup = await checkIncoming(copy,valid);
       lockSave(true);
-      const complete = await received(backup,targetId,file.name);
+      const complete = await received(backup,targetId);
       if (!valid()) return;
       input.value = '';
       dialog.close();
@@ -299,47 +213,13 @@ function initReceiver(received) {
       if (valid()) busy(false);
     }
   }
-  async function download(qr) {
-    stopCamera();
-    busy(true);
-    const job = direct = new AbortController();
-    const active = () => direct === job && dialog.open;
-    const count = progress('receive',t('Modtager'),active);
-    $('receive-key').hidden = pick.hidden = true;
-    status('receive',t('Forbinder til afsenderen…'));
-    try {
-      const complete = await receiveQuick(qr,job.signal,count,async (file, secret) => {
-        const plain = await unsealBackup(file,secret,progress('receive',t('Låser op'),active));
-        const backup = await checkIncoming(plain,active);
-        lockSave(true);
-        status('receive',t('Tjekker version…'));
-        return received(backup,targetId);
-      });
-      if (active()) {
-        dialog.close();
-        complete();
-      }
-    } catch (error) {
-      if (!active()) return;
-      const message = error.code === 'invalid-photo' ? t('Et billede kan ikke åbnes. Behold originalen og scan igen.')
-        : error.message === 'expired' ? t('Koden er brugt, udløbet eller afbrudt. Bed afsenderen vise en ny kode.')
-        : error.name === 'QuotaExceededError' ? t('Der er ikke plads til kopien på denne telefon.')
-        : t('Projektet kunne ikke modtages. Tjek nettet og scan en ny kode, eller brug fildeling.');
-      status('receive',message,true);
-      $('receive-key').hidden = pick.hidden = false;
-      busy(false);
-    } finally {
-      lockSave(false);
-    }
-  }
   function cameraFailed() {
     stopCamera();
-    status('receive',selected ? t('Kameraet er ikke tilgængeligt. Indtast nøglen fra afsenderen.')
-      : t('Tillad kamera i browseren og prøv igen, eller brug fildeling.'),true);
-    $('receive-manual').open = !!selected;
+    status('receive', t('Kameraet er ikke tilgængeligt. Indtast nøglen fra afsenderen.'),true);
+    $('receive-manual').open = true;
   }
   async function startCamera() {
-    if (scan.disabled || !dialog.open) return;
+    if (!selected || scan.disabled || !dialog.open) return;
     if (!video.hidden) {
       stopCamera();
       status('receive', '');
@@ -381,15 +261,10 @@ function initReceiver(received) {
           } catch { /* Wait for a readable frame. */ }
           if (value) {
             try {
-              if (selected) unlock(keyFromQr(value,selected.id));
-              else {
-                parseCode(value);
-                download(value);
-              }
+              unlock(keyFromQr(value,selected.id));
               return;
             } catch {
-              status('receive',selected ? t('Scan koden til fil ') + selected.id + '.'
-                : t('Scan koden under Del i SiteTrack. Ved fildeling skal du først åbne filen.'),true);
+              status('receive', t('Scan koden til fil ') + selected.id + '.',true);
             }
           }
         }
@@ -402,14 +277,12 @@ function initReceiver(received) {
     clear();
     targetId = project?.id;
     $('receive-heading').textContent = project ? t('Saml projekt') : t('Modtag projekt');
-    $('receive-direct').textContent = project
-      ? t('Scan kollegaens QR-kode for at sammenligne med “') + project.name + t('”. Du vælger, hvad der gemmes.')
-      : t('Scan koden på afsenderens skærm. Nye projekter gemmes på telefonen. Har du allerede projektet, kan du sammenligne versionerne.');
+    $('receive-help').textContent = project
+      ? t('Vælg kollegaens fil for at sammenligne med “') + project.name + t('”. Du vælger, hvad der gemmes.')
+      : t('Vælg den krypterede fil fra telefonen. Scan derefter QR-koden på afsenderens skærm.');
     dialog.showModal();
-    startCamera();
   }
   $('receive').addEventListener('click', () => begin());
-  $('receive-by-qr').addEventListener('click', () => { clear(); startCamera(); });
   dialog.addEventListener('cancel',event => { if (storing) event.preventDefault(); });
   $('close-receive').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', clear);
@@ -440,7 +313,7 @@ function initReceiver(received) {
       status('receive', t('Kameraet er stoppet. Tryk på Scan QR-kode for at fortsætte.'));
     }
   });
-  window.addEventListener('pagehide', () => { stopCamera(); if (!storing) direct?.abort(); });
+  window.addEventListener('pagehide', stopCamera);
   return begin;
 }
 
