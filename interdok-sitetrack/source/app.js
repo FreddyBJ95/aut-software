@@ -1,11 +1,12 @@
-import { createDrawingEditor, markedImage } from './drawing.js';
+import { createDrawingEditor, markedImage } from './drawing.js?v=7';
 import {
+  fieldNames, hasLocation, registrationMode, sameTag,
   addSurveyTag, createSurvey, listSurveys, loadRecords, MAX_IMPORT_BYTES, MAX_PHOTOS_PER_TAG,
-  parseTagExport, saveRecord, SiteTrackError, editSurveyTag, renameSurvey, makeBackup, readBackup
-} from './storage.js?v=6';
+  parseTagExport, saveRecord, SiteTrackError, replaceTag, renameSurvey, makeBackup, readBackup
+} from './storage.js?v=7';
 
 const $ = id => document.getElementById(id);
-const fieldNames = ['floor', 'column', 'nearby', 'location'];
+const savedDate = new Intl.DateTimeFormat('da', { dateStyle: 'medium', timeStyle: 'short' });
 const pageSize = 120;
 const dateFormat = new Intl.DateTimeFormat('da', { dateStyle: 'medium' });
 const drawing = createDrawingEditor();
@@ -19,6 +20,7 @@ const panels = { home: 'home-title', round: 'round-title', tag: 'tag-title', rep
 const importErrors = {
   'invalid-backup': 'Kunne ikke læse sikkerhedskopien. Vælg en komplet .sitetrack-fil.',
   'backup-size': 'Rundgangen indeholder for meget tekst til én sikkerhedskopi.',
+  'stale-record': 'Tagget er ændret i et andet vindue. Dine ændringer er ikke gemt. Genindlæs appen for at se den nyeste registrering.',
   'missing-tag': 'Tagget er ændret. Åbn rundgangen igen.',
   'false-file': 'Filen kunne ikke læses. Vælg den igen fra Filer.',
   'file-too-large': 'Filen er for stor. Vælg en SiteTrack-tagliste på højst 10 MB.',
@@ -38,6 +40,8 @@ let selectedFilter = 'all';
 let visibleLimit = pageSize;
 let view = 'home';
 let currentTag;
+let draftTag;
+let mode;
 let draftPhotos = [];
 let photoUrls = [];
 let dirty = false;
@@ -133,10 +137,6 @@ function renderHome() {
   $('new-round').classList.toggle('primary', !!surveys.length);
 }
 
-function hasLocation(record) {
-  return Boolean(record && (fieldNames.some(name => record[name]) || record.photos.length));
-}
-
 function renderRound() {
   $('round-title').textContent = survey.name;
   const count = {
@@ -176,7 +176,7 @@ function renderTagList() {
       saved?.floor && 'Etage ' + saved.floor, saved?.column && 'Søjle ' + saved.column,
       saved?.nearby, saved?.location
     ].filter(Boolean).join(' · ');
-    const result = row(title, tag.description, () => openTag(tag, saved));
+    const result = row(title, tag.description, () => openTag(tag));
     result.button.dataset.tagKey = tag.key;
     result.button.dataset.kind = tag.kind;
     result.button.classList.toggle('complete', hasLocation(saved));
@@ -255,27 +255,35 @@ function releasePhotoUrls() {
   photoUrls = [];
 }
 
+function canEdit() {
+  return mode === 'new' || mode === 'edit';
+}
+
 function updateControls() {
   const full = draftPhotos.length >= MAX_PHOTOS_PER_TAG;
   const busy = saving || readingPhotos;
-  $('take-photo').disabled = busy || full;
-  $('pick-photo').disabled = busy || full;
-  $('back-round').disabled = $('edit-tag').disabled = busy;
-  $('save').disabled = busy;
+  $('take-photo').disabled = $('pick-photo').disabled = !canEdit() || busy || full;
+  $('back-round').disabled = busy;
+  $('cancel-edit').disabled = $('edit-tag').disabled = !canEdit() || busy;
   for (const button of $('photos').querySelectorAll('button')) button.disabled = busy;
-  $('save').textContent = saving ? 'Gemmer…' : 'Gem registrering';
+  $('save').textContent = saving ? 'Gemmer…' : mode === 'edit' ? 'Gem ændringer' : 'Gem registrering';
   form.setAttribute('aria-busy', String(busy));
   updateSaveStatus();
 }
 
 function updateSaveStatus() {
-  const saved = hasLocation(records.get(currentTag?.key));
-  message('save-status', dirty ? 'Ændringer afventer gemning' : saved ? 'Registrering gemt' : '');
+  $('save').disabled = !canEdit() || saving || readingPhotos || (mode === 'edit' && !dirty);
+  message('save-status', dirty ? 'Ugemte ændringer' : mode === 'edit' ? 'Redigerer registrering' : '');
 }
 
 function renderPhotos() {
   releasePhotoUrls();
-  $('photo-count').textContent = draftPhotos.length + ' af ' + MAX_PHOTOS_PER_TAG;
+  const count = draftPhotos.length;
+  $('photo-count').textContent = canEdit() ? count + ' af ' + MAX_PHOTOS_PER_TAG : String(count);
+  $('photos-shortcut').hidden = !canEdit() && !count;
+  $('photo-help').textContent = canEdit()
+    ? 'Vælg Tegn under billedet for at markere en placering. Originalen bevares.'
+    : count ? 'Tryk på et billede for at forstørre det.' : 'Ingen billeder.';
   $('photos').replaceChildren(...draftPhotos.map((photo, index) => {
     const number = index + 1;
     const src = URL.createObjectURL(photo.blob);
@@ -289,17 +297,23 @@ function renderPhotos() {
     img.alt = '';
     img.decoding = 'async';
     thumb.append(markedImage(img, photo.marks));
+    if (!canEdit()) {
+      thumb.addEventListener('click', () => drawing.open(src, number, photo.marks));
+      item.append(thumb);
+      if (photo.caption) item.append(element('p', 'photo-caption', photo.caption));
+      return item;
+    }
     const draw = element('button', 'button photo-draw', photo.marks?.length ? 'Ret tegning' : 'Tegn');
     draw.type = 'button';
     draw.setAttribute('aria-label', draw.textContent + ' på billede ' + number);
     function editPhoto() {
-      if (saving || readingPhotos) return;
+      if (!canEdit() || saving || readingPhotos) return;
       drawing.open(src, number, photo.marks, marks => {
         if (marks.length) photo.marks = marks;
         else delete photo.marks;
         dirty = true;
         renderPhotos();
-        message('photo-status', 'Tryk på Gem registrering for at gemme ændringerne.');
+        message('photo-status', 'Tegningen gemmes sammen med registreringen.');
         $('photos').children[index].querySelector('.photo-draw').focus({ preventScroll: true });
       });
     }
@@ -337,7 +351,7 @@ function renderPhotos() {
     remove.type = 'button';
     remove.setAttribute('aria-label', 'Fjern billede ' + number);
     remove.addEventListener('click', () => {
-      if (saving || readingPhotos) return;
+      if (!canEdit() || saving || readingPhotos) return;
       draftPhotos.splice(index, 1);
       dirty = true;
       renderPhotos();
@@ -351,12 +365,45 @@ function renderPhotos() {
   updateControls();
 }
 
-function openTag(tag, record) {
+function openTag(tag) {
   listScroll = window.scrollY;
   currentTag = tag;
+  showRegistration();
+}
+
+function showRegistration(editRequested = false) {
+  const record = records.get(currentTag.key);
+  mode = registrationMode(record, editRequested);
   dirty = false;
+  draftTag = currentTag;
   draftPhotos = (record?.photos ?? []).map(photo => ({ ...photo }));
+  const preview = mode === 'view';
+  for (const id of ['edit-tag', 'location-inputs', 'photo-actions', 'save-bar']) $(id).hidden = preview;
+  for (const id of ['edit-record', 'registration-state', 'location-summary']) $(id).hidden = !preview;
+  for (const input of form.querySelectorAll('input, textarea')) input.disabled = preview;
   for (const name of fieldNames) field(name).value = record?.[name] ?? '';
+  if (preview) {
+    const time = $('registration-time');
+    const date = new Date(record.updatedAt);
+    time.hidden = !Number.isFinite(date.getTime());
+    if (!time.hidden) {
+      time.dateTime = record.updatedAt;
+      time.textContent = 'Senest gemt ' + savedDate.format(date);
+    }
+    const summary = $('location-summary');
+    summary.replaceChildren();
+    for (const name of fieldNames) {
+      if (!record[name]) continue;
+      const row = element('div', name === 'nearby' || name === 'location' ? 'wide' : '');
+      row.append(element('dt', '', field(name).labels[0].textContent), element('dd', '', record[name]));
+      summary.append(row);
+    }
+    if (!summary.childElementCount) {
+      const row = element('div', 'wide');
+      row.append(element('dt', 'sr-only', 'Placering'), element('dd', '', record.photos.length === 1 ? 'Se billedet.' : 'Se billederne.'));
+      summary.append(row);
+    }
+  }
   renderTagHeading();
   message('form-error');
   message('photo-status');
@@ -365,7 +412,7 @@ function openTag(tag, record) {
 }
 
 function renderTagHeading() {
-  const tag = currentTag;
+  const tag = draftTag;
   $('tag-context').textContent = survey.name;
   $('tag-title').textContent = tag.tag;
   $('tag-kind').textContent = kindName(tag.kind);
@@ -378,7 +425,7 @@ function returnToList() {
   const key = currentTag.key;
   dirty = false;
   draftPhotos = [];
-  currentTag = undefined;
+  currentTag = draftTag = mode = undefined;
   releasePhotoUrls();
   $('photos').replaceChildren();
   renderRound();
@@ -436,7 +483,7 @@ async function compressPhoto(file) {
 }
 
 async function addPhotos(files) {
-  if (readingPhotos || saving || !currentTag || !files.length) return;
+  if (readingPhotos || saving || !canEdit() || !files.length) return;
   const remaining = MAX_PHOTOS_PER_TAG - draftPhotos.length;
   readingPhotos = true;
   updateControls();
@@ -514,12 +561,13 @@ $('import-form').addEventListener('submit', async event => {
   }
 });
 function tagDialog(edit) {
+  if (edit && (!canEdit() || saving || readingPhotos)) return;
   editingTag = edit;
   newTagForm.reset();
   $('new-tag-title').textContent = edit ? 'Ret tag' : 'Nyt tag';
-  $('confirm-new-tag').textContent = edit ? 'Gem tag' : 'Tilføj tag';
+  $('confirm-new-tag').textContent = edit ? 'Anvend' : 'Tilføj tag';
   if (edit) {
-    for (const name of ['tag', 'description', 'kind']) newTagForm.elements.namedItem(name).value = currentTag[name];
+    for (const name of ['tag', 'description', 'kind']) newTagForm.elements.namedItem(name).value = draftTag[name];
   }
   message('new-tag-error');
   newTagDialog.showModal();
@@ -530,30 +578,30 @@ $('cancel-new-tag')?.addEventListener('click', () => newTagDialog.close());
 newTagDialog?.addEventListener('cancel', event => { if (addingTag) event.preventDefault(); });
 newTagForm?.addEventListener('submit', async event => {
   event.preventDefault();
-  if (view !== (editingTag ? 'tag' : 'round') || addingTag) return;
+  if (view !== (editingTag ? 'tag' : 'round') || addingTag || (editingTag && !canEdit())) return;
   addingTag = true;
   $('cancel-new-tag').disabled = $('confirm-new-tag').disabled = true;
   message('new-tag-error');
   try {
     const draft = Object.fromEntries(new FormData(newTagForm));
-    const result = editingTag ? await editSurveyTag(survey.id, currentTag.key, draft) : await addSurveyTag(survey.id, draft);
+    if (editingTag) {
+      const next = replaceTag(survey, currentTag.key, draft).tag;
+      if (!sameTag(next, draftTag)) {
+        draftTag = next;
+        dirty = true;
+        renderTagHeading();
+        updateSaveStatus();
+      }
+      newTagDialog.close();
+      return;
+    }
+    const result = await addSurveyTag(survey.id, draft);
     survey = result.survey;
     surveys = surveys.map(item => item.id === survey.id ? survey : item);
     renderHome();
     newTagDialog.close();
-    if (editingTag) {
-      const previous = records.get(currentTag.key);
-      if (previous) {
-        records.delete(currentTag.key);
-        records.set(result.tag.key, { ...previous, tagKey: result.tag.key });
-      }
-      if (currentTag.key !== result.tag.key) resetTagFilters();
-      currentTag = result.tag;
-      renderTagHeading();
-    } else {
-      resetTagFilters();
-      openTag(result.tag);
-    }
+    resetTagFilters();
+    openTag(result.tag);
   } catch (error) {
     const feedback = {
       'duplicate-tag': 'Der findes allerede et tag med dette navn og denne type i rundgangen.',
@@ -575,6 +623,7 @@ function navigate(target) {
       $('leave-dialog').showModal();
       return;
     }
+    if (target === 'saved') return showRegistration();
     returnToList();
     if (target === 'round') return;
   }
@@ -592,6 +641,10 @@ function navigate(target) {
 for (const tab of document.querySelectorAll('[data-view]')) {
   tab.addEventListener('click', () => navigate(tab.dataset.view));
 }
+$('edit-record').addEventListener('click', () => {
+  if (mode === 'view') showRegistration(true);
+});
+$('cancel-edit').addEventListener('click', () => navigate(mode === 'edit' ? 'saved' : 'round'));
 $('back-round').addEventListener('click', () => navigate('round'));
 window.addEventListener('popstate', () => {
   if (!historyGuard) return;
@@ -606,7 +659,7 @@ window.addEventListener('popstate', () => {
   if (dialog) {
     if (dialog.id === 'drawing-dialog') drawing.requestClose();
     else if (!creating && !addingTag) dialog.close('stay');
-  } else if (view !== 'home') navigate('round');
+  } else if (view !== 'home') navigate(mode === 'edit' ? 'saved' : 'round');
 });
 $('photos-shortcut').addEventListener('click', () => {
   $('photos-title').focus({ preventScroll: true });
@@ -643,7 +696,7 @@ for (const button of document.querySelectorAll('[data-filter]')) {
   });
 }
 for (const [button, input] of [['take-photo', 'camera-file'], ['pick-photo', 'photo-file']]) {
-  $(button).addEventListener('click', () => $(input).click());
+  $(button).addEventListener('click', () => { if (canEdit()) $(input).click(); });
   $(input).addEventListener('change', event => {
     const files = [...event.target.files];
     event.target.value = '';
@@ -652,29 +705,47 @@ for (const [button, input] of [['take-photo', 'camera-file'], ['pick-photo', 'ph
 }
 
 form.addEventListener('input', event => {
-  if (dirty || event.target.type === 'file') return;
+  if (!canEdit() || dirty || event.target.type === 'file') return;
   dirty = true;
   updateSaveStatus();
 });
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  if (!currentTag || saving || readingPhotos) return;
+  if (!canEdit() || saving || readingPhotos || (mode === 'edit' && !dirty)) return;
+  const editing = mode === 'edit';
   const draft = Object.fromEntries(fieldNames.map(name => [name, field(name).value.trim()]));
   const record = { ...draft, tagKey: currentTag.key, photos: draftPhotos };
-  if (!hasLocation(record) && !records.has(currentTag.key)) {
+  if (!hasLocation(record) && !editing && sameTag(currentTag, draftTag)) {
     message('form-error', 'Tilføj en placering eller et billede.', true);
     field('floor').focus();
     return;
   }
+  if (editing && !hasLocation(record) &&
+      !window.confirm('Fjern hele registreringen? Tagget bliver markeret som “Mangler” i taglisten.')) return;
   saving = true;
   updateControls();
   for (const input of form.querySelectorAll('input, textarea')) input.readOnly = true;
   message('form-error');
   try {
-    const saved = await saveRecord(survey.id, record);
-    records.set(saved.tagKey, saved);
-    returnToList();
-    message('notice', hasLocation(saved) ? 'Placering gemt.' : 'Placering ryddet.');
+    const result = await saveRecord(survey.id, record, {
+      original: currentTag, tag: draftTag, updatedAt: records.get(currentTag.key)?.updatedAt
+    });
+    if (currentTag.key !== result.tag.key) {
+      records.delete(currentTag.key);
+      resetTagFilters();
+    }
+    survey = result.survey;
+    surveys = surveys.map(item => item.id === survey.id ? survey : item);
+    currentTag = result.tag;
+    records.set(currentTag.key, result.record);
+    renderHome();
+    if (editing && hasLocation(result.record)) {
+      showRegistration();
+      message('notice', 'Ændringerne er gemt.');
+    } else {
+      returnToList();
+      message('notice', hasLocation(result.record) ? 'Placering gemt.' : editing ? 'Placering ryddet.' : 'Tagoplysninger gemt.');
+    }
   } catch (error) {
     const photoStorageBlocked = error?.name === 'UnknownError' && /Blob\/File data/.test(error.message);
     const fallback = photoStorageBlocked

@@ -216,7 +216,7 @@ export function createDrawingEditor() {
     stage.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     hint.hidden = true;
-    if (pointers.size === 2 || tool === 'pan') {
+    if (!commit || pointers.size === 2 || tool === 'pan') {
       cancelStroke();
       beginGesture();
       return;
@@ -271,7 +271,7 @@ export function createDrawingEditor() {
   byId('draw-zoom').addEventListener('click', () => { if (plane && !active) setView(1, 0, 0); });
   byId('draw-undo').addEventListener('click', () => historyStep(undo, redo));
   byId('draw-redo').addEventListener('click', () => historyStep(redo, undo));
-  byId('draw-clear').addEventListener('click', () => { if (!active && marks.length) update([]); });
+  byId('draw-clear').addEventListener('click', () => { if (commit && !active && marks.length) update([]); });
   function requestClose() {
     if ((base === marks && !active) || window.confirm('Vil du lukke uden at anvende tegningen?')) dialog.close();
   }
@@ -279,9 +279,13 @@ export function createDrawingEditor() {
     event.preventDefault();
     requestClose();
   });
-  byId('draw-cancel').addEventListener('click', () => dialog.close());
+  byId('draw-cancel').addEventListener('click', requestClose);
+  const original = byId('draw-original');
+  original.addEventListener('click', () => {
+    original.textContent = sheet.classList.toggle('original') ? 'Vis tegning' : 'Vis original';
+  });
   byId('draw-apply').addEventListener('click', () => {
-    if (!svg || active) return;
+    if (!commit || !svg || active) return;
     dialog.close();
     commit(marks);
   });
@@ -301,9 +305,19 @@ export function createDrawingEditor() {
       const id = ++session;
       base = marks = initial ?? [];
       // Saved strokes can also be undone, one at a time, without mutating the stored list.
-      undo = base.map((_, index) => base.slice(0, index));
+      undo = onApply ? base.map((_, index) => base.slice(0, index)) : [];
       redo = [];
       commit = onApply;
+      const preview = !commit;
+      dialog.classList.toggle('preview', preview);
+      dialog.querySelector('.draw-tools').hidden = preview;
+      dialog.querySelector('.draw-actions > div').hidden = preview;
+      byId('draw-apply').hidden = preview;
+      byId('draw-cancel').textContent = preview ? 'Luk' : 'Annullér';
+      stage.setAttribute('aria-label', preview ? 'Zoom eller flyt billedet' : 'Tegn på billedet. Brug to fingre til at zoome og flytte billedet.');
+      sheet.classList.remove('original');
+      original.hidden = !preview || !base.length;
+      original.textContent = 'Vis original';
       plane = svg = null;
       setTool('pen');
       setColor(color);
@@ -326,7 +340,7 @@ export function createDrawingEditor() {
         hint.hidden = true;
         showState();
       } catch {
-        if (session === id) hint.textContent = 'Billedet kunne ikke åbnes. Tryk på Annullér.';
+        if (session === id) hint.textContent = 'Billedet kunne ikke åbnes.';
       }
     }
   };

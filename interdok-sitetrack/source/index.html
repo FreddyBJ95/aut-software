@@ -9,15 +9,15 @@
   <meta name="apple-mobile-web-app-title" content="SiteTrack">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
   <title>InterDok SiteTrack</title>
-  <link rel="manifest" href="./app.webmanifest?v=6">
+  <link rel="manifest" href="./app.webmanifest?v=7">
   <link rel="icon" href="./icons/sitetrack-192-v2.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="./icons/sitetrack-apple-v2.png" sizes="180x180">
   <link rel="preload" href="./icons/bechgate-mark.png" as="image" media="(prefers-reduced-motion: no-preference)">
   <link rel="preload" href="./startup-sitetrack.webp" as="image" media="(prefers-reduced-motion: no-preference)">
-  <link rel="stylesheet" href="./styles.css?v=6">
+  <link rel="stylesheet" href="./styles.css?v=7">
   <link rel="stylesheet" href="./startup.css">
   <script src="./startup.js" defer></script>
-  <script type="module" src="./app.js?v=6"></script>
+  <script type="module" src="./app.js?v=7"></script>
 </head>
 <body>
   <header class="app-header">
@@ -126,8 +126,9 @@
     <section id="tag" aria-labelledby="tag-title" hidden>
       <div class="detail-nav">
         <button id="back-round" type="button" class="button back">Til taglisten</button>
-        <button id="edit-tag" type="button" class="button">Ret tag</button>
         <button id="photos-shortcut" type="button" class="button back">Til billeder</button>
+        <button id="edit-record" type="button" class="button primary" hidden>Rediger</button>
+        <button id="edit-tag" type="button" class="button" hidden>Ret tag</button>
       </div>
       <div class="panel detail-header">
         <p id="tag-context" class="tag-context"></p>
@@ -136,11 +137,13 @@
           <span id="tag-kind" class="kind"></span>
         </div>
         <p id="tag-description"></p>
+        <p id="registration-state" hidden><strong>Registreret</strong> <time id="registration-time"></time></p>
       </div>
       <form id="record-form">
         <section class="panel" aria-labelledby="location-title">
           <h2 class="panel-title" id="location-title">Placering</h2>
-          <div class="fields location-fields">
+          <dl id="location-summary" class="fields location-fields" hidden></dl>
+          <div id="location-inputs" class="fields location-fields">
             <label>Etage<input name="floor" maxlength="120" placeholder="Fx 2 eller terræn" autocomplete="off"></label>
             <label>Søjle<input name="column" maxlength="120" placeholder="Fx C14" autocomplete="off" autocapitalize="characters"></label>
             <label class="wide">Tæt på<input name="nearby" maxlength="300" placeholder="Fx ved pumpe P-201" autocomplete="off"></label>
@@ -152,21 +155,24 @@
             <h2 id="photos-title" tabindex="-1">Billeder</h2><span id="photo-count"></span>
           </div>
           <div class="fields">
-            <div class="photo-actions">
+            <div id="photo-actions" class="photo-actions">
               <button id="take-photo" type="button" class="button camera-button">Tag billede</button>
               <button id="pick-photo" type="button" class="button">Vælg billeder</button>
               <input id="camera-file" type="file" accept="image/*" capture="environment" hidden>
               <input id="photo-file" type="file" accept="image/*" multiple hidden>
             </div>
-            <p class="help">Vælg Tegn under billedet for at markere en placering. Originalen bevares.</p>
+            <p id="photo-help" class="help">Vælg Tegn under billedet for at markere en placering. Originalen bevares.</p>
             <p id="photo-status" role="status" class="inline-status" hidden></p>
             <ul id="photos" class="photo-grid"></ul>
           </div>
         </section>
-        <div class="save-bar">
+        <div id="save-bar" class="save-bar">
           <p id="save-status" role="status" hidden></p>
           <p id="form-error" role="alert" hidden></p>
-          <button id="save" type="submit" class="button primary">Gem registrering</button>
+          <div class="save-actions">
+            <button id="cancel-edit" type="button" class="button">Annullér</button>
+            <button id="save" type="submit" class="button primary">Gem registrering</button>
+          </div>
         </div>
       </form>
     </section>
@@ -213,10 +219,10 @@
   </dialog>
   <dialog id="leave-dialog" aria-labelledby="leave-title">
     <form method="dialog">
-      <h2 id="leave-title">Placeringen er ikke gemt</h2>
+      <h2 id="leave-title">Du har ugemte ændringer</h2>
       <div class="dialog-footer">
-        <button type="submit" value="leave" class="button danger-button">Forlad uden at gemme</button>
-        <button type="submit" value="stay" class="button primary" autofocus>Bliv på tagget</button>
+        <button type="submit" value="leave" class="button danger-button">Kassér ændringer</button>
+        <button type="submit" value="stay" class="button primary" autofocus>Fortsæt redigering</button>
       </div>
     </form>
   </dialog>
@@ -233,6 +239,7 @@
     <header class="draw-bar">
       <button id="draw-cancel" type="button" class="button">Annullér</button>
       <h2 id="draw-title">Tegn på foto</h2>
+      <button id="draw-original" type="button" class="button" hidden>Vis original</button>
       <button id="draw-apply" type="button" class="button primary" disabled>Anvend</button>
     </header>
     <div class="draw-actions">

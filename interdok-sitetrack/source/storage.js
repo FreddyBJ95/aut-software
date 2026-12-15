@@ -1,4 +1,4 @@
-import { validDrawing } from './drawing.js';
+import { validDrawing } from './drawing.js?v=7';
 
 const databaseName = 'interdok-sitetrack';
 const databaseVersion = 1;
@@ -230,20 +230,6 @@ function readRecord(value) {
   };
 }
 
-export async function saveRecord(surveyId, value) {
-  const id = surveyKey(surveyId);
-  const record = readRecord(value);
-  return transact(['surveys', 'records'], 'readwrite', (transaction, setResult, abort) => {
-    const request = transaction.objectStore('surveys').get(id);
-    request.onsuccess = () => {
-      if (!request.result) return abort('missing-survey');
-      if (!request.result.tags.some(tag => tag.key === record.tagKey)) return abort('missing-tag');
-      transaction.objectStore('records').put({ ...record, surveyId: id });
-      setResult(record);
-    };
-  });
-}
-
 export async function renameSurvey(surveyId, name) {
   const id = surveyKey(surveyId);
   name = readText(name, 120, 'invalid-survey', true);
@@ -271,25 +257,55 @@ export function replaceTag(survey, oldKey, value) {
   return { survey: { ...survey, tags }, tag };
 }
 
-export async function editSurveyTag(surveyId, oldKey, value) {
+export const fieldNames = ['floor', 'column', 'nearby', 'location'];
+
+export function hasLocation(record) {
+  return Boolean(record && (fieldNames.some(name => record[name]) || record.photos.length));
+}
+
+export function registrationMode(record, editRequested = false) {
+  if (!hasLocation(record)) return 'new';
+  return editRequested ? 'edit' : 'view';
+}
+
+export function sameTag(left, right) {
+  return left.kind === right.kind && left.tag === right.tag && left.description === right.description;
+}
+
+// The tag and the registration share a key. Never move one without the other.
+export function prepareRegistration(survey, previous, record, {original, tag, updatedAt}) {
+  const current = survey.tags.find(item => item.key === record.tagKey);
+  if (!current || !sameTag(current, original) || previous?.updatedAt !== updatedAt) {
+    throw new SiteTrackError('stale-record');
+  }
+  const result = sameTag(current, tag) ? {survey, tag: current} : replaceTag(survey, current.key, tag);
+  return { ...result, record: { ...record, tagKey: result.tag.key } };
+}
+
+export async function saveRecord(surveyId, value, edit) {
   const id = surveyKey(surveyId);
+  const record = readRecord(value);
   return transact(['surveys', 'records'], 'readwrite', (transaction, setResult, abort) => {
-    const store = transaction.objectStore('surveys');
-    const request = store.get(id);
+    const surveys = transaction.objectStore('surveys');
+    const records = transaction.objectStore('records');
+    const request = surveys.get(id);
     request.onsuccess = () => {
       if (!request.result) return abort('missing-survey');
-      let result;
-      try { result = replaceTag(request.result, oldKey, value); }
-      catch (error) { return abort(error.code); }
-      store.put(result.survey);
-      setResult(result);
-      if (result.tag.key === oldKey) return;
-      const records = transaction.objectStore('records');
-      const previous = records.get([id, oldKey]);
+      const oldKey = [id, record.tagKey];
+      const previous = records.get(oldKey);
       previous.onsuccess = () => {
-        if (!previous.result) return;
-        records.add({ ...previous.result, tagKey: result.tag.key });
-        records.delete([id, oldKey]);
+        let result;
+        try { result = prepareRegistration(request.result, previous.result, record, edit); }
+        catch (error) { return abort(error.code); }
+        if (result.survey !== request.result) surveys.put(result.survey);
+        const saved = { ...result.record, surveyId: id };
+        if (saved.tagKey !== record.tagKey) {
+          records.add(saved);
+          records.delete(oldKey);
+        } else {
+          records.put(saved);
+        }
+        setResult(result);
       };
     };
   });
