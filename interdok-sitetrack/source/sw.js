@@ -1,6 +1,6 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `interdok-sitetrack:${scope.pathname}:`;
-const cacheName = `${cachePrefix}17`;
+const cacheName = `${cachePrefix}18`;
 const indexPage = new URL('index.html', scope);
 const appShell = new URL('./?v=12', scope).href;
 const assets = new Set([

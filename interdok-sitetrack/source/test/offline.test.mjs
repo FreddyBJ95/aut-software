@@ -6,6 +6,11 @@ import { runInNewContext } from 'node:vm';
 test('the GitHub Pages manifest has a stable app identity distinct from the origin', async () => {
   const manifest = JSON.parse(await readFile(new URL('../app.webmanifest', import.meta.url), 'utf8'));
   assert.equal(new URL(manifest.id, 'https://example.test/').pathname, '/aut-software/interdok-sitetrack');
+  const nb = JSON.parse(await readFile(new URL('../app.nb.webmanifest', import.meta.url), 'utf8'));
+  assert.equal(nb.lang, 'nb');
+  assert.equal(nb.id, manifest.id);
+  assert.equal(nb.start_url, manifest.start_url);
+  assert.equal(nb.scope, manifest.scope);
 });
 
 test('the installed worker serves the canonical document and rejects uncached or non-app requests', async () => {
@@ -32,6 +37,14 @@ test('the installed worker serves the canonical document and rejects uncached or
   let precache;
   listeners.get('install')({waitUntil: task => { precache = task; }});
   await precache;
+  // Pages uploads the repository as-is. An asset in dist/ alone would make
+  // cache.addAll reject the entire install, including the previous app's update.
+  for (const href of cached) {
+    assert(href.startsWith(scope));
+    const path = new URL(href).pathname.slice(new URL(scope).pathname.length) || 'index.html';
+    const source = await readFile(new URL('../' + path, import.meta.url));
+    assert(source.byteLength > 0, 'Missing file in GitHub Pages source: ' + path);
+  }
   assert.equal(cached.size, 25);
   assert(cached.has(scope + '?v=12'));
   const page = await readFile(new URL('../index.html', import.meta.url), 'utf8');
