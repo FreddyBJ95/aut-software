@@ -9,15 +9,15 @@
   <meta name="apple-mobile-web-app-title" content="SiteTrack">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
   <title>InterDok SiteTrack</title>
-  <link rel="manifest" href="./app.webmanifest?v=5">
+  <link rel="manifest" href="./app.webmanifest?v=6">
   <link rel="icon" href="./icons/sitetrack-192-v2.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="./icons/sitetrack-apple-v2.png" sizes="180x180">
   <link rel="preload" href="./icons/bechgate-mark.png" as="image" media="(prefers-reduced-motion: no-preference)">
   <link rel="preload" href="./startup-sitetrack.webp" as="image" media="(prefers-reduced-motion: no-preference)">
-  <link rel="stylesheet" href="./styles.css?v=5">
+  <link rel="stylesheet" href="./styles.css?v=6">
   <link rel="stylesheet" href="./startup.css">
   <script src="./startup.js" defer></script>
-  <script type="module" src="./app.js?v=5"></script>
+  <script type="module" src="./app.js?v=6"></script>
 </head>
 <body>
   <header class="app-header">
@@ -158,7 +158,7 @@
               <input id="camera-file" type="file" accept="image/*" capture="environment" hidden>
               <input id="photo-file" type="file" accept="image/*" multiple hidden>
             </div>
-            <p class="help">Tag gerne et nærbillede af enheden og et billede af området.</p>
+            <p class="help">Vælg Tegn under billedet for at markere en placering. Originalen bevares.</p>
             <p id="photo-status" role="status" class="inline-status" hidden></p>
             <ul id="photos" class="photo-grid"></ul>
           </div>
@@ -221,9 +221,59 @@
     </form>
   </dialog>
   <dialog id="photo-dialog" class="photo-dialog" aria-label="Billede af placering">
-    <form method="dialog"><button class="button" type="submit">Luk</button></form>
-    <img id="large-photo" alt="Billede af placering">
+    <div class="image-actions">
+      <button class="button" id="large-close" type="button">Luk</button>
+      <button class="button" id="large-original" type="button" hidden>Vis original</button>
+      <button class="button primary" id="large-draw" type="button">Tegn</button>
+    </div>
+    <div id="large-frame"></div>
     <p id="large-caption" hidden></p>
+  </dialog>
+  <dialog id="drawing-dialog" aria-labelledby="draw-title">
+    <header class="draw-bar">
+      <button id="draw-cancel" type="button" class="button">Annullér</button>
+      <h2 id="draw-title">Tegn på foto</h2>
+      <button id="draw-apply" type="button" class="button primary" disabled>Anvend</button>
+    </header>
+    <div class="draw-actions">
+      <div role="group" aria-label="Ændringer">
+        <button id="draw-undo" aria-label="Fortryd" title="Fortryd" type="button"><svg viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M4 10h10a6 6 0 0 1 6 6v3"/></svg></button>
+        <button id="draw-redo" aria-label="Gentag" title="Gentag" type="button"><svg viewBox="0 0 24 24"><path d="m15 4 6 6-6 6m5-6H10a6 6 0 0 0-6 6v3"/></svg></button>
+        <button id="draw-clear" aria-label="Ryd tegning" title="Ryd tegning" type="button">Ryd</button>
+      </div>
+      <div role="group" aria-label="Forstørrelse">
+        <button id="draw-minus" type="button" aria-label="Zoom ud"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        <button id="draw-zoom" type="button" title="Nulstil zoom" aria-label="Nulstil zoom">100 %</button>
+        <button id="draw-plus" type="button" aria-label="Zoom ind"><svg viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></svg></button>
+      </div>
+    </div>
+    <div id="draw-stage" role="group" aria-label="Tegn på billedet. Brug to fingre til at zoome og flytte billedet.">
+      <div id="draw-sheet"></div>
+      <p id="draw-hint" role="status" hidden></p>
+    </div>
+    <div class="draw-tools">
+      <div class="draw-modes" role="group" aria-label="Tegneværktøj">
+        <button type="button" data-tool="pen"><svg viewBox="0 0 24 24"><path d="m4 15 12-12 5 5L9 20l-6 1zM13 6l5 5M4 15l5 5"/></svg>Pen</button>
+        <button type="button" data-tool="arrow"><svg viewBox="0 0 24 24"><path d="M4 20 20 4M8 4h12v12"/></svg>Pil</button>
+        <button type="button" data-tool="ellipse"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>Cirkel</button>
+        <button type="button" data-tool="box"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16"/></svg>Firkant</button>
+        <button type="button" data-tool="pan" id="draw-pan" title="Flyt et forstørret billede"><svg viewBox="0 0 24 24"><path d="M2 12h20M12 2v20M9 5l3-3 3 3m-6 14 3 3 3-3M5 9l-3 3 3 3m14-6 3 3-3 3"/></svg>Flyt</button>
+      </div>
+      <div class="draw-ink">
+        <div role="group" aria-label="Farve">
+          <button type="button" data-color="red" aria-label="Rød"></button>
+          <button type="button" data-color="yellow" aria-label="Gul"></button>
+          <button type="button" data-color="mint" aria-label="Turkis"></button>
+          <button type="button" data-color="white" aria-label="Hvid"></button>
+          <button type="button" data-color="black" aria-label="Sort"></button>
+        </div>
+        <select id="draw-width" aria-label="Stregtykkelse">
+          <option value="4">Tynd</option>
+          <option value="9" selected>Normal</option>
+          <option value="16">Tyk</option>
+        </select>
+      </div>
+    </div>
   </dialog>
 </body>
 </html>

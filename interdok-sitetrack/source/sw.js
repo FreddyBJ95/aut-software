@@ -1,17 +1,18 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `interdok-sitetrack:${scope.pathname}:`;
-const cacheName = `${cachePrefix}10`;
+const cacheName = `${cachePrefix}11`;
 const indexPage = new URL('index.html', scope);
-const appShell = new URL('./?v=5', scope).href;
+const appShell = new URL('./?v=6', scope).href;
 const assets = new Set([
   appShell,
-  'styles.css?v=5',
-  'app.js?v=5',
-  'storage.js?v=5',
+  'styles.css?v=6',
+  'app.js?v=6',
+  'storage.js?v=6',
   'startup.css',
   'startup.js',
+  'drawing.js',
   'startup-sitetrack.webp',
-  'app.webmanifest?v=5',
+  'app.webmanifest?v=6',
   'icons/bechgate-mark.png',
   'icons/sitetrack-192-v2.png',
   'icons/sitetrack-512-v2.png',

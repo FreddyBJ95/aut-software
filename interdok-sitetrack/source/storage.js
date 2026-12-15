@@ -1,3 +1,5 @@
+import { validDrawing } from './drawing.js';
+
 const databaseName = 'interdok-sitetrack';
 const databaseVersion = 1;
 const maxTags = 15000;
@@ -201,14 +203,16 @@ function readPhotos(values) {
   if (values.length > MAX_PHOTOS_PER_TAG) throw new SiteTrackError('too-many-photos');
   const ids = new Set();
   return values.map(value => {
-    const { id: rawId, blob, caption = '' } = readObject(value, code);
+    const { id: rawId, blob, caption = '', marks = [] } = readObject(value, code);
     const id = readText(rawId, 120, code, true);
-    if (ids.has(id) || !(blob instanceof Blob) || !photoTypes.has(blob.type) ||
+    if (!validDrawing(marks) || ids.has(id) || !(blob instanceof Blob) || !photoTypes.has(blob.type) ||
       !blob.size || blob.size > MAX_PHOTO_BYTES) {
       throw new SiteTrackError(code);
     }
     ids.add(id);
-    return { id, blob, caption: readText(caption, 250, code) };
+    const photo = { id, blob, caption: readText(caption, 250, code) };
+    if (marks.length) photo.marks = marks.map(({tool, color, width, points}) => ({tool, color, width, points: points.slice()}));
+    return photo;
   });
 }
 
@@ -305,9 +309,9 @@ export function makeBackup(survey, records) {
     records: Array.from(records, record => ({
       tagKey: record.tagKey, column: record.column, floor: record.floor,
       nearby: record.nearby, location: record.location, updatedAt: record.updatedAt,
-      photos: record.photos.map(({ id, caption, blob }) => {
+      photos: record.photos.map(({ id, caption, blob, marks }) => {
         parts.push(blob);
-        return { id, caption, type: blob.type, size: blob.size };
+        return { id, caption, type: blob.type, size: blob.size, marks };
       })
     }))
   };
@@ -339,13 +343,13 @@ export async function readBackup(file) {
       if (!unused.delete(row.tagKey) || !Array.isArray(row.photos) || row.photos.length > MAX_PHOTOS_PER_TAG) {
         throw new SiteTrackError(backupError);
       }
-      const photos = row.photos.map(({id, caption, type, size}) => {
+      const photos = row.photos.map(({id, caption, type, size, marks}) => {
         if (!photoTypes.has(type) || !Number.isInteger(size) || size <= 0 || size > MAX_PHOTO_BYTES || offset + size > file.size) {
           throw new SiteTrackError(backupError);
         }
         const blob = file.slice(offset, offset + size, type);
         offset += size;
-        return { id, caption, blob };
+        return { id, caption, blob, marks };
       });
       const record = readRecord({ ...row, photos });
       record.updatedAt = readDate(row.updatedAt);

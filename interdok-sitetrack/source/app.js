@@ -1,12 +1,14 @@
+import { createDrawingEditor, markedImage } from './drawing.js';
 import {
   addSurveyTag, createSurvey, listSurveys, loadRecords, MAX_IMPORT_BYTES, MAX_PHOTOS_PER_TAG,
   parseTagExport, saveRecord, SiteTrackError, editSurveyTag, renameSurvey, makeBackup, readBackup
-} from './storage.js?v=5';
+} from './storage.js?v=6';
 
 const $ = id => document.getElementById(id);
 const fieldNames = ['floor', 'column', 'nearby', 'location'];
 const pageSize = 120;
 const dateFormat = new Intl.DateTimeFormat('da', { dateStyle: 'medium' });
+const drawing = createDrawingEditor();
 const form = $('record-form');
 const newTagForm = $('new-tag-form');
 const newTagDialog = $('new-tag-dialog');
@@ -260,6 +262,7 @@ function updateControls() {
   $('pick-photo').disabled = busy || full;
   $('back-round').disabled = $('edit-tag').disabled = busy;
   $('save').disabled = busy;
+  for (const button of $('photos').querySelectorAll('button')) button.disabled = busy;
   $('save').textContent = saving ? 'Gemmer…' : 'Gem registrering';
   form.setAttribute('aria-busy', String(busy));
   updateSaveStatus();
@@ -285,11 +288,41 @@ function renderPhotos() {
     img.src = src;
     img.alt = '';
     img.decoding = 'async';
-    thumb.append(img);
+    thumb.append(markedImage(img, photo.marks));
+    const draw = element('button', 'button photo-draw', photo.marks?.length ? 'Ret tegning' : 'Tegn');
+    draw.type = 'button';
+    draw.setAttribute('aria-label', draw.textContent + ' på billede ' + number);
+    function editPhoto() {
+      if (saving || readingPhotos) return;
+      drawing.open(src, number, photo.marks, marks => {
+        if (marks.length) photo.marks = marks;
+        else delete photo.marks;
+        dirty = true;
+        renderPhotos();
+        message('photo-status', 'Tryk på Gem registrering for at gemme ændringerne.');
+        $('photos').children[index].querySelector('.photo-draw').focus({ preventScroll: true });
+      });
+    }
+    draw.addEventListener('click', editPhoto);
     thumb.addEventListener('click', () => {
-      $('large-photo').src = src;
-      $('large-photo').alt = 'Billede ' + number + ' af placering';
+      const image = element('img');
+      image.src = src;
+      image.alt = 'Billede ' + number + ' af placering';
+      const frame = markedImage(image, photo.marks);
+      $('large-frame').replaceChildren(frame);
       message('large-caption', photo.caption);
+      const toggle = $('large-original');
+      toggle.hidden = !photo.marks?.length;
+      toggle.textContent = 'Vis original';
+      toggle.onclick = () => {
+        const hidden = frame.classList.toggle('original');
+        toggle.textContent = hidden ? 'Vis tegning' : 'Vis original';
+      };
+      $('large-draw').textContent = draw.textContent;
+      $('large-draw').onclick = () => {
+        $('photo-dialog').close();
+        editPhoto();
+      };
       $('photo-dialog').showModal();
     });
     const label = element('label', '', 'Billedtekst');
@@ -310,7 +343,9 @@ function renderPhotos() {
       renderPhotos();
       $('pick-photo').focus();
     });
-    item.append(thumb, label, remove);
+    const actions = element('div', 'image-actions');
+    actions.append(draw, remove);
+    item.append(thumb, actions, label);
     return item;
   }));
   updateControls();
@@ -569,7 +604,8 @@ window.addEventListener('popstate', () => {
   historyGuard = true;
   const dialog = document.querySelector('dialog[open]');
   if (dialog) {
-    if (!creating && !addingTag) dialog.close('stay');
+    if (dialog.id === 'drawing-dialog') drawing.requestClose();
+    else if (!creating && !addingTag) dialog.close('stay');
   } else if (view !== 'home') navigate('round');
 });
 $('photos-shortcut').addEventListener('click', () => {
@@ -582,7 +618,11 @@ $('leave-dialog').addEventListener('close', event => {
     navigate(nextView);
   }
 });
-$('photo-dialog').addEventListener('close', () => $('large-photo').removeAttribute('src'));
+$('large-close').addEventListener('click', () => $('photo-dialog').close());
+$('photo-dialog').addEventListener('close', () => {
+  $('large-frame').replaceChildren();
+  $('large-draw').onclick = $('large-original').onclick = null;
+});
 $('tag-search').addEventListener('input', () => { visibleLimit = pageSize; renderTagList(); });
 $('unlocated').addEventListener('change', () => { visibleLimit = pageSize; renderTagList(); });
 $('reset-filters').addEventListener('click', () => {
@@ -648,7 +688,7 @@ form.addEventListener('submit', async event => {
   }
 });
 window.addEventListener('beforeunload', event => {
-  if (view !== 'tag' || (!dirty && !saving && !readingPhotos)) return;
+  if (view !== 'tag' || (!dirty && !saving && !readingPhotos && !drawing.changed)) return;
   event.preventDefault();
   event.returnValue = true;
 });
@@ -773,7 +813,7 @@ function renderReport() {
           img.loading = 'lazy';
           img.src = URL.createObjectURL(photo.blob);
           reportUrls.push(img.src);
-          figure.append(img);
+          figure.append(markedImage(img, photo.marks));
           if (photo.caption) figure.append(element('figcaption', '', photo.caption));
           gallery.append(figure);
         }
