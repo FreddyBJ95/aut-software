@@ -14,11 +14,11 @@
   <link rel="apple-touch-icon" href="./icons/sitetrack-apple-v2.png" sizes="180x180">
   <link rel="preload" href="./icons/bechgate-mark.png" as="image" media="(prefers-reduced-motion: no-preference)">
   <link rel="preload" href="./startup-sitetrack.webp" as="image" media="(prefers-reduced-motion: no-preference)">
-  <link rel="stylesheet" href="./styles.css?v=15">
+  <link rel="stylesheet" href="./styles.css?v=16">
   <link rel="stylesheet" href="./report.css?v=13">
   <link rel="stylesheet" href="./startup.css">
   <script src="./startup.js" defer></script>
-  <script type="module" src="./app.js?v=15"></script>
+  <script type="module" src="./app.js?v=16"></script>
 </head>
 <body>
   <header class="app-header">
@@ -37,7 +37,7 @@
           </select></label>
           <label>Tema<select id="theme"><option value="system">Følg system</option><option value="light">Lyst</option><option value="dark">Mørkt</option></select></label>
           <div class="update-tools">
-            <div class="version-row"><strong id="app-version">SiteTrack v15</strong><span id="app-source"></span></div>
+            <div class="version-row"><strong id="app-version">SiteTrack v16</strong><span id="app-source"></span></div>
             <button id="check-update" type="button" class="button">Søg efter opdatering</button>
             <button id="apply-update" type="button" class="button" hidden>Genindlæs</button>
             <p id="update-status" role="status" hidden></p>
@@ -68,6 +68,9 @@
     <section id="home" aria-labelledby="home-title">
       <div class="page-heading">
         <h1 id="home-title" tabindex="-1">Rundgange</h1>
+        <button type="button" id="wifi-home" class="button wifi-launch" aria-haspopup="dialog" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8.5 16q3.5-3 7 0M12 20v-1"/></svg>Wi-Fi
+        </button>
         <div class="heading-actions" id="home-actions">
           <button id="receive" type="button" class="button" disabled>Modtag</button>
           <button id="import" type="button" class="button" disabled>Importér tagliste</button>
@@ -99,12 +102,15 @@
         </section>
       </div>
       <ul id="rounds" class="panel row-list" hidden></ul>
-      <p class="device-note">Rundgange gemmes på denne enhed. Vælg Del i taglisten for at sende en kopi til en anden telefon.</p>
+      <p class="device-note">Rundgange gemmes på denne enhed. Brug Wi-Fi til direkte overførsel eller Del i taglisten for at gemme en krypteret fil.</p>
     </section>
     <section id="round" aria-labelledby="round-title" hidden>
       <div class="panel round-header">
         <div class="round-heading">
           <h1 id="round-title" tabindex="-1"></h1>
+          <button type="button" id="wifi-round" class="button wifi-launch" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8.5 16q3.5-3 7 0M12 20v-1"/></svg>Wi-Fi
+          </button>
           <div class="heading-actions">
             <button id="share-round" type="button" class="button">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 11 7-5m-7 7 7 5"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/></svg>Del
@@ -240,6 +246,61 @@
     <header><h2 id="team-title" tabindex="-1">Saml projekt</h2><button id="team-close" type="button" class="button">Luk</button></header>
     <p class="inline-status" id="team-message" role="status" hidden></p>
     <div id="team-body"></div>
+  </dialog>
+  <dialog id="wifi-dialog" class="transfer" aria-labelledby="wifi-title">
+    <header>
+      <h2 id="wifi-title">Lokal synkronisering</h2>
+      <button type="button" id="wifi-close" class="button">Luk</button>
+    </header>
+    <div id="wifi-roles" class="wifi-panel">
+      <p>Forbind begge telefoner til samme Wi-Fi. I kan overføre én rundgang ad gangen uden internet.</p>
+      <button type="button" class="button wifi-role" id="wifi-master">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M7 12h10m-5-5v10"/></svg>
+        <strong>Master</strong><span>Start en session, og vælg, hvem der sender.</span>
+      </button>
+      <button type="button" class="button wifi-role" id="wifi-participant">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M1 12h22"/></svg>
+        <strong>Deltager</strong><span>Scan masterens QR-kode, og vis din svarkode.</span>
+      </button>
+    </div>
+    <div id="wifi-step" hidden><strong id="wifi-role"></strong><span id="wifi-task"></span></div>
+    <div id="wifi-setup" class="wifi-panel" hidden>
+      <div id="wifi-direction" role="group" aria-label="Vælg retning">
+        <button type="button" id="wifi-send" class="button">Send</button>
+        <button type="button" id="wifi-receive" class="button">Modtag</button>
+      </div>
+      <label><span id="wifi-project-label"></span><select id="wifi-project"></select></label>
+      <p id="wifi-summary" class="help"></p>
+      <p class="wifi-note">Vis kun koden til din kollega. Hold begge skærme åbne under overførslen.</p>
+      <button type="button" id="wifi-start" class="button primary"></button>
+    </div>
+    <div id="wifi-code" class="wifi-panel" hidden>
+      <canvas id="wifi-qr" role="img" aria-label="QR-kode til lokal forbindelse"></canvas>
+      <p id="wifi-instructions"></p>
+      <button type="button" id="wifi-scan-answer" class="button primary">Scan svarkode</button>
+    </div>
+    <div id="wifi-scanner" class="wifi-panel" hidden>
+      <video id="wifi-video" playsinline autoplay muted hidden></video>
+      <input type="file" accept="image/*" id="wifi-file" hidden>
+      <div class="transfer-actions">
+        <button type="button" id="wifi-camera" class="button">Start kamera</button>
+        <button type="button" id="wifi-picture" class="button">Vælg billede af QR-kode</button>
+      </div>
+      <button type="button" class="button" id="wifi-show-again">Vis min QR-kode igen</button>
+    </div>
+    <div id="wifi-progress" class="wifi-panel" hidden>
+      <strong id="wifi-progress-name"></strong>
+      <progress id="wifi-meter" aria-label="Overførsel" max="1"></progress>
+      <p id="wifi-count" class="help"></p>
+    </div>
+    <p id="wifi-status" role="status" class="inline-status" hidden></p>
+    <div id="wifi-finish" class="wifi-panel" hidden>
+      <div class="import-file-summary"><strong id="wifi-name"></strong><p id="wifi-info"></p></div>
+      <button id="wifi-save" type="button" class="button primary"></button>
+      <button id="wifi-next" type="button" class="button">Næste deltager</button>
+    </div>
+    <button id="wifi-reset" type="button" class="button" hidden>Start forfra</button>
+    <p id="wifi-backup" class="help">Alternativt kan afsenderen vælge Del i taglisten og modtageren vælge Modtag eller Saml.</p>
   </dialog>
   <dialog id="send-dialog" class="transfer" aria-labelledby="send-heading">
     <header><h2 id="send-heading">Del projekt</h2><button type="button" id="close-send" class="button">Luk</button></header>

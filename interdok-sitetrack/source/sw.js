@@ -1,14 +1,14 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `interdok-sitetrack:${scope.pathname}:`;
-const cacheName = `${cachePrefix}21`;
+const cacheName = `${cachePrefix}22`;
 const indexPage = new URL('index.html', scope);
-const appShell = new URL('./?v=15', scope).href;
+const appShell = new URL('./?v=16', scope).href;
 const assets = new Set([
   appShell,
-  'styles.css?v=15', 'report.css?v=13', 'report.js?v=13',
-  'app.js?v=15',
-  'storage.js?v=12', 'photos.js?v=12', 'combine.js?v=12', 'team.js?v=13',
-  'sharing.js?v=15', 'tag-qr.js', 'transfer.js', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt',
+  'styles.css?v=16', 'report.css?v=13', 'report.js?v=13',
+  'app.js?v=16',
+  'storage.js?v=12', 'photos.js?v=12', 'combine.js?v=12', 'team.js?v=16',
+  'sharing.js?v=16', 'wifi.js', 'wifi-link.js', 'wifi-transfer.js', 'qr-tools.js', 'tag-qr.js', 'transfer.js', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt',
   'startup.css',
   'startup.js',
   'drawing.js?v=12',

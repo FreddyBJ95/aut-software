@@ -15,7 +15,7 @@ const tally = project => {
     photos + (photos === 1 ? t(' billede') : t(' billeder'));
 };
 
-export function initTeam({element, message, errorText, drawing, sharing, getProject, activate}) {
+export function initTeam({element, message, errorText, drawing, sharing, wifi, getProject, activate}) {
   const dialog = $('team-dialog');
   const body = $('team-body');
   let job = 0, plan, selected, busy = false;
@@ -62,23 +62,33 @@ export function initTeam({element, message, errorText, drawing, sharing, getProj
     dialog.close();
     sharing.send();
   }
+  function shareOptions(next) {
+    function connect(send) {
+      dialog.close();
+      wifi.startMaster(send);
+    }
+    body.append(
+      p(t('Denne telefon er master. Vælg Wi-Fi → Deltager på den anden telefon.')),
+      action(next ? t('Wi-Fi · Næste deltager') : t('Modtag via Wi-Fi'),() => connect(false),'primary'),
+      action(t('Send via Wi-Fi'),() => connect(true)),
+      p(t('Via krypteret fil'),'help'),
+      action(next ? t('Åbn næste fil') : t('Åbn kollegaens fil'),receiveFile),
+      action(t('Del fælles version'),share));
+  }
   function finish(version) {
     page(t('Fælles version'));
     body.append(p(t('Version ') + version,'team-version'),
-      p(t('Den tidligere version ligger i Menu → Papirkurv.')),
-      p(t('Åbn næste fil, eller del den fælles version lokalt. På de andre telefoner åbner I filen, scanner koden og vælger “Brug modtaget version”.'),'help'),
-      action(t('Åbn næste fil'),receiveFile),
-      action(t('Del fælles version'),share,'primary'),
-      action(t('Færdig'),() => dialog.close()));
+      p(t('Den tidligere version ligger i Menu → Papirkurv.')));
+    shareOptions(true);
+    body.append(action(t('Færdig'),() => dialog.close()));
   }
   async function start() {
     const survey = getProject();
     const token = ++job;
     page(t('Saml projekt'));
-    body.append(p(survey.name,'team-version'),p(t('Vælg én telefon til at samle arbejdet. På de andre telefoner åbner I projektet og trykker på Del.')),
-      action(t('Åbn kollegaens fil'),receiveFile,'primary'),
-      p(t('Åbn én fil ad gangen, scan QR-koden og gennemgå forskellene. Del så den færdige version med hver kollega, og sammenlign versionskoden.'),'help'),
-      action(t('Del fælles version'),share));
+    body.append(p(survey.name,'team-version'),
+      p(t('Hent én rundgang ad gangen, og gennemgå forskellene. Send til sidst den fælles version til hver kollega.'),'help'));
+    shareOptions(false);
     try {
       const {active} = await listSurveys();
       if (token !== job || !dialog.open) return;

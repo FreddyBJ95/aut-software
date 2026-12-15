@@ -593,6 +593,34 @@ body:has(#drawing-dialog[open]) { overflow:hidden; overscroll-behavior:none; }
 @media print { .transfer[open] { display:none !important; } }
 
 .transfer #receive-key { min-width:0; }
+.wifi-launch { color:var(--accent); background:var(--selected); border-color:var(--accent); margin-left:4px; }
+.wifi-launch svg, .wifi-role svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
+#wifi-dialog, .wifi-panel { grid-template-columns:minmax(0,1fr); }
+.wifi-panel { display:grid; gap:12px; }
+#wifi-dialog .help, #wifi-status { margin:0; }
+#wifi-status { font-size:.9rem; }
+.wifi-role { display:grid; grid-template-columns:32px 1fr; gap:3px 10px; align-items:center; text-align:left; padding:14px 12px; }
+.wifi-role svg { grid-row:1/3; width:26px; height:26px; stroke-width:1.5; color:var(--accent); }
+.wifi-role strong { color:var(--accent); font-size:1rem; }
+.wifi-role span { color:var(--muted); font-weight:400; line-height:1.35; }
+#wifi-step { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; }
+#wifi-step strong { color:var(--accent); }
+#wifi-step span { font-size:.875rem; color:var(--muted); }
+#wifi-direction { display:grid; grid-template-columns:1fr 1fr; }
+#wifi-direction [aria-pressed=true] { color:var(--accent); background:var(--selected); border-color:var(--accent); box-shadow:inset 0 -3px var(--accent); }
+#wifi-project { width:100%; min-width:0; height:46px; text-overflow:ellipsis; }
+#wifi-backup { padding-top:10px; border-top:1px solid var(--line); }
+.wifi-note { font-size:.875rem; border-left:3px solid var(--accent); padding:8px 10px; background:var(--soft); }
+#wifi-qr, #wifi-video { display:block; width:min(100%,340px,45vh); width:min(100%,340px,45dvh); aspect-ratio:1; height:auto; margin:auto; }
+#wifi-qr { image-rendering:pixelated; background:white; }
+#wifi-video { object-fit:cover; background:#111; }
+#wifi-meter { height:8px; }
+#wifi-count { font-variant-numeric:tabular-nums; }
+@media (max-width:520px) {
+  #home-actions:not(:empty), .round-heading .heading-actions { flex-basis:100%; }
+  #home-actions:not(:empty) .button, .round-heading .heading-actions .button { flex:1 1 auto; }
+  #round-title { flex:1; min-width:0; }
+}
 
 #trash-project svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; }
 #trash-dialog[open], #trash-browse, #trash-confirm { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }

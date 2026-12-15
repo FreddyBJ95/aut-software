@@ -1,9 +1,10 @@
 import { buildReport } from './report.js?v=13';
 import { t, initLanguage, dateFormatter, translateStatus } from './i18n.js?v=12';
 import { checkPictures, displayPhoto } from './photos.js?v=12';
-import { initTeam } from './team.js?v=13';
+import { initTeam } from './team.js?v=16';
 import { describeProject } from './combine.js?v=12';
-import { initSharing } from './sharing.js?v=15';
+import { initWifi } from './wifi.js';
+import { initSharing } from './sharing.js?v=16';
 import { createDrawingEditor, markedImage } from './drawing.js?v=12';
 import {
   fieldNames, hasLocation, registrationMode, sameTag,
@@ -229,7 +230,7 @@ function confirmTrash(item) {
   $('trash-cancel').focus({preventScroll:true});
 }
 
-function readyForTrash() {
+function readyForProjectAction() {
   $('menu').open = false;
   if (trashBusy) return false;
   if (!dirty && !saving && !readingPhotos && !addingTag && !creating && !preparingImport && !reportBusy) return true;
@@ -245,7 +246,7 @@ function lockTrash(busy) {
 }
 
 async function openTrash() {
-  if (!readyForTrash()) return;
+  if (!readyForProjectAction()) return;
   roundRequest++;
   message('notice');
   if (!trashDialog.open) {
@@ -269,7 +270,7 @@ async function openTrash() {
 }
 
 async function commitTrash(item, action) {
-  if (!readyForTrash()) return;
+  if (!readyForProjectAction()) return;
   if (action === 'trash' && (survey?.id !== item.id || view === 'home')) return;
   if (action === 'purge' && !$('purge-consent').checked) return;
   lockTrash(true);
@@ -295,7 +296,7 @@ async function commitTrash(item, action) {
 }
 
 $('trash-project').addEventListener('click', () => {
-  if (readyForTrash() && survey && view !== 'home') confirmTrash(survey);
+  if (readyForProjectAction() && survey && view !== 'home') confirmTrash(survey);
 });
 $('open-trash').addEventListener('click', openTrash);
 $('close-trash').addEventListener('click', () => trashDialog.close());
@@ -981,7 +982,7 @@ async function startApp() {
   }
   try {
     setSurveyLists(await listSurveys());
-    $('open-trash').disabled = false;
+    $('wifi-home').disabled = $('open-trash').disabled = false;
     message('notice');
     $('receive').disabled = $('restore').disabled = $('import').disabled = $('tag-file').disabled = false;
     $('new-round')?.removeAttribute('disabled');
@@ -1123,25 +1124,31 @@ async function activateProject(item) {
   if (survey?.id !== item.id) throw new SiteTrackError('missing-survey');
 }
 
+async function receiveProjectCopy(backup, targetId) {
+  const lists = await listSurveys();
+  const matches = lists.active.filter(item => targetId ? item.id === targetId : projectIdentity(item) === projectIdentity(backup));
+  if (matches.length) return () => team.review(backup,matches);
+  if (targetId) throw new SiteTrackError('stale-survey');
+  const {version} = await describeProject(backup);
+  const item = await createSurvey(backup.name,backup.tags,backup,version);
+  return async () => {
+    try { await activateProject(item); }
+    catch { return message('notice',t('Projektet er gemt. Åbn det under Rundgange.'),true); }
+    message('notice',t('Projektet er modtaget og gemt som en ny rundgang.'));
+    navigator.storage?.persist?.().catch(() => {});
+  };
+}
+
 const sharing = initSharing(
   () => (view === 'round' || view === 'report') && !reportBusy && !preparingImport ? {survey, records} : null,
-  async (backup,targetId) => {
-    const lists = await listSurveys();
-    const matches = lists.active.filter(item => targetId ? item.id === targetId : projectIdentity(item) === projectIdentity(backup));
-    if (matches.length) return () => team.review(backup,matches);
-    if (targetId) throw new SiteTrackError('stale-survey');
-    const {version} = await describeProject(backup);
-    const item = await createSurvey(backup.name,backup.tags,backup,version);
-    return async () => {
-      try { await activateProject(item); }
-      catch { return message('notice',t('Projektet er gemt. Åbn det under Rundgange.'),true); }
-      message('notice',t('Projektet er modtaget og gemt som en ny rundgang.'));
-      navigator.storage?.persist?.().catch(() => {});
-    };
-  },
+  receiveProjectCopy,
   tags => openRoundDialog(tags)
 );
-const team = initTeam({element, message, errorText, drawing, sharing, getProject:() => survey, activate:activateProject});
+const wifi = initWifi({
+  getRounds: () => surveys, getCurrent: () => survey, canStart: readyForProjectAction,
+  receive: receiveProjectCopy, tagTotal, errorText
+});
+const team = initTeam({element, message, errorText, drawing, sharing, wifi, getProject:() => survey, activate:activateProject});
 startApp();
 
 function clearPrint() {

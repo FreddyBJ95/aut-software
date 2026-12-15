@@ -5,7 +5,7 @@ import {paginate,reportData} from '../report.js';
 import worker from '../worker/index.js';
 
 test('local sharing cannot contact the old relay or launch generic share targets', async () => {
-  const sources = await Promise.all(['app.js','sharing.js','transfer.js','team.js','report.js','sw.js','index.html'].map(
+  const sources = await Promise.all(['app.js','sharing.js','qr-tools.js','wifi.js','wifi-link.js','wifi-transfer.js','transfer.js','team.js','report.js','sw.js','index.html'].map(
     path => readFile(new URL('../'+path,import.meta.url),'utf8')));
   assert.match(sources.at(-1), /connect-src 'none'/);
   assert.doesNotMatch(sources.join('\n'), /quick-share|sendQuick|receiveQuick|navigator\.share|\bfetch\(|sendBeacon|XMLHttpRequest|WebSocket/);

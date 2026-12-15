@@ -1,3 +1,4 @@
+import { paintCode, readQrPicture, qrScanner } from './qr-tools.js';
 import { t, language } from './i18n.js?v=12';
 import { checkPictures } from './photos.js?v=12';
 import { describeProject } from './combine.js?v=12';
@@ -22,18 +23,6 @@ function progress(side, action, valid) {
     if (next !== percent) status(side, action + ' ' + next + ' %');
     percent = next;
   };
-}
-
-function paintCode(canvas, matrix) {
-  const unit = 10;
-  canvas.width = canvas.height = matrix.length * unit;
-  const context = canvas.getContext('2d');
-  context.fillStyle = '#fff';
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = '#000';
-  matrix.forEach((row, y) => row.forEach((dark, x) => {
-    if (dark) context.fillRect(x * unit, y * unit, unit, unit);
-  }));
 }
 
 function initSender(getProject) {
@@ -140,14 +129,9 @@ function initReceiver(received, previewTags) {
   let selected;
   let storing = false;
   let session = 0;
-  let camera = 0;
-  let timer;
+  const scanner = qrScanner(video);
   function stopCamera() {
-    camera++;
-    clearTimeout(timer);
-    video.srcObject?.getTracks().forEach(track => track.stop());
-    video.srcObject = null;
-    video.hidden = true;
+    scanner.stop();
     scan.textContent = t('Scan QR-kode');
   }
   function busy(value) {
@@ -223,22 +207,9 @@ function initReceiver(received, previewTags) {
     const current = session;
     stopCamera();
     busy(true);
-    const image = new Image();
-    const url = URL.createObjectURL(file);
     try {
-      const { default: decode } = await import('./vendor/qr-decode.js');
-      if (file.size > 20 * 1024 * 1024) throw new Error('size');
-      image.src = url;
-      await image.decode();
+      const code = await readQrPicture(file);
       if (session !== current || !dialog.open) return;
-      const frame = document.createElement('canvas');
-      const scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight));
-      frame.width = Math.round(image.naturalWidth * scale);
-      frame.height = Math.round(image.naturalHeight * scale);
-      const ctx = frame.getContext('2d');
-      ctx.drawImage(image,0,0,frame.width,frame.height);
-      const code = decode(ctx.getImageData(0,0,frame.width,frame.height));
-      if (!code) throw new Error('no-code');
       busy(false);
       readTagFrame(code);
       if (frames.count < frames.total && $('receive-status').hidden) {
@@ -248,8 +219,6 @@ function initReceiver(received, previewTags) {
       if (current !== session || !dialog.open) return;
       busy(false);
       status('receive', t('Vælg et skarpt billede, hvor hele QR-koden er synlig.'),true);
-    } finally {
-      URL.revokeObjectURL(url);
     }
   }
   async function choose(file) {
@@ -331,56 +300,18 @@ function initReceiver(received, previewTags) {
       status('receive', '');
       return;
     }
-    const token = ++camera;
-    const active = () => token === camera && dialog.open && !document.hidden;
-    video.hidden = false;
     scan.textContent = t('Stop kamera');
     $('receive-manual').open = false;
     status('receive', t('Starter kamera…'));
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false, video: { facingMode: { ideal: 'environment' }, width: {ideal: 1280} }
-      });
-      if (!active()) {
-        stream.getTracks().forEach(track => track.stop());
-        return;
+    scanner.start({
+      fail: cameraFailed,
+      ready: () => status('receive', t('Hold hele QR-koden midt i billedet.')),
+      read(value) {
+        if (frames) return readTagFrame(value);
+        try { unlock(keyFromQr(value,selected.id)); }
+        catch { status('receive', t('Scan koden til fil ') + selected.id + '.',true); }
       }
-      video.srcObject = stream;
-      stream.getVideoTracks()[0].addEventListener('ended', () => { if (active()) cameraFailed(); });
-      await video.play();
-      const { default: decode } = await import('./vendor/qr-decode.js');
-      if (!active()) return;
-      const frame = document.createElement('canvas');
-      frame.width = frame.height = 640;
-      const ctx = frame.getContext('2d', { willReadFrequently: true });
-      status('receive', t('Hold hele QR-koden midt i billedet.'));
-      video.scrollIntoView({block:'center'});
-      function read() {
-        if (!active()) return;
-        const w = video.videoWidth, h = video.videoHeight;
-        const size = Math.min(w, h);
-        if (video.readyState >= 2 && size) {
-          let value;
-          try {
-            ctx.drawImage(video, (w - size) / 2, (h - size) / 2, size, size, 0, 0, 640, 640);
-            value = decode(ctx.getImageData(0, 0, 640, 640));
-          } catch { /* Wait for a readable frame. */ }
-          if (value && frames) {
-            readTagFrame(value);
-            if (!active()) return;
-          } else if (value) {
-            try {
-              unlock(keyFromQr(value,selected.id));
-              return;
-            } catch {
-              status('receive', t('Scan koden til fil ') + selected.id + '.',true);
-            }
-          }
-        }
-        timer = setTimeout(read, 220);
-      }
-      read();
-    } catch { if (active()) cameraFailed(); }
+    });
   }
   function begin(project) {
     targetId = project?.id;

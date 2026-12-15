@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { WifiLink, inspectOffer } from '../wifi-link.js';
+import encode from '../vendor/qr.js';
+
+const local = 'a=candidate:1 1 udp 2113937151 ' + crypto.randomUUID() + '.local 56000 typ host generation 0';
+
+function simulate(t, candidates = [local]) {
+  const peers = [];
+  class Peer extends EventTarget {
+    constructor(settings) {
+      super();
+      assert.deepEqual(settings, {iceServers:[]});
+      peers.push(this);
+      this.iceGatheringState = 'complete';
+    }
+    createDataChannel(label) {
+      this.channel = Object.assign(new EventTarget(), {
+        label, readyState:'connecting', close() { this.dispatchEvent(new Event('close')); }
+      });
+      return this.channel;
+    }
+    createOffer() { return {type:'offer'}; }
+    createAnswer() { return {type:'answer'}; }
+    setRemoteDescription(description) { this.remote = description; }
+    setLocalDescription({type}) {
+      const lines = [
+        ...candidates, 'a=ice-ufrag:ABCD', 'a=ice-pwd:' + crypto.randomUUID().replaceAll('-',''),
+        'a=fingerprint:sha-256 ' + Array(32).fill('AB').join(':'),
+        'a=setup:' + (type === 'offer' ? 'actpass' : 'active')
+      ];
+      this.localDescription = {type, sdp:lines.join('\r\n')};
+    }
+    close() { this.closed = true; }
+  }
+  globalThis.RTCPeerConnection = Peer;
+  t.after(() => { delete globalThis.RTCPeerConnection; });
+  return peers;
+}
+
+test('one QR each way exchanges only local UDP data channel parameters', async t => {
+  const peers = simulate(t, [local, local.replace('typ host','typ relay'),local.replace(' udp ',' tcp ')]);
+  const opened = [], errors = [];
+  const master = new WifiLink({onChannel:c => opened.push(c), onError:e => errors.push(e)});
+  const participant = new WifiLink({onChannel:c => opened.push(c), onError:e => errors.push(e)});
+  const offer = await master.offer('receive');
+  assert.deepEqual(await inspectOffer(offer), {direction:'receive'});
+  const {direction,code} = await participant.answer(offer);
+  assert.equal(direction, 'receive');
+  for (const text of [offer, code]) {
+    assert.ok(text.length < 300);
+    assert.ok(encode(text,'raw',{border:4,ecc:'medium'}).length < 90);
+  }
+  await master.accept(code);
+  for (const {remote} of peers) {
+    assert.match(remote.sdp, /m=application 9 UDP\/DTLS\/SCTP webrtc-datachannel/);
+    assert.equal(remote.sdp.match(/a=candidate:/g).length, 1);
+    assert.match(remote.sdp, /\.local 56000 typ host/);
+    assert.doesNotMatch(remote.sdp, /m=audio|m=video|typ relay| tcp /);
+  }
+  const outgoing = peers[0].channel;
+  assert.deepEqual(opened, []);
+  outgoing.dispatchEvent(new Event('open'));
+  const incoming = peers[1].createDataChannel(outgoing.label);
+  incoming.readyState = 'open';
+  peers[1].ondatachannel({channel:incoming});
+  incoming.dispatchEvent(new Event('open'));
+  assert.deepEqual(opened, [outgoing,incoming]);
+  assert.equal(incoming.binaryType, 'arraybuffer');
+  master.close();
+  participant.close();
+  assert.deepEqual(errors, []);
+});
+
+test('wrong session, changed direction and duplicate answers are rejected', async t => {
+  simulate(t);
+  const a = new WifiLink({}), b = new WifiLink({}), other = new WifiLink({});
+  const {code} = await b.answer(await a.offer('send'));
+  await other.offer('send');
+  await assert.rejects(other.accept(code), {code:'wrong-session'});
+  await assert.rejects(a.accept(code.replace('send','receive')), {code:'wrong-session'});
+  await a.accept(code);
+  await assert.rejects(a.accept(code), {code:'wrong-session'});
+  for (const link of [a,b,other]) link.close();
+});
+
+test('rejects public or malformed addresses, oversized offers and injected SDP before creating a peer', async t => {
+  const peers = simulate(t);
+  const link = new WifiLink({});
+  const code = await link.offer('send');
+  const other = new WifiLink({});
+  for (const address of ['example.org','192.0.2.1','127.0.0.1','::1','a.local\r\na=invalid','10.0.0.256']) {
+    const data = JSON.parse(code.slice(7));
+    data[6][0][0] = address;
+    await assert.rejects(other.answer('STW1:O:' + JSON.stringify(data)),{code:'invalid-code'});
+  }
+  for (const invalid of [null, 'STW1:A:', code + ' '.repeat(900), code.replace('ABCD','ABCD\\r\\na=extra')]) {
+    await assert.rejects(inspectOffer(invalid), {code:'invalid-code'});
+  }
+  assert.equal(peers.length,1);
+  link.close();
+  other.close();
+});
+
+test('no eligible candidates and pre-open disconnection fail cleanly', async t => {
+  const candidates = [];
+  const peers = simulate(t,candidates);
+  const link = new WifiLink({});
+  await assert.rejects(link.offer('send'), {code:'no-network'});
+  link.close();
+  candidates.push(local);
+  const errors = [];
+  const other = new WifiLink({onError:code => errors.push(code)});
+  await other.offer('receive');
+  peers.at(-1).channel.close();
+  other.close();
+  assert.equal(peers.at(-1).closed,true);
+  assert.deepEqual(errors,['connection']);
+});

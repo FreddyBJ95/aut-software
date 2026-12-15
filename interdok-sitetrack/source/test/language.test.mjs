@@ -32,7 +32,7 @@ test('Bokmål includes reports, editing, drawings, QR, merging and trash without
 
 test('each translated runtime literal has a catalogue entry and preserves surrounding spaces', async () => {
   let count = 0;
-  for (const file of ['app.js','report.js','sharing.js','drawing.js','team.js','photos.js']) {
+  for (const file of ['app.js','report.js','sharing.js','wifi.js','drawing.js','team.js','photos.js']) {
     const source = await readFile(new URL('../'+file,import.meta.url),'utf8');
     for (const [,text] of source.matchAll(/\bt\('([^']+)'\)/g)) {
       const local = t(text,'nb');
