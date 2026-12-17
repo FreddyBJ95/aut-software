@@ -1,5 +1,5 @@
-const CACHE='tagdok-v1-20261217-b';
-const paths=['./','./index.html','./manifest.webmanifest','./tagdok.css','./reports.css','./app.js','./reports.js','./excel.js','./store.js','./assets/zip.js','./assets/icons.js','./assets/pdf.min.mjs','./assets/pdf.worker.min.mjs','./assets/icon-192.png','./assets/icon-512.png','./assets/icon-mask.png'];
+const CACHE='tagdok-v1-20261217-c';
+const paths=['./','./index.html','./manifest.webmanifest','./tagdok.css','./reports.css','./app.js','./reports.js','./assets/pdf-lib.min.js','./pdf-export.js','./excel.js','./store.js','./assets/zip.js','./assets/icons.js','./assets/pdf.min.mjs','./assets/pdf.worker.min.mjs','./assets/icon-192.png','./assets/icon-512.png','./assets/icon-mask.png'];
 const urls=new Set(paths.map(p=>new URL(p,self.registration.scope).href));
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(CACHE);

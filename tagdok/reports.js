@@ -225,8 +225,12 @@
             ${state.compact?'':toggle('pictures','Bilder og bildetekst')}
             ${toggle('drawings','Tegningsreferanser')}
           </div>
-          ${button('print','Skriv ut / lagre PDF','printer',count?'':'disabled','tdr__primary')}
-          <p class="tdr__state" role="status" data-rp-state>Velg «Lagre som PDF» i utskriftsvinduet.</p>
+          <div class="tdr__exports">
+            ${button('pdf','Last ned PDF','file-text',count?'':'disabled','tdr__primary')}
+            ${button('excel','Last ned Excel','file-spreadsheet',count?'':'disabled')}
+          </div>
+          <p class="tdr__state" role="status" data-rp-state>Excel inneholder kolonne A–G for de valgte radene.</p>
+          ${button('print','Skriv ut','printer',count?'':'disabled')}
         </aside>
         <section class="tdr__stage" aria-label="Forhåndsvisning">
           <div class="tdr__bar">
@@ -274,6 +278,10 @@
       const t=event.target.closest('button[data-rp]');
       if (!t || t.disabled) return;
       const {rp:key,at}=t.dataset;
+      if (key==='pdf' || key==='excel') {
+        opts.exportRows(key,chosen,{compact:state.compact,pictures:!state.compact && state.pictures,drawings:state.drawings});
+        return;
+      }
       if (key==='print') { print(); return; }
       if (key==='register') { returnToRegister?.(); return; }
       if (key==='open') { openAsset?.(attachments[Number(at)]); return; }

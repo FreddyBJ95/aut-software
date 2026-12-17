@@ -39,6 +39,7 @@
       check(isRecord(r) && !byRow.has(key(r.id)) && Number.isSafeInteger(r.row) && r.row > 0 &&
         Array.isArray(r.fields) && r.fields.length === 7, 'Ugyldig eller gjentatt rad i prosjektet.');
       const row = {id:r.id, row:r.row, fields:r.fields.map(f => text(f))};
+      if (r.manual === true) row.manual = true;
       p.rows.push(row);
       byRow.set(row.id,row);
       cabinets.add(row.fields[0]);

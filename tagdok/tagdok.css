@@ -190,6 +190,9 @@ dialog::backdrop{background:#0a1b2e8c}
 .mod-body .grid td:first-child{width:25%}
 .mod-body .scroller{max-height:340px;border:1px solid var(--edge)}
 .double{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#newTagForm{display:grid;gap:15px;grid-template-columns:minmax(0,1fr)}
+#newTagForm .mod-actions{border-top:1px solid var(--edge);padding-top:15px}
+#newTagForm .mod-actions [data-do=close]{margin-right:auto}
 .callout{padding:12px 14px;background:#edf5ff;color:#1e4e77;border-left:3px solid #377cc0;font-size:.9rem;overflow-wrap:anywhere}
 .callout.warning{background:#fff3db;color:#854409;border-color:#d7971d}
 .callout:empty{display:none}
@@ -210,6 +213,7 @@ dialog::backdrop{background:#0a1b2e8c}
 #notice:empty{display:none}
 dialog[data-busy] .mod-actions,dialog[data-busy] .mod-head{pointer-events:none;opacity:.6}
 @media(max-width:1080px){
+#mast .tools .b[data-do=backup]{font-size:0;gap:0}
 .structure{display:grid;gap:12px}
 .structure ul{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:12px}
 #filters .inner{gap:10px;grid-template-columns:1fr 1fr 1.45fr auto auto}
@@ -250,7 +254,7 @@ dialog[data-busy] .mod-actions,dialog[data-busy] .mod-head{pointer-events:none;o
 #mast .project{max-width:calc(100% - 150px)}
 #mast .tools{gap:7px}
 body:not([data-view=home]) #mast .tools{width:100%}
-#mast .tools .b:not(.primary,.flat){font-size:.875rem;gap:6px}
+#mast .tools .b[data-do=import]{font-size:.875rem;gap:6px}
 #mast .tools .b.icon{margin-left:auto}
 #mast .tools .b.primary{flex:1}
 #nav .inner{gap:6px}
@@ -297,6 +301,14 @@ body:not([data-view=home]) #mast .tools{width:100%}
 .grid.records tr td[data-label]::before{display:block;content:attr(data-label);font-size:.75rem;color:var(--muted);font-weight:400}
 .records .limit{display:block}
 .scroller{max-height:380px}
+}
+@media(max-width:460px){
+#mast .tools .b[data-do=import]{font-size:0;gap:0}
+.exports{width:100%;gap:6px}
+.exports>.weak{width:100%}
+.exports .b{flex:auto;padding-inline:7px;gap:5px}
+#newTagForm .mod-actions .b{width:100%}
+#newTagForm .mod-actions [data-do=close]{order:1}
 }
 @media(pointer:coarse){.b,.tree .branch{min-height:44px}.tick{min-height:43px}}
 @media print{#notice,#busy,#modal{display:none!important}}

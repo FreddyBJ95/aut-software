@@ -54,6 +54,8 @@
 .tdr .tdr__warnmark {display:inline-flex;margin-left:5px;vertical-align:middle;color:#a7421c}
 .tdr .tdr__warnmark svg {width:14px;height:14px}
 .tdr .tdr__settings {display:grid;margin-bottom:3px}
+.tdr .tdr__exports {display:grid;gap:7px}
+.tdr .tdr__exports .tdr__btn {min-height:40px}
 .tdr .tdr__stage {background:#e6eeee;min-width:0;border-left:1px solid var(--rp-edge);padding:10px clamp(14px,2vw,35px) 20px;display:flex;flex-direction:column;align-items:center;gap:11px}
 .tdr .tdr__bar,.tdr .tdr__actions {display:flex;align-items:center;gap:10px;max-width:960px;width:100%;justify-content:space-between;flex-wrap:wrap}
 .tdr .tdr__actions {justify-content:flex-end}
