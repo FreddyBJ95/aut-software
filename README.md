@@ -11,6 +11,7 @@ Noter og små værktøjer til automatikteknikeruddannelsen i Norge. Repoet er by
 | [Instrumentværktøj](./instrumentvaerktoj/) | Pt100/Pt1000, signaler, niveau, tryk, afvigelse og Ohms lov | <https://freddybj95.github.io/aut-software/instrumentvaerktoj/> |
 | [TraceDok](./tracedok/) | Målejournal, pH-prøver, transmitterjustering og kunderapporter | <https://freddybj95.github.io/aut-software/tracedok/> |
 | [InterDok SiteTrack](./interdok-sitetrack/) | Placeringer og billeder af tags fra InterDok på anlægsrundgangen | <https://freddybj95.github.io/aut-software/interdok-sitetrack/source/> |
+| [TagDok](./tagdok/) | Søg efter skabs- og tagnumre i Excel, tilknyt billeder og tegninger, og lav fotorapporter | <https://freddybj95.github.io/aut-software/tagdok/> |
 
 ## Struktur
 
@@ -23,6 +24,11 @@ aut-software/
 │   ├── sw.js
 │   └── README.md
 ├── tracedok/
+│   ├── index.html
+│   ├── manifest.webmanifest
+│   ├── sw.js
+│   └── README.md
+├── tagdok/
 │   ├── index.html
 │   ├── manifest.webmanifest
 │   ├── sw.js

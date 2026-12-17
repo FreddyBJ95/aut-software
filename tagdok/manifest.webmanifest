@@ -1,0 +1,31 @@
+{
+  "name": "TagDok · BechGate",
+  "short_name": "TagDok",
+  "lang": "nb",
+  "description": "Tagregister med skapsøk, tegninger og fotorapporter",
+  "theme_color": "#10283f",
+  "background_color": "#f2f5f8",
+  "display": "standalone",
+  "start_url": "./",
+  "scope": "./",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-mask.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
