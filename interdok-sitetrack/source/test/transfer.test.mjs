@@ -1,9 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sealBackup, inspectTransfer, unsealBackup, keyFromQr } from '../transfer.js';
+import { inspectTransfer, unsealBackup } from '../transfer.js';
 import { makeBackup, readBackup } from '../storage.js';
-import encode from '../vendor/qr.js';
-import decode from '../vendor/qr-decode.js';
+
+// Build legacy files only in this test. There is no QR or file sender in the app.
+async function legacyFile(backup) {
+  const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(8)));
+  const rawKey = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw',rawKey,'AES-GCM',false,['encrypt']);
+  const header = ('SITETRACK1:' + nonce.toString('hex') + ':' + backup.size.toString(16).padStart(12,'0') + '\n').toUpperCase();
+  const blocks = [header];
+  for (let start = 0, index = 0; start < backup.size; start += 196592, index++) {
+    const iv = Buffer.alloc(12);
+    nonce.copy(iv);
+    iv.writeUInt32BE(index,8);
+    const plain = await backup.slice(start,start + 196592).arrayBuffer();
+    const block = await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:Buffer.from(header)},key,plain);
+    blocks.push(Buffer.from(block).toString('base64'));
+  }
+  return {file:new Blob(blocks),secret:Buffer.from(rawKey).toString('hex').toUpperCase()};
+}
 
 const date = '2026-12-15T11:30:00.000Z';
 const survey = {name:'Pumpehus Øst', createdAt:date, tags:[{kind:'input',tag:'TT-101',description:'Indløb'}]};
@@ -13,26 +29,10 @@ const photos = [{id:'one',blob,caption:'På rørbroen',marks}];
 const record = {tagKey:'input:tt-101',floor:'3',location:'Pumpe 14',updatedAt:date,photos};
 const backup = makeBackup(survey, [record]);
 
-test('a rendered transfer QR unlocks a multi-block project with tags, captions, photo bytes and editable marks', async () => {
-  const {file,qr,id,secret} = await sealBackup(backup);
-  assert.equal(file.type,'text/plain');
-  assert.equal(file.name,'SiteTrack-' + id + '.txt');
-  assert.equal((await inspectTransfer(file)).id,id);
-  const raw = await file.text();
-  for (const part of [secret,qr,survey.name,record.location,photos[0].caption]) assert(!raw.includes(part));
-  const matrix = encode(qr,'raw',{border:4,ecc:'high'});
-  const width = 640;
-  const data = new Uint8ClampedArray(width * width * 4).fill(255);
-  for (let y=0; y<width; y++) for (let x=0; x<width; x++) {
-    if (matrix[Math.floor(y*matrix.length/width)][Math.floor(x*matrix.length/width)]) {
-      const i = 4 * (y * width + x);
-      data.fill(0,i,i+3);
-    }
-  }
-  const scanned = decode({data,width,height:width});
-  const key = keyFromQr(scanned,id);
-  assert.equal(key,secret);
-  const opened = await unsealBackup(file,key);
+test('a legacy key opens a multi-block file with tags, captions, photo bytes and editable marks', async () => {
+  const {file,secret} = await legacyFile(backup);
+  assert.equal((await inspectTransfer(file)).length,backup.size);
+  const opened = await unsealBackup(file,secret);
   assert.deepEqual(await opened.arrayBuffer(),await backup.arrayBuffer());
   const copy = await readBackup(opened);
   assert.equal(copy.name,survey.name);
@@ -44,12 +44,9 @@ test('a rendered transfer QR unlocks a multi-block project with tags, captions, 
   assert.equal(photo.blob.size,blob.size);
 });
 
-test('separate shares use different keys and mismatched codes and unencrypted backups fail closed',async () => {
-  const a = await sealBackup(backup);
-  const b = await sealBackup(backup);
-  assert.notEqual(a.secret,b.secret);
-  assert.throws(() => keyFromQr(a.qr,'WRONG'), /other-qr/);
-  assert.throws(() => keyFromQr('https://example.org/',a.id), /invalid-qr/);
+test('legacy importer rejects incorrect keys and unencrypted files',async () => {
+  const a = await legacyFile(backup);
+  const b = await legacyFile(backup);
   await assert.rejects(unsealBackup(a.file,b.secret));
   await assert.rejects(unsealBackup(a.file,'00000'), /invalid-key/);
   await assert.rejects(inspectTransfer(backup),/invalid-file/);
@@ -57,7 +54,7 @@ test('separate shares use different keys and mismatched codes and unencrypted ba
 });
 
 test('no partial import after a changed header, corrupted data, reordered blocks, or truncation', async () => {
-  const {file,secret} = await sealBackup(backup);
+  const {file,secret} = await legacyFile(backup);
   const raw = await file.text();
   const offset = raw.indexOf('\n') + 1;
   const block = 262144;
@@ -72,7 +69,7 @@ test('no partial import after a changed header, corrupted data, reordered blocks
 test('manual transcription and exact block boundaries preserve the original bytes', async () => {
   for (const size of [1,2,3,196591,196592,196593,393184]) {
     const input = new Blob([new Uint8Array(size).fill(9)]);
-    const {secret,file} = await sealBackup(input);
+    const {secret,file} = await legacyFile(input);
     const copy = await unsealBackup(file,secret.toLowerCase().match(/.{4}/g).join(' '));
     assert.deepEqual(await copy.arrayBuffer(),await input.arrayBuffer());
   }
@@ -80,7 +77,6 @@ test('manual transcription and exact block boundaries preserve the original byte
 
 test('cancelled processing never returns a partial file', async () => {
   const stop = fraction => { if (fraction > 0) throw new Error('cancel'); };
-  await assert.rejects(sealBackup(backup,stop),/cancel/);
-  const {file,secret} = await sealBackup(backup);
+  const {file,secret} = await legacyFile(backup);
   await assert.rejects(unsealBackup(file,secret,stop),/cancel/);
 });

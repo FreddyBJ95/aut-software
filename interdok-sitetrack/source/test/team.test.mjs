@@ -12,7 +12,7 @@ const create = (tags,records=[]) => ({projectId:'project-1',name:'Øst',createdA
 const compare = async (a,b) => compareProjects(await describeProject(a),await describeProject(b));
 const receive = project => readBackup(makeBackup(project,project.records));
 
-test('three phones combine one-sided work and explicitly resolve conflicts and new tags before sharing back',async () => {
+test('three phones combine one-sided work and explicitly resolve conflicts and new tags before re-export',async () => {
   const a = create(['TT','XV','PT'], [record('TT','1'),record('PT','3')]);
   const b = create(['TT','XV','PT','B'], [record('TT','2',[photo(1),photo(2),photo(3)]),record('XV','4',[photo(4)])]);
   const c = create(['TT','XV','PT','C'], [record('C','5')]);
@@ -79,4 +79,10 @@ test('four separate binary photos survive import, IndexedDB structured cloning, 
     const again = await receive({...copy,records:[{...packed,photos}]});
     assert.equal((await compare(project,again)).counts.same,1);
   }
+});
+
+test('an unreadable photo blocks export instead of silently omitting it', () => {
+  const broken = {...photo(1),unreadable:true};
+  const project = create(['TT'], [record('TT','1',[broken])]);
+  assert.throws(() => makeBackup(project,project.records), /invalid-photo/);
 });

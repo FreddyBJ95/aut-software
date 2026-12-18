@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {qrScanner,prepareCamera} from '../qr-tools.js';
+import {qrScanner} from '../qr-tools.js';
 import encode from '../vendor/qr.js';
 
 function camera(t,getUserMedia) {
@@ -41,7 +41,7 @@ function stream() {
 test('dense camera retry decodes a QR on the next frame and stops when closed', async t => {
   const input = stream();
   const {scanner,video,sizes} = camera(t,async () => input);
-  const text = 'STW1:O:' + 'z'.repeat(320);
+  const text = 'IDT1:' + 'z'.repeat(320);
   const matrix = encode(text,'raw',{border:4,ecc:'medium'});
   video.picture = side => {
     const data = new Uint8ClampedArray(side*side*4).fill(255);
@@ -108,51 +108,4 @@ test('a permission grant that arrives after the app was hidden releases the came
   assert.equal(video.hidden,true);
   assert.equal(video.srcObject,null);
   assert.equal(input.track.readyState,'ended');
-});
-
-test('master prepares only the camera and releases it before generating the first QR', async t => {
-  const input = stream();
-  camera(t,async opts => {
-    assert.equal(opts.audio,false);
-    assert.equal(opts.video.facingMode.ideal,'environment');
-    return input;
-  });
-  const release = await prepareCamera(new AbortController().signal);
-  assert.notEqual(input.track.readyState,'ended');
-  release();
-  assert.equal(input.track.readyState,'ended');
-});
-
-test('denied or delayed camera permission keeps picture selection possible and releases late streams', async t => {
-  const late = stream();
-  let allow;
-  camera(t,() => new Promise(resolve => { allow=resolve; }));
-  const attempt = prepareCamera(new AbortController().signal);
-  t.mock.timers.tick(15000);
-  assert.equal(await attempt,null);
-  allow(late);
-  await Promise.resolve();
-  assert.equal(late.track.readyState,'ended');
-  navigator.mediaDevices.getUserMedia = async () => { throw new Error('Permission denied'); };
-  assert.equal(await prepareCamera(new AbortController().signal),null);
-});
-
-test('closing or hiding the master stops preparation and late grants cannot restart the camera', async t => {
-  const ready = stream(), late = stream();
-  camera(t,async () => ready);
-  const controller = new AbortController();
-  const stop = await prepareCamera(controller.signal);
-  document.hidden = true;
-  document.dispatchEvent(new Event('visibilitychange'));
-  assert.equal(ready.track.readyState,'ended');
-  stop();
-  document.hidden = false;
-  let grant;
-  navigator.mediaDevices.getUserMedia = () => new Promise(resolve => { grant = resolve; });
-  const attempt = prepareCamera(controller.signal);
-  controller.abort();
-  assert.equal(await attempt,null);
-  grant(late);
-  await Promise.resolve();
-  assert.equal(late.track.readyState,'ended');
 });

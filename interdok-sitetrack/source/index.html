@@ -14,11 +14,11 @@
   <link rel="apple-touch-icon" href="./icons/sitetrack-apple-v2.png" sizes="180x180">
   <link rel="preload" href="./icons/bechgate-mark.png" as="image" media="(prefers-reduced-motion: no-preference)">
   <link rel="preload" href="./startup-sitetrack.webp" as="image" media="(prefers-reduced-motion: no-preference)">
-  <link rel="stylesheet" href="./styles.css?v=18">
+  <link rel="stylesheet" href="./styles.css?v=19">
   <link rel="stylesheet" href="./report.css?v=13">
   <link rel="stylesheet" href="./startup.css">
   <script src="./startup.js" defer></script>
-  <script type="module" src="./app.js?v=18"></script>
+  <script type="module" src="./app.js?v=19"></script>
 </head>
 <body>
   <header class="app-header">
@@ -37,15 +37,13 @@
           </select></label>
           <label>Tema<select id="theme"><option value="system">Følg system</option><option value="light">Lyst</option><option value="dark">Mørkt</option></select></label>
           <div class="update-tools">
-            <div class="version-row"><strong id="app-version">SiteTrack v18</strong><span id="app-source"></span></div>
+            <div class="version-row"><strong id="app-version">SiteTrack v19</strong><span id="app-source"></span></div>
             <button id="check-update" type="button" class="button">Søg efter opdatering</button>
             <button id="apply-update" type="button" class="button" hidden>Genindlæs</button>
             <p id="update-status" role="status" hidden></p>
           </div>
-          <button id="restore" type="button" class="button" disabled>Åbn sikkerhedskopi</button>
           <button id="open-trash" type="button" class="button" disabled>Papirkurv</button>
           <button id="replay" type="button" class="button">Vis intro</button>
-          <p class="help">En sikkerhedskopi åbnes som en ny rundgang på enheden.</p>
           <button id="trash-project" type="button" class="button danger-button" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>Slet projekt
           </button>
@@ -68,11 +66,8 @@
     <section id="home" aria-labelledby="home-title">
       <div class="page-heading">
         <h1 id="home-title" tabindex="-1">Rundgange</h1>
-        <button type="button" id="wifi-home" class="button wifi-launch" aria-haspopup="dialog" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8.5 16q3.5-3 7 0M12 20v-1"/></svg>Wi-Fi
-        </button>
         <div class="heading-actions" id="home-actions">
-          <button id="receive" type="button" class="button" disabled>Modtag</button>
+          <button id="restore" type="button" class="button" disabled>Importér rundgang</button>
           <button id="import" type="button" class="button" disabled>Importér tagliste</button>
           <button id="new-round" type="button" class="button primary" disabled>Ny rundgang</button>
         </div>
@@ -85,7 +80,7 @@
             Fra InterDok på pc
           </h2>
           <div class="start-body">
-            <p>Vælg <b>Testplan → Mere → Send til SiteTrack</b> på pc’en. Vælg <b>Modtag → Scan tagliste fra InterDok</b> på telefonen.</p>
+            <p>Vælg <b>Testplan → Mere → Send til SiteTrack</b> på pc’en. Vælg <b>Importér tagliste → Scan tagliste fra InterDok</b> på telefonen.</p>
             <p>Har du allerede en JSON-fil, kan du importere den her.</p>
             <div id="empty-import"></div>
           </div>
@@ -102,24 +97,20 @@
         </section>
       </div>
       <ul id="rounds" class="panel row-list" hidden></ul>
-      <p class="device-note">Rundgange gemmes på denne enhed. Brug Wi-Fi til direkte overførsel eller Del i taglisten for at gemme en krypteret fil.</p>
+      <p class="device-note">Åbn en rundgang, og vælg Eksportér. Du kan selv sende filen via fx OneDrive. Vælg Saml i taglisten for at samle flere filer.</p>
     </section>
     <section id="round" aria-labelledby="round-title" hidden>
       <div class="panel round-header">
         <div class="round-heading">
           <h1 id="round-title" tabindex="-1"></h1>
-          <button type="button" id="wifi-round" class="button wifi-launch" aria-haspopup="dialog">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8.5 16q3.5-3 7 0M12 20v-1"/></svg>Wi-Fi
-          </button>
           <div class="heading-actions">
-            <button id="share-round" type="button" class="button">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 11 7-5m-7 7 7 5"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/></svg>Del
-            </button>
+            <button id="download-backup" type="button" class="button">Eksportér</button>
             <button id="team-round" type="button" class="button">Saml</button>
             <button id="rename-round" type="button" class="button">Omdøb</button>
             <button id="new-tag" type="button" class="button primary" disabled>Nyt tag</button>
           </div>
         </div>
+        <p class="file-note">Eksporten er en ukrypteret .sitetrack-fil med tags, registreringer og billeder.</p>
         <p id="round-version" class="row-meta" hidden></p>
         <div id="coverage" class="coverage">
           <label for="coverage-value"><span>Registrerede placeringer</span><strong id="coverage-label"></strong></label>
@@ -208,8 +199,7 @@
       <div class="page-heading">
         <h1 id="report-title" tabindex="-1">Rundgangsrapport</h1>
         <div class="heading-actions">
-          <button type="button" class="button" id="share-report">Del projekt</button>
-          <button type="button" class="button" id="download-backup">Gem sikkerhedskopi</button>
+          <button type="button" class="button" id="export-report">Eksportér rundgang</button>
           <button type="button" class="button primary" id="print-report">Udskriv / PDF</button>
         </div>
       </div>
@@ -217,7 +207,7 @@
         <h2 id="report-name"></h2>
         <p id="report-count"></p>
       </div>
-      <p class="device-note">Del projekt opretter en krypteret fil til lokal overførsel. QR-koden låser filen op. Gem sikkerhedskopi giver en ukrypteret .sitetrack-fil.</p>
+      <p class="device-note">Eksporten er en ukrypteret .sitetrack-fil med tags, registreringer og billeder.</p>
       <ol id="report-rows"></ol>
     </section>
   </main>
@@ -247,113 +237,21 @@
     <p class="inline-status" id="team-message" role="status" hidden></p>
     <div id="team-body"></div>
   </dialog>
-  <dialog id="wifi-dialog" class="transfer" aria-labelledby="wifi-title">
-    <header>
-      <h2 id="wifi-title">Lokal synkronisering</h2>
-      <button type="button" id="wifi-close" class="button">Luk</button>
-    </header>
-    <div id="wifi-roles" class="wifi-panel">
-      <p>Forbind begge telefoner til samme Wi-Fi. I kan overføre én rundgang ad gangen uden internet.</p>
-      <button type="button" class="button wifi-role" id="wifi-master">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M7 12h10m-5-5v10"/></svg>
-        <strong>Master</strong><span>Start en session, og vælg, hvem der sender.</span>
-      </button>
-      <button type="button" class="button wifi-role" id="wifi-participant">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M1 12h22"/></svg>
-        <strong>Deltager</strong><span>Scan masterens QR-kode, og vis din svarkode.</span>
-      </button>
-    </div>
-    <div id="wifi-step" hidden><strong id="wifi-role"></strong><span id="wifi-task"></span></div>
-    <div id="wifi-setup" class="wifi-panel" hidden>
-      <div id="wifi-direction" role="group" aria-label="Vælg retning">
-        <button type="button" id="wifi-send" class="button">Send</button>
-        <button type="button" id="wifi-receive" class="button">Modtag</button>
-      </div>
-      <label><span id="wifi-project-label"></span><select id="wifi-project"></select></label>
-      <p id="wifi-summary" class="help"></p>
-      <details id="wifi-manual">
-        <summary>Manuel Wi-Fi-adresse</summary>
-        <p class="help" id="wifi-address-help">Kun ved forbindelsesproblemer. Find denne telefons IPv4-adresse under det tilsluttede Wi-Fi. Brug telefonens egen adresse, ikke routerens. Den deles i QR-koden og gemmes ikke.</p>
-        <label><span>Denne telefons IPv4-adresse</span>
-          <input id="wifi-address" type="text" inputmode="text" autocapitalize="off" spellcheck="false" autocomplete="off" maxlength="15" aria-describedby="wifi-address-help">
-        </label>
-      </details>
-      <p id="wifi-prepare-note" class="help">SiteTrack klargør kameraet til svarkoden, før den første kode vises.</p>
-      <p class="wifi-note">Vis kun koden til din kollega. Hold begge skærme åbne under overførslen.</p>
-      <button type="button" id="wifi-start" class="button primary"></button>
-    </div>
-    <div id="wifi-code" class="wifi-panel" hidden>
-      <canvas id="wifi-qr" role="img" aria-label="QR-kode til lokal forbindelse"></canvas>
-      <p id="wifi-instructions"></p>
-      <button type="button" id="wifi-scan-answer" class="button primary">Scan svarkode</button>
-      <button type="button" id="wifi-other-failed" class="button" hidden>Master viser W5</button>
-    </div>
-    <div id="wifi-scanner" class="wifi-panel" hidden>
-      <div class="wifi-viewfinder">
-        <video id="wifi-video" playsinline autoplay muted hidden></video>
-        <span aria-hidden="true"></span>
-      </div>
-      <input type="file" accept="image/*" id="wifi-file" hidden>
-      <div class="transfer-actions">
-        <button type="button" id="wifi-camera" class="button">Start kamera</button>
-        <button type="button" id="wifi-picture" class="button">Vælg billede af QR-kode</button>
-      </div>
-      <button type="button" class="button" id="wifi-show-again">Vis min QR-kode igen</button>
-    </div>
-    <div id="wifi-progress" class="wifi-panel" hidden>
-      <strong id="wifi-progress-name"></strong>
-      <progress id="wifi-meter" aria-label="Overførsel" max="1"></progress>
-      <p id="wifi-count" class="help"></p>
-    </div>
-    <p id="wifi-status" role="status" class="inline-status" hidden></p>
-    <p id="wifi-connection-help" class="help" hidden></p>
-    <p id="wifi-diagnostics" class="wifi-note" hidden></p>
-    <div id="wifi-finish" class="wifi-panel" hidden>
-      <div class="import-file-summary"><strong id="wifi-name"></strong><p id="wifi-info"></p></div>
-      <button id="wifi-save" type="button" class="button primary"></button>
-      <button id="wifi-next" type="button" class="button">Næste deltager</button>
-    </div>
-    <button id="wifi-reset" type="button" class="button" hidden>Start forfra</button>
-    <button id="wifi-use-file" type="button" class="button" hidden></button>
-    <p id="wifi-backup" class="help">Alternativt kan afsenderen vælge Del i taglisten og modtageren vælge Modtag eller Saml.</p>
-  </dialog>
-  <dialog id="send-dialog" class="transfer" aria-labelledby="send-heading">
-    <header><h2 id="send-heading">Del projekt</h2><button type="button" id="close-send" class="button">Luk</button></header>
-    <div id="send-first">
-      <div class="import-file-summary"><strong id="send-name"></strong><p id="send-count"></p></div>
-      <p id="send-status" class="inline-status" role="status"></p>
-      <div id="send-actions" hidden>
-        <h3>1. Overfør filen</h3>
-        <p>Gem filen på telefonen uden skysynkronisering, og overfør den lokalt.</p>
-        <a id="save-file" class="button primary" download target="_blank" rel="noopener noreferrer">Gem krypteret fil</a>
-        <h3>2. Vis QR-koden</h3>
-        <p>Modtageren åbner filen i SiteTrack og scanner koden. Hold delingen åben, indtil filen er låst op.</p>
-        <button id="show-code" type="button" class="button" aria-controls="send-key">Vis QR-kode</button>
-      </div>
-    </div>
-    <div id="send-key" hidden>
-      <h3 id="send-id"></h3>
-      <p id="scan-hint">Modtageren vælger Modtag eller Saml, åbner filen og scanner koden her.</p>
-      <canvas id="transfer-qr" role="img" aria-label="QR-kode til den krypterede fil"></canvas>
-      <p class="help">Vis kun koden til modtageren. Når du lukker delingen, skal du dele en ny fil med en ny kode.</p>
-      <details id="send-manual">
-        <summary>Vis nøgle til manuel indtastning</summary>
-        <code id="send-secret"></code>
-      </details>
-      <div class="transfer-actions">
-        <button id="send-again" type="button" class="button">Tilbage til filen</button>
-        <button id="send-done" type="button" class="button primary">Færdig</button>
-      </div>
-    </div>
+  <dialog id="legacy-dialog" class="transfer" aria-labelledby="legacy-heading">
+    <header><h2 id="legacy-heading">Åbn ældre fil</h2><button type="button" id="legacy-cancel" class="button">Annullér</button></header>
+    <p id="legacy-file"></p>
+    <form id="key-form" autocomplete="off">
+      <label>Nøgle fra afsenderen<input id="legacy-key" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" maxlength="64" required></label>
+      <button class="button primary" type="submit" id="unlock">Lås op</button>
+    </form>
+    <p id="legacy-status" class="inline-status" role="status" hidden></p>
   </dialog>
   <dialog id="receive-dialog" class="transfer" aria-labelledby="receive-heading">
-    <header><h2 id="receive-heading">Modtag projekt</h2><button type="button" id="close-receive" class="button">Luk</button></header>
+    <header><h2 id="receive-heading">Tagliste fra InterDok</h2><button type="button" id="close-receive" class="button">Luk</button></header>
     <button id="scan-tags" type="button" class="button primary">Scan tagliste fra InterDok</button>
-    <p id="receive-help"></p>
-    <p id="receive-file-label" hidden></p>
-    <input id="receive-file" type="file" hidden>
-    <button id="pick-transfer" type="button" class="button primary">Vælg krypteret fil</button>
-    <div id="receive-key" hidden>
+    <button id="tag-json" type="button" class="button">Vælg JSON-fil</button>
+    <div id="tag-scanner" hidden>
+      <p>Hold kameraet mod skærmen, mens koderne skifter.</p>
       <video id="qr-camera" autoplay playsinline muted hidden></video>
       <div id="tag-qr" hidden>
         <label for="tag-qr-progress" id="tag-qr-count" role="status"></label>
@@ -365,13 +263,6 @@
       </div>
       <button id="tag-qr-picture" type="button" class="button" hidden>Vælg billede af QR-kode</button>
       <input type="file" id="tag-qr-file" accept="image/*" hidden>
-      <details id="receive-manual">
-        <summary>Indtast nøglen uden kamera</summary>
-        <form id="key-form" autocomplete="off">
-          <label>Nøgle fra afsenderen<input id="receive-secret" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" maxlength="64" placeholder="32 tegn" required></label>
-          <button class="button" type="submit" id="unlock">Lås op</button>
-        </form>
-      </details>
     </div>
     <p id="receive-status" class="inline-status" role="status" hidden></p>
   </dialog>

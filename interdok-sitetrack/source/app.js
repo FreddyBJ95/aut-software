@@ -1,10 +1,9 @@
 import { buildReport } from './report.js?v=13';
 import { t, initLanguage, dateFormatter, translateStatus } from './i18n.js?v=12';
 import { checkPictures, displayPhoto } from './photos.js?v=12';
-import { initTeam } from './team.js?v=16';
+import { initTeam } from './team.js?v=19';
 import { describeProject } from './combine.js?v=12';
-import { initWifi } from './wifi.js?v=18';
-import { initSharing } from './sharing.js?v=18';
+import { initTagImport, openLegacyFile } from './file-import.js?v=19';
 import { createDrawingEditor, markedImage } from './drawing.js?v=12';
 import {
   fieldNames, hasLocation, registrationMode, sameTag,
@@ -27,8 +26,8 @@ const panels = { home: 'home-title', round: 'round-title', tag: 'tag-title', rep
 const importErrors = () => ({
   'invalid-photo': t('Et billede kunne ikke åbnes. Behold originalen, og send projektet igen.'),
   'missing-choice': t('Vælg, hvad der skal med for hvert tag.'),
-  'invalid-backup': t('Kunne ikke læse sikkerhedskopien. Vælg en komplet .sitetrack-fil.'),
-  'backup-size': t('Rundgangen indeholder for meget tekst til én sikkerhedskopi.'),
+  'invalid-backup': t('Kunne ikke læse rundgangen. Vælg en komplet .sitetrack-fil.'),
+  'backup-size': t('Rundgangen indeholder for meget tekst til én fil.'),
   'stale-record': t('Tagget er ændret i et andet vindue. Dine ændringer er ikke gemt. Genindlæs appen for at se den nyeste registrering.'),
   'missing-survey': t('Projektet er flyttet eller slettet. Tjek Papirkurv i menuen.'),
   'stale-survey': t('Projektet er ændret i et andet vindue. Åbn listen igen.'),
@@ -391,8 +390,8 @@ function resetTagFilters() {
 function openRoundDialog(tags, fileName = '', backup, rename = false) {
   renaming = rename;
   pendingBackup = backup;
-  $('import-title').textContent = rename ? t('Omdøb rundgang') : backup ? t('Åbn sikkerhedskopi') : t('Ny rundgang');
-  $('confirm-import').textContent = rename ? t('Gem navn') : backup ? t('Opret kopi') : t('Opret rundgang');
+  $('import-title').textContent = rename ? t('Omdøb rundgang') : backup ? t('Importér rundgang') : t('Ny rundgang');
+  $('confirm-import').textContent = rename ? t('Gem navn') : backup ? t('Gem rundgang') : t('Opret rundgang');
   pendingTags = tags;
   $('import-file')?.toggleAttribute('hidden', !fileName && !tags.length);
   $('import-filename').textContent = fileName || (tags.length ? t('Fra InterDok på pc') : '');
@@ -404,7 +403,7 @@ function openRoundDialog(tags, fileName = '', backup, rename = false) {
   $('round-name').value = !proposed || /^\d{4}-\d\d-\d\d$/.test(proposed) ? '' : proposed.slice(0, 120);
   if (rename) $('round-name').value = survey.name;
   if (backup) {
-    $('round-name').value = backup.name.slice(0, 113) + ' (kopi)';
+    $('round-name').value = backup.name;
     const count = backup.records.reduce((sum, record) => sum + record.photos.length, 0);
     $('import-summary').textContent += ' · ' + count + (count === 1 ? t(' billede') : t(' billeder')) + t('. Originalen bevares.');
   }
@@ -620,16 +619,25 @@ function returnToList() {
   (row ?? $('round-title')).focus({ preventScroll: true });
 }
 
-async function prepareImport(file, restore = false) {
+async function prepareImport(file, restore = false, targetId) {
   if (preparingImport || roundDialog.open || $('tag-file').disabled) return;
   preparingImport = true;
-  $('receive').disabled = $('restore').disabled = $('import').disabled = true;
+  $('restore').disabled = $('import').disabled = true;
   $('new-round')?.setAttribute('disabled', '');
   message('notice');
   try {
     if (restore) {
-      const backup = await readBackup(file);
+      const source = await file.slice(0,11).text() === 'SITETRACK1:' ? await openLegacyFile(file) : file;
+      if (!source) return;
+      message('notice',t('Kontrollerer rundgang og billeder…'));
+      const backup = await readBackup(source);
       await checkPictures(backup.records);
+      const {active} = await listSurveys();
+      const matches = active.filter(item => targetId
+        ? item.id === targetId : projectIdentity(item) === projectIdentity(backup));
+      message('notice');
+      if (matches.length) return team.review(backup,matches);
+      if (targetId) throw new SiteTrackError('stale-survey');
       openRoundDialog(backup.tags, file.name, backup);
       return;
     }
@@ -639,7 +647,7 @@ async function prepareImport(file, restore = false) {
     message('notice', errorText(error, importErrors()['false-file']), true);
   } finally {
     preparingImport = false;
-    $('receive').disabled = $('restore').disabled = $('import').disabled = false;
+    $('restore').disabled = $('import').disabled = false;
     $('new-round')?.removeAttribute('disabled');
   }
 }
@@ -690,7 +698,7 @@ async function addPhotos(files) {
   else message('photo-status');
 }
 
-$('import').addEventListener('click', () => $('tag-file').click());
+initTagImport(tags => openRoundDialog(tags));
 $('new-round')?.addEventListener('click', () => {
   if (!preparingImport && !roundDialog.open) openRoundDialog([]);
 });
@@ -705,18 +713,19 @@ roundDialog.addEventListener('close', () => {
   if (!roundDialog.open) pendingTags = pendingBackup = undefined;
 });
 $('rename-round').addEventListener('click', () => openRoundDialog([], '', null, true));
-$('restore').addEventListener('click', () => {
-  $('menu').open = false;
-  if (view === 'tag' && (dirty || readingPhotos || saving)) {
-    message('notice', t('Gem eller afslut registreringen, før du åbner en kopi.'), true);
-    return;
-  }
+let fileTarget;
+function chooseFile(targetId) {
+  if (!readyForProjectAction()) return;
+  fileTarget = targetId;
   $('backup-file').click();
-});
+}
+$('restore').addEventListener('click', () => chooseFile());
 $('backup-file').addEventListener('change', event => {
   const file = event.target.files[0];
+  const target = fileTarget;
+  fileTarget = undefined;
   event.target.value = '';
-  if (file) prepareImport(file, true);
+  if (file && readyForProjectAction()) prepareImport(file, true, target);
 });
 $('import-form').addEventListener('submit', async event => {
   event.preventDefault();
@@ -732,7 +741,9 @@ $('import-form').addEventListener('submit', async event => {
       roundDialog.close();
       return;
     }
-    const item = await createSurvey($('round-name').value, pendingTags, pendingBackup);
+    const name = $('round-name').value.trim();
+    const version = pendingBackup ? (await describeProject({...pendingBackup,name})).version : undefined;
+    const item = await createSurvey(name, pendingTags, pendingBackup, version);
     if (view === 'tag') returnToList();
     surveys.unshift(item);
     renderHome();
@@ -982,9 +993,9 @@ async function startApp() {
   }
   try {
     setSurveyLists(await listSurveys());
-    $('wifi-home').disabled = $('open-trash').disabled = false;
+    $('open-trash').disabled = false;
     message('notice');
-    $('receive').disabled = $('restore').disabled = $('import').disabled = $('tag-file').disabled = false;
+    $('restore').disabled = $('import').disabled = $('tag-file').disabled = false;
     $('new-round')?.removeAttribute('disabled');
   } catch (error) {
     message('notice', errorText(error, t('Lokal lagring kunne ikke åbnes i denne browser.')), true);
@@ -1124,31 +1135,8 @@ async function activateProject(item) {
   if (survey?.id !== item.id) throw new SiteTrackError('missing-survey');
 }
 
-async function receiveProjectCopy(backup, targetId) {
-  const lists = await listSurveys();
-  const matches = lists.active.filter(item => targetId ? item.id === targetId : projectIdentity(item) === projectIdentity(backup));
-  if (matches.length) return () => team.review(backup,matches);
-  if (targetId) throw new SiteTrackError('stale-survey');
-  const {version} = await describeProject(backup);
-  const item = await createSurvey(backup.name,backup.tags,backup,version);
-  return async () => {
-    try { await activateProject(item); }
-    catch { return message('notice',t('Projektet er gemt. Åbn det under Rundgange.'),true); }
-    message('notice',t('Projektet er modtaget og gemt som en ny rundgang.'));
-    navigator.storage?.persist?.().catch(() => {});
-  };
-}
-
-const sharing = initSharing(
-  () => (view === 'round' || view === 'report') && !reportBusy && !preparingImport ? {survey, records} : null,
-  receiveProjectCopy,
-  tags => openRoundDialog(tags)
-);
-const wifi = initWifi({
-  getRounds: () => surveys, getCurrent: () => survey, canStart: readyForProjectAction,
-  receive: receiveProjectCopy, tagTotal, errorText, sharing
-});
-const team = initTeam({element, message, errorText, drawing, sharing, wifi, getProject:() => survey, activate:activateProject});
+const team = initTeam({element, message, errorText, drawing, chooseFile, exportRound,
+  getProject:() => survey, activate:activateProject});
 startApp();
 
 function clearPrint() {
@@ -1249,18 +1237,22 @@ $('print-report').addEventListener('click', async () => {
   }
 });
 
-$('download-backup').addEventListener('click', () => {
+function exportRound() {
+  if (!survey || !readyForProjectAction()) return;
   try {
     const backup = makeBackup(survey, records.values());
     const link = element('a');
     const safeName = survey.name.replace(/[^a-z0-9æøå_-]+/gi, '-').slice(0, 70);
-    link.download = 'SiteTrack-' + safeName + '-' + new Date().toISOString().slice(0, 10) + '.sitetrack';
+    const stamp = new Date().toISOString().slice(0,19).replaceAll(':','-');
+    link.download = 'SiteTrack-' + safeName + '-' + stamp + '-' + crypto.randomUUID().slice(0,6) + '.sitetrack';
     link.href = URL.createObjectURL(backup);
     document.body.append(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
   } catch (error) {
-    message('notice', errorText(error, t('Sikkerhedskopien kunne ikke oprettes.')), true);
+    message('notice', errorText(error, t('Rundgangen kunne ikke eksporteres.')), true);
   }
-});
+}
+$('download-backup').addEventListener('click',exportRound);
+$('export-report').addEventListener('click',exportRound);

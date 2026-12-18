@@ -1,15 +1,3 @@
-export function paintCode(canvas, matrix) {
-  const unit = 10;
-  canvas.width = canvas.height = matrix.length * unit;
-  const context = canvas.getContext('2d');
-  context.fillStyle = '#fff';
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = '#000';
-  matrix.forEach((row, y) => row.forEach((dark, x) => {
-    if (dark) context.fillRect(x * unit, y * unit, unit, unit);
-  }));
-}
-
 export async function readQrPicture(file) {
   const image = new Image();
   const url = URL.createObjectURL(file);
@@ -30,36 +18,6 @@ export async function readQrPicture(file) {
   } finally {
     URL.revokeObjectURL(url);
   }
-}
-
-// Master will need the rear camera for the reply. Keep the permission live
-// while gathering routes, even with a one-time permission. No frames are read.
-// A late grant must release its stream even after cancellation or timeout.
-export function prepareCamera(signal) {
-  return new Promise(resolve => {
-    if (signal.aborted || document.hidden || !navigator.mediaDevices?.getUserMedia) return resolve(null);
-    let stream, finished = false;
-    const timer = setTimeout(stop, 15000);
-    function stop() {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timer);
-      signal.removeEventListener('abort',stop);
-      document.removeEventListener('visibilitychange',hidden);
-      stream?.getTracks().forEach(track => track.stop());
-      resolve(null);
-    }
-    function hidden() { if (document.hidden) stop(); }
-    signal.addEventListener('abort',stop);
-    document.addEventListener('visibilitychange',hidden);
-    navigator.mediaDevices.getUserMedia({
-      audio:false, video:{facingMode:{ideal:'environment'}}
-    }).then(input => {
-      if (finished) return input.getTracks().forEach(track => track.stop());
-      stream = input;
-      resolve(stop);
-    }).catch(stop);
-  });
 }
 
 // Each camera start owns its stream. Permission may resolve after cancellation.
@@ -138,7 +96,7 @@ export function qrScanner(video) {
         if (video.readyState >= 2 && size) {
           let value;
           try {
-            // Dense Wi-Fi codes benefit from a second sampling scale. Alternate
+            // Dense tag codes benefit from a second sampling scale. Alternate
             // on misses so the camera preview only does one decode per tick.
             const ctx = retry ? frameContext(1024) : normal;
             const side = ctx.canvas.width;

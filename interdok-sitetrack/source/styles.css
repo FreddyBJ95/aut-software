@@ -284,7 +284,6 @@ input::placeholder, textarea::placeholder { color:var(--muted); opacity:1; }
 
 .detail-nav :is(#edit-record, #edit-tag) { min-width:102px; padding-inline:14px; gap:7px; }
 #edit-record::before { flex-shrink:0; }
-#share-round svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; }
 .detail-header .tag-context, #tag-description { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
 .tag-context { margin-block-end: 3px; }
 .detail-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
@@ -574,61 +573,23 @@ body:has(#drawing-dialog[open]) { overflow:hidden; overscroll-behavior:none; }
 .preview #draw-stage { cursor:grab; }
 .preview #draw-stage:active { cursor:grabbing; }
 
-.transfer[open], .transfer :is(#send-first,#send-key,#send-actions,#receive-key) { display:grid; gap:12px; }
+.transfer[open] { display:grid; gap:12px; }
 .transfer { overflow-wrap:anywhere; font-size:.9375rem; }
 .transfer header, .transfer-actions { display:flex; gap:8px; align-items:center; justify-content:space-between; }
 .transfer header { padding-bottom:9px; border-bottom:1px solid var(--line); }
 .transfer h3 { font-size:.975rem; margin:2px 0 0; color:var(--accent); }
 .transfer-actions { flex-wrap:wrap; }
-#save-file { text-decoration:none; text-align:center; }
 .transfer-actions .button { flex:1 1 auto; text-decoration:none; }
 .transfer summary { min-height:44px; padding:11px 0; font-size:.875rem; font-weight:650; color:var(--accent); }
-.transfer code { display:block; padding:9px; text-align:center; background:var(--soft); font-size:1.025rem; }
-#transfer-qr, #qr-camera { display:block; margin:auto; width:min(100%, 290px, 45vh); height:auto; aspect-ratio:1; background:#fff; }
-#transfer-qr { image-rendering:pixelated; }
+#qr-camera { display:block; margin:auto; width:min(100%, 290px, 45vh); height:auto; aspect-ratio:1; background:#fff; }
 #qr-camera { object-fit:cover; background:#111; }
 #tag-qr-count { display:block; margin-bottom:6px; text-align:center; color:var(--accent); font-weight:650; font-variant-numeric:tabular-nums; }
-#send-status, #receive-status, #receive-file-label { font-size:.9rem; }
-#send-id { text-align:center; font-variant-numeric:tabular-nums; }
+#receive-status, #legacy-status, #legacy-file { font-size:.9rem; }
+#tag-scanner, #key-form { display:grid; gap:12px; min-width:0; }
+#legacy-key { width:100%; }
+.file-note { color:var(--muted); font-size:.8rem; margin:8px 0 0; line-height:1.35; }
 @media print { .transfer[open] { display:none !important; } }
 
-.transfer #receive-key { min-width:0; }
-.wifi-launch { color:var(--accent); background:var(--selected); border-color:var(--accent); margin-left:4px; }
-.wifi-launch svg, .wifi-role svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
-#wifi-dialog, .wifi-panel { grid-template-columns:minmax(0,1fr); }
-.wifi-panel { display:grid; gap:12px; }
-#wifi-dialog .help, #wifi-status { margin:0; }
-#wifi-status { font-size:.9rem; }
-.wifi-role { display:grid; grid-template-columns:32px 1fr; gap:3px 10px; align-items:center; text-align:left; padding:14px 12px; }
-.wifi-role svg { grid-row:1/3; width:26px; height:26px; stroke-width:1.5; color:var(--accent); }
-.wifi-role strong { color:var(--accent); font-size:1rem; }
-.wifi-role span { color:var(--muted); font-weight:400; line-height:1.35; }
-#wifi-step { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; }
-#wifi-step strong { color:var(--accent); }
-#wifi-step span { font-size:.875rem; color:var(--muted); }
-#wifi-direction { display:grid; grid-template-columns:1fr 1fr; }
-#wifi-direction [aria-pressed=true] { color:var(--accent); background:var(--selected); border-color:var(--accent); box-shadow:inset 0 -3px var(--accent); }
-#wifi-project { width:100%; min-width:0; height:46px; text-overflow:ellipsis; }
-#wifi-backup { padding-top:10px; border-top:1px solid var(--line); }
-.wifi-note { font-size:.875rem; border-left:3px solid var(--accent); padding:8px 10px; background:var(--soft); }
-#wifi-qr, .wifi-viewfinder { display:block; width:min(100%,360px,46vh); width:min(100%,360px,46dvh); aspect-ratio:1; height:auto; margin:auto; }
-#wifi-qr { image-rendering:pixelated; background:white; }
-#wifi-dialog { width:min(calc(100% - 20px),460px); }
-.wifi-viewfinder { position:relative; }
-.wifi-viewfinder:has(video[hidden]) { display:none; }
-#wifi-video { display:block; width:100%; height:100%; object-fit:cover; background:#111; }
-.wifi-viewfinder span {
-  position:absolute; inset:16%; pointer-events:none;
-  outline:2px solid white; box-shadow:0 0 0 1px #0006,0 0 0 1px #0006 inset;
-}
-#wifi-connection-help { line-height:1.45; }
-#wifi-manual { border-block:1px solid var(--line); padding:8px 0; }
-#wifi-manual summary { color:var(--accent); cursor:pointer; font-size:.9rem; font-weight:650; padding:5px 0; }
-#wifi-manual .help { line-height:1.4; margin:4px 0 10px; }
-#wifi-address { display:block; width:100%; font-variant-numeric:tabular-nums; }
-#wifi-diagnostics { white-space:pre-line; font-variant-numeric:tabular-nums; line-height:1.5; }
-#wifi-meter { height:8px; }
-#wifi-count { font-variant-numeric:tabular-nums; }
 @media (max-width:520px) {
   #home-actions:not(:empty), .round-heading .heading-actions { flex-basis:100%; }
   #home-actions:not(:empty) .button, .round-heading .heading-actions .button { flex:1 1 auto; }

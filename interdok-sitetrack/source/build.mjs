@@ -2,7 +2,7 @@ import { copyFile, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 
 const files = [
   'i18n.js', 'index.html', 'styles.css', 'app.js', 'storage.js', 'drawing.js', 'sw.js', 'app.webmanifest', 'app.nb.webmanifest',
-  'photos.js', 'combine.js', 'team.js', 'sharing.js', 'report.js', 'report.css', 'wifi.js', 'wifi-link.js', 'wifi-transfer.js', 'qr-tools.js', 'tag-qr.js', 'transfer.js', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt',
+  'photos.js', 'combine.js', 'team.js', 'file-import.js', 'report.js', 'report.css', 'qr-tools.js', 'tag-qr.js', 'transfer.js', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt',
   'startup.css', 'startup.js', 'startup-sitetrack.webp', 'icons/bechgate-mark.png', 'icons/sitetrack-192-v2.png',
   'icons/sitetrack-512-v2.png', 'icons/sitetrack-maskable-512-v2.png', 'icons/sitetrack-apple-v2.png'
 ];
@@ -18,6 +18,7 @@ const config = await readFile(hosting,'utf8').then(JSON.parse, error => {
 // and copy the exact same files to the optional static build.
 if (!config || config.static) {
   // GitHub Pages also serves the offline client on its own origin.
+  await rm(dist,{recursive:true,force:true});
   await mkdir(new URL('vendor/', dist), { recursive: true });
   await mkdir(new URL('icons/', dist), { recursive: true });
   await Promise.all(files.map(file => copyFile(new URL(file, import.meta.url), new URL(file, dist))));

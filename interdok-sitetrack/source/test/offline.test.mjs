@@ -45,14 +45,17 @@ test('the installed worker serves the canonical document and rejects uncached or
     const source = await readFile(new URL('../' + path, import.meta.url));
     assert(source.byteLength > 0, 'Missing file in GitHub Pages source: ' + path);
   }
-  assert.equal(cached.size, 31);
-  assert(cached.has(scope + '?v=18'));
+  assert.equal(cached.size, 28);
+  assert(cached.has(scope + '?v=19'));
   const page = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(page, /ukrypteret \.sitetrack-fil/);
+  assert.doesNotMatch(page, /Wi-Fi|>Del<|id="(?:share|wifi|receive)"/i);
+  assert(![...cached].some(href => /\/(wifi[^/]*|sharing)\.js/.test(href)));
   const version = page.match(/id="app-version">SiteTrack v(\d+)</)[1];
   assert(cached.has(scope + '?v=' + version), 'menu version must match the offline app');
   assert(page.includes('src="./app.js?v=' + version + '"'));
   assert(cached.has(scope + 'app.js?v=' + version));
-  for (const id of ['wifi-home', 'wifi-round', 'wifi-master', 'wifi-participant', 'wifi-address', 'wifi-other-failed', 'wifi-diagnostics', 'wifi-use-file', 'check-update', 'apply-update', 'scan-tags', 'tag-qr-picture']) {
+  for (const id of ['restore', 'download-backup', 'export-report', 'team-round', 'backup-file', 'check-update', 'apply-update', 'scan-tags', 'tag-qr-picture']) {
     assert(page.includes('id="' + id + '"'), 'missing ' + id);
   }
   const stylesheet = page.match(/href="(\.\/styles\.css\?v=\d+)"/)[1];
@@ -61,7 +64,7 @@ test('the installed worker serves the canonical document and rejects uncached or
   assert(cached.has(scope + 'app.nb.webmanifest?v=12'));
   assert(cached.has(scope + 'i18n.js?v=12'));
   assert(cached.has(scope + 'storage.js?v=12'));
-  for (const path of ['photos.js?v=12', 'team.js?v=16', 'combine.js?v=12', 'sharing.js?v=18', 'report.js?v=13', 'report.css?v=13', 'wifi.js?v=18', 'wifi-link.js?v=18', 'wifi-transfer.js', 'qr-tools.js?v=18', 'tag-qr.js', 'transfer.js', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt']) {
+  for (const path of ['photos.js?v=12', 'team.js?v=19', 'combine.js?v=12', 'file-import.js?v=19', 'report.js?v=13', 'report.css?v=13', 'qr-tools.js?v=19', 'tag-qr.js', 'transfer.js?v=19', 'vendor/qr.js', 'vendor/qr-decode.js', 'vendor/qr-LICENSE.txt']) {
     assert(cached.has(scope + path));
   }
   assert(cached.has(scope + 'startup.js'));
@@ -80,7 +83,7 @@ test('the installed worker serves the canonical document and rejects uncached or
     return response;
   }
   for (const path of ['', 'index.html', '?from=homescreen', '?intro=1']) {
-    assert.equal(await (await request(scope + path)).text(), scope + '?v=18');
+    assert.equal(await (await request(scope + path)).text(), scope + '?v=19');
   }
   for (const host of ['https://example.test', 'https://interdok-sitetrack.frederikbj1995.chatgpt.site']) {
     assert.equal((await request(host + '/api/quick-share', 'cors', 'POST')).type, 'error');
@@ -92,11 +95,11 @@ test('the installed worker serves the canonical document and rejects uncached or
   for (const [url, mode, method] of [
     [scope + 'private-tags.json', 'same-origin', 'GET'],
     [scope + 'app.js?unknown', 'same-origin', 'GET'],
-    [scope + 'app.js?v=18', 'same-origin', 'POST'],
+    [scope + 'app.js?v=19', 'same-origin', 'POST'],
     ['https://example.org/', 'cors', 'GET']
   ]) {
     assert.equal((await request(url, mode, method)).type, 'error');
   }
-  cached.delete(scope + 'app.js?v=18');
-  assert.equal((await request(scope + 'app.js?v=18', 'same-origin')).type, 'error');
+  cached.delete(scope + 'app.js?v=19');
+  assert.equal((await request(scope + 'app.js?v=19', 'same-origin')).type, 'error');
 });

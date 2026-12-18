@@ -15,7 +15,7 @@ const tally = project => {
     photos + (photos === 1 ? t(' billede') : t(' billeder'));
 };
 
-export function initTeam({element, message, errorText, drawing, sharing, wifi, getProject, activate}) {
+export function initTeam({element, message, errorText, drawing, chooseFile, exportRound, getProject, activate}) {
   const dialog = $('team-dialog');
   const body = $('team-body');
   let job = 0, plan, selected, busy = false;
@@ -54,32 +54,23 @@ export function initTeam({element, message, errorText, drawing, sharing, wifi, g
     $('team-close').disabled = value;
     body.inert = value;
   }
-  function receiveFile() {
-    dialog.close();
-    sharing.receive(getProject());
-  }
-  function share() {
-    dialog.close();
-    sharing.send();
-  }
-  function shareOptions(next) {
-    function connect(send) {
+  function fileOptions(next) {
+    body.append(action(next ? t('Åbn næste fil') : t('Åbn kollegaens fil'), () => {
       dialog.close();
-      wifi.startMaster(send);
+      chooseFile(getProject().id);
+    },'primary'));
+    if (next) {
+      body.append(action(t('Eksportér samlet rundgang'), () => {
+        dialog.close();
+        exportRound();
+      }), p(t('Eksporten er en ukrypteret .sitetrack-fil med tags, registreringer og billeder.'),'help'));
     }
-    body.append(
-      p(t('Denne telefon er master. Vælg Wi-Fi → Deltager på den anden telefon.')),
-      action(next ? t('Wi-Fi · Næste deltager') : t('Modtag via Wi-Fi'),() => connect(false),'primary'),
-      action(t('Send via Wi-Fi'),() => connect(true)),
-      p(t('Via krypteret fil'),'help'),
-      action(next ? t('Åbn næste fil') : t('Åbn kollegaens fil'),receiveFile),
-      action(t('Del fælles version'),share));
   }
   function finish(version) {
     page(t('Fælles version'));
     body.append(p(t('Version ') + version,'team-version'),
       p(t('Den tidligere version ligger i Menu → Papirkurv.')));
-    shareOptions(true);
+    fileOptions(true);
     body.append(action(t('Færdig'),() => dialog.close()));
   }
   async function start() {
@@ -87,8 +78,8 @@ export function initTeam({element, message, errorText, drawing, sharing, wifi, g
     const token = ++job;
     page(t('Saml projekt'));
     body.append(p(survey.name,'team-version'),
-      p(t('Hent én rundgang ad gangen, og gennemgå forskellene. Send til sidst den fælles version til hver kollega.'),'help'));
-    shareOptions(false);
+      p(t('Vælg én .sitetrack-fil ad gangen. Gennemgå forskellene, og gem den samlede rundgang.'),'help'));
+    fileOptions(false);
     try {
       const {active} = await listSurveys();
       if (token !== job || !dialog.open) return;
@@ -121,7 +112,7 @@ export function initTeam({element, message, errorText, drawing, sharing, wifi, g
   async function compare(local, backup, other) {
     const token = ++job;
     const valid = () => token === job && dialog.open;
-    page('Sammenligner');
+    page(t('Sammenligner'));
     message('team-message',t('Tjekker tags, registreringer, billeder og tegninger…'));
     try {
       const left = await describeProject(await read(local.id),valid);
@@ -143,7 +134,7 @@ export function initTeam({element, message, errorText, drawing, sharing, wifi, g
     const {counts:c,local,incoming,issues,received} = plan;
     const same = local.hash === incoming.hash;
     page(same ? t('Samme version') : t('Sammenlign projekter'));
-    body.append(versionLine('Her',local),versionLine(received ? t('Modtaget') : t('Anden rundgang'), incoming));
+    body.append(versionLine(t('Her'),local),versionLine(received ? t('Modtaget') : t('Anden rundgang'), incoming));
     if (same) {
       body.append(p(t('Alle tags, registreringer, billeder og tegninger er ens. Der er ikke oprettet en ekstra kopi.')),
         action(t('Åbn projekt'),async () => { dialog.close(); await activate(local.project); },'primary'));
@@ -180,7 +171,7 @@ export function initTeam({element, message, errorText, drawing, sharing, wifi, g
   function card(entry,side,row,index) {
     const box = element('section','team-card');
     const {tag,record} = entry;
-    const title = side === 'local' ? 'Her' : plan.received ? t('Modtaget') : t('Anden rundgang');
+    const title = side === 'local' ? t('Her') : plan.received ? t('Modtaget') : t('Anden rundgang');
     box.append(element('h3','',title + (record ? ' · ' + date(record.updatedAt) : '')));
     if (row.kind === 'conflict' && row.left.tag.tag !== row.right.tag.tag) box.append(element('strong','',tag.tag));
     if (tag.description) box.append(p(tag.description,'row-meta'));
@@ -204,7 +195,7 @@ export function initTeam({element, message, errorText, drawing, sharing, wifi, g
       });
       if (gallery.childElementCount) box.append(gallery);
     }
-    const text = row.kind !== 'conflict' ? t('Behold tag') : side === 'local' ? 'Behold herfra' : plan.received ? t('Brug modtaget') : t('Brug anden rundgang');
+    const text = row.kind !== 'conflict' ? t('Behold tag') : side === 'local' ? t('Behold herfra') : plan.received ? t('Brug modtaget') : t('Brug anden rundgang');
     const use = action(text,() => choose(index,side),selected.get(row.key) === side ? 'primary' : '');
     use.setAttribute('aria-pressed', String(selected.get(row.key) === side));
     box.append(use);
@@ -212,7 +203,7 @@ export function initTeam({element, message, errorText, drawing, sharing, wifi, g
   }
   function issue(index) {
     const row = plan.issues[index];
-    page('Valg ' + (index+1) + t(' af ') + plan.issues.length);
+    page(t('Valg ') + (index+1) + t(' af ') + plan.issues.length);
     body.append(p(label((row.left ?? row.right).tag),'team-version'));
     if (row.kind === 'conflict') body.append(p(t('Vælg tag og registrering med tilhørende billeder.'),'help'));
     else body.append(p(row.left ? t('Tagget findes kun her.') : t('Tagget findes kun i den anden version.'),'help'));
@@ -229,7 +220,7 @@ export function initTeam({element, message, errorText, drawing, sharing, wifi, g
       }));
     }
     const nav = group(action(t('Oversigt'),summary));
-    if (index) nav.prepend(action('Forrige',() => issue(index-1)));
+    if (index) nav.prepend(action(t('Forrige'),() => issue(index-1)));
     if (index+1 < plan.issues.length) nav.append(action(t('Næste'),() => issue(index+1)));
     body.append(nav);
   }
@@ -247,7 +238,7 @@ export function initTeam({element, message, errorText, drawing, sharing, wifi, g
         body.append(p(t('Du overtager hele version ') + plan.incoming.version + t('. Lokale ændringer og tags, der mangler i den, vil kun være i den tidligere version.'),'team-warning'));
       } else {
         const omitted = [...selected.values()].filter(x => x === 'omit').length;
-        body.append(p('Valgt herfra ' + [...selected.values()].filter(x => x === 'local').length +
+        body.append(p(t('Valgt herfra ') + [...selected.values()].filter(x => x === 'local').length +
           t(' · Fra den anden ') + [...selected.values()].filter(x => x === 'incoming').length + t(' · Udeladt ') + omitted,'row-meta'));
       }
       body.append(p(t('Din nuværende version af “') + plan.local.project.name + t('” gemmes i Menu → Papirkurv og kan gendannes.')),

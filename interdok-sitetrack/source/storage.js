@@ -432,8 +432,8 @@ export function makeBackup(survey, records) {
     records: Array.from(records, record => ({
       tagKey: record.tagKey, column: record.column, floor: record.floor,
       nearby: record.nearby, location: record.location, updatedAt: record.updatedAt,
-      photos: record.photos.map(({ id, caption, blob, marks }) => {
-        if (!blob?.size) throw new SiteTrackError('invalid-photo');
+      photos: record.photos.map(({ id, caption, blob, marks, unreadable }) => {
+        if (unreadable || !blob?.size) throw new SiteTrackError('invalid-photo');
         parts.push(blob);
         return { id, caption, type: blob.type, size: blob.size, marks };
       })

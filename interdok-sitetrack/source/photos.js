@@ -31,7 +31,7 @@ export function displayPhoto(image, photo, urls, onError) {
     } catch { fail(); }
   },{once:true});
   if (photo.unreadable) {
-    image.alt = t('Billedet kan ikke læses. Scan en ny kopi.');
+    image.alt = t('Billedet kan ikke læses. Importér en ny kopi.');
     image.classList.add('photo-unavailable');
     queueMicrotask(fail);
     return;
