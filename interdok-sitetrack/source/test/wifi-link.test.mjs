@@ -165,3 +165,77 @@ test('peer connection errors after the first scan are distinct from rejected rep
   await assert.rejects(c.answer(offer),{code:'make-answer'});
   a.close(); b.close(); c.close();
 });
+
+test('manual Wi-Fi uses only this device’s masked host ports and keeps the original names', async t => {
+  const second = local.replace('56000','56001').replace(/[^ ]+\.local/, crypto.randomUUID()+'.local');
+  const peers = simulate(t, [local,second,local.replace('56000','56002').replace('typ host','typ relay')]);
+  const a = new WifiLink({localIPv4:'192.168.3.5'});
+  const b = new WifiLink({localIPv4:'10.1.2.3'});
+  const offer = await a.offer('send');
+  const {code} = await b.answer(offer);
+  await a.accept(code);
+  for (const [qr,ip] of [[offer,'192.168.3.5'],[code,'10.1.2.3']]) {
+    const hosts = JSON.parse(qr.slice(7))[6];
+    assert.deepEqual(hosts.filter(([address]) => address === ip).map(row => row[1]),[56000,56001]);
+    assert.equal(hosts.filter(([address]) => address.endsWith('.local')).length,2);
+    assert.equal(hosts.length,4);
+    assert.ok(qr.length <= 900);
+  }
+  assert.match(peers[1].remote.sdp,/192\.168\.3\.5 56001 typ host/);
+  for (const link of [a,b]) {
+    assert.equal(link.diagnostics.manual,true);
+    assert.equal(link.diagnostics.remote.mdns,true);
+    assert.equal(link.diagnostics.remote.ipv4,true);
+    assert.doesNotMatch(JSON.stringify(link.diagnostics),/192\.168|10\.1\.|\.local|5600|ABCD|STW1/i);
+    link.close();
+  }
+});
+
+test('manual entry cannot add a public address or change a known host address', async t => {
+  const direct = local.replace(/[^ ]+\.local/,'192.168.30.12');
+  simulate(t, [direct]);
+  for (const localIPv4 of ['127.0.0.1','192.0.2.1','169.254.1.1','2001:db8::1','test.local','10.0.0.1:9000','10.0.0.1\r\n','192.168.1.255','172.32.2.3']) {
+    const bad = new WifiLink({localIPv4});
+    await assert.rejects(bad.offer('send'), {code:'invalid-address'});
+  }
+  for (const localIPv4 of ['172.16.0.1','192.168.30.12']) {
+    const link = new WifiLink({localIPv4});
+    const hosts = JSON.parse((await link.offer('send')).slice(7))[6];
+    assert.equal(hosts.length,1);
+    assert.equal(hosts[0][0],'192.168.30.12');
+    assert.equal(link.diagnostics.manual,localIPv4 === hosts[0][0]);
+    link.close();
+  }
+});
+
+test('W5 distinguishes no pair, unanswered attempts and local contact without keeping raw stats', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const peers = simulate(t);
+  const a = new WifiLink({}), b = new WifiLink({});
+  const {code} = await b.answer(await a.offer('receive'));
+  const rows = [];
+  peers[0].getStats = async () => rows;
+  await a.accept(code);
+  assert.equal(a.diagnostics.pairs,false);
+  assert.equal(a.diagnostics.sent,null);
+  rows.push({type:'candidate-pair',requestsSent:3,responsesReceived:0,remoteCandidateId:'private'});
+  t.mock.timers.tick(1000);
+  await Promise.resolve();
+  assert.equal(a.diagnostics.pairs,true);
+  assert.equal(a.diagnostics.sent,true);
+  assert.equal(a.diagnostics.replies,false);
+  assert.equal(a.diagnostics.received,null);
+  rows[0].responsesReceived = 1;
+  t.mock.timers.tick(1000);
+  await Promise.resolve();
+  peers[0].iceConnectionState = 'connected';
+  peers[0].oniceconnectionstatechange();
+  rows.length = 0;
+  t.mock.timers.tick(1000);
+  await Promise.resolve();
+  a.close(); b.close();
+  t.mock.timers.runAll();
+  assert.equal(a.diagnostics.connected,true);
+  assert.equal(a.diagnostics.replies,true);
+  assert.doesNotMatch(JSON.stringify(a.diagnostics),/private|CandidateId/);
+});

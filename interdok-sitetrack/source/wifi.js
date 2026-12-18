@@ -1,8 +1,8 @@
 import { t, dateFormatter } from './i18n.js?v=12';
 import { loadSurvey, projectIdentity } from './storage.js?v=12';
-import { WifiLink, inspectOffer } from './wifi-link.js?v=17';
+import { WifiLink, inspectOffer, privateIPv4 } from './wifi-link.js?v=18';
 import { sendProject, receiveProject } from './wifi-transfer.js';
-import { paintCode, qrScanner, readQrPicture, prepareCamera } from './qr-tools.js?v=17';
+import { paintCode, qrScanner, readQrPicture, prepareCamera } from './qr-tools.js?v=18';
 
 const $ = id => document.getElementById('wifi-' + id);
 const date = dateFormatter({dateStyle:'short', timeStyle:'short'});
@@ -15,8 +15,9 @@ function reason(code, session) {
     case 'make-answer': return t('W3 · Første kode er læst. Deltageren kunne ikke danne svarkoden. Start forfra med en ny kode.');
     case 'accept-answer': return t('W4 · Masteren kunne ikke bruge svarkoden. Start forfra på begge telefoner.');
     case 'connection':
+      if (session.masterFailed) return t('W6 · Masteren meldte W5. Forsøget er afsluttet.');
       if (session.master && session.accepted) {
-        return t('W5 · Begge koder er læst. Der kom ingen direkte forbindelse mellem telefonerne.');
+        return t('W5 · Begge koder er læst. Overførslen kunne ikke starte.');
       }
       if (!session.master && session.showedAnswer) {
         return t('W6 · Deltageren fik ingen forbindelse. Tjek, om masteren har læst svarkoden.');
@@ -35,9 +36,37 @@ function reason(code, session) {
   }
 }
 
+function routeText(route) {
+  if (!route) return '–';
+  return [route.ipv4 && 'IPv4', route.ipv6 && 'IPv6', route.mdns && t('lokalt navn')].filter(Boolean).join(' + ') || t('lokalt link');
+}
+
+// Only anonymised milestones are displayed. No peer address, QR or key.
+function connectionInfo(d) {
+  const mark = value => value == null ? '–' : value ? t('ja') : t('nej');
+  return [
+    t('Her') + ' · ' + routeText(d.local) + (d.manual ? ' (' + t('manuel') + ')' : ''),
+    t('Modpart') + ' · ' + routeText(d.remote),
+    d.pairs === false && !d.connected ? t('Ingen brugbar forbindelse fundet') :
+      t('Kontaktforsøg') + ' · ' + t('sendt') + ' ' + mark(d.sent) + ' / ' + t('modtaget') + ' ' + mark(d.received),
+    t('Svar') + ' · ' + mark(d.replies) + '   ' + t('Forbundet') + ' · ' + mark(d.connected || d.secure)
+  ].join('\n');
+}
+
+function connectionHelp(d) {
+  if (d.secure) return t('Telefonerne fik en sikker forbindelse, men datakanalen åbnede ikke. Start forfra på begge telefoner.');
+  if (d.connected) return t('Telefonerne fik lokal kontakt, men forbindelsen blev ikke klar til overførsel. Start forfra på begge telefoner.');
+  if (d.replies || d.received) return t('Der kom kontakt fra den anden telefon. Hold begge skærme åbne, og start forfra med to nye koder.');
+  if (d.local?.mdns && !d.manual) return t('Prøv Manuel Wi-Fi-adresse på denne telefon, før du viser en ny kode. Find først adressen i telefonens Wi-Fi-indstillinger.');
+  if (d.remote?.mdns && !d.remote.ipv4) return t('Prøv Manuel Wi-Fi-adresse på den anden telefon, før den viser sin nye kode. Brug den telefons egen adresse.');
+  if (d.pairs === false) return t('Browseren fandt ingen brugbar vej mellem telefonerne. Tjek, at begge er på samme Wi-Fi, og start forfra.');
+  if (d.sent && d.replies === false) return t('Denne telefon sendte kontaktforsøg uden at få svar. Prøv et fælles Wi-Fi, hvor enhederne må tale sammen.');
+  return t('Prøv et fælles Wi-Fi, hvor enheder kan tale sammen. Gæstenet og nogle hotspots kan blokere forbindelsen.');
+}
+
 // A connection belongs to just one round and one pair of phones. A fresh
 // attempt invalidates every pending scan, timeout and transfer callback.
-export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, errorText}) {
+export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, errorText, sharing}) {
   const dialog = $('dialog');
   const project = $('project');
   const camera = qrScanner($('video'));
@@ -61,6 +90,7 @@ export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, er
     $('step').hidden = !task;
     $('task').textContent = task;
     $('connection-help').hidden = true;
+    $('diagnostics').hidden = $('use-file').hidden = true;
     $('backup').hidden = !['roles','error'].includes(name);
     $('reset').hidden = !['setup','scanner','code','error'].includes(name);
     dialog.scrollTop = 0;
@@ -68,6 +98,7 @@ export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, er
   function disconnect() {
     if (!session) return;
     clearTimeout(session.timer);
+    clearTimeout(session.helpTimer);
     session.abort.abort();
     session.link?.close();
     session.link = session.matrix = session.offer = session.outgoing = null;
@@ -78,19 +109,29 @@ export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, er
     disconnect();
     session = null;
     project.replaceChildren();
+    $('address').value = '';
+    $('manual').open = false;
+    $('diagnostics').textContent = '';
     for (const id of ['summary','name','info','progress-name']) $(id).textContent = '';
   }
   function fail(s, code) {
     if (!active(s)) return;
-    const byName = s.link?.namesOnly;
+    const d = s.link?.diagnostics;
+    const pairing = code === 'connection' || code === 'no-network' || code === 'expired';
+    if (pairing && s.send) s.fileCopy = s.outgoing;
     disconnect();
     page('error');
     status(reason(code,s),true);
-    if (code === 'connection' || code === 'no-network') {
+    if (code === 'connection' && d?.remote) {
       $('connection-help').hidden = false;
-      $('connection-help').textContent = byName
-        ? t('Kun lokale enhedsnavne var tilgængelige. Tillad kamera på begge telefoner, og prøv igen på et fælles Wi-Fi.')
-        : t('Prøv et fælles Wi-Fi, hvor enheder kan tale sammen. Gæstenet og nogle hotspots kan blokere forbindelsen.');
+      $('connection-help').textContent = connectionHelp(d);
+      $('diagnostics').textContent = connectionInfo(d);
+      $('diagnostics').hidden = false;
+    }
+    if (pairing && (s.fileCopy || s.send === false)) {
+      $('backup').hidden = true;
+      $('use-file').textContent = s.send ? t('Gem krypteret fil') : t('Modtag krypteret fil');
+      $('use-file').hidden = false;
     }
   }
   function deadline(s, ms, code) {
@@ -109,6 +150,19 @@ export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, er
   $('home').onclick = () => open();
   $('round').onclick = () => open(getCurrent()?.id);
   $('reset').onclick = () => open(session.preferred);
+  $('other-failed').onclick = () => {
+    const s = session;
+    if (!s || !active(s) || s.master || !s.showedAnswer || s.started) return;
+    s.masterFailed = true;
+    fail(s,'connection');
+  };
+  $('use-file').onclick = () => {
+    const s = session;
+    if (!s || $('use-file').hidden || !dialog.open) return;
+    dialog.close();
+    if (s.send) sharing.send(s.fileCopy);
+    else sharing.receive(getRounds().find(item => item.id === s.target));
+  };
   $('close').onclick = () => dialog.close();
   dialog.addEventListener('cancel', e => { if ($('close').disabled) e.preventDefault(); });
   dialog.addEventListener('close',() => { if (!dialog.open) cleanup(); });
@@ -164,19 +218,35 @@ export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, er
       ? t('Lad deltageren scanne koden i SiteTrack. Tryk derefter på Scan svarkode her.')
       : t('Tryk på Scan svarkode på masteren, og scan denne kode. Hold begge skærme åbne.');
     $('scan-answer').hidden = !s.master;
+    $('other-failed').hidden = true;
+    if (!s.master) s.helpTimer = setTimeout(() => {
+      if (active(s) && !s.started) $('other-failed').hidden = false;
+    }, 10000);
     if (s.master && !s.cameraReady) status(t('Kameraet kunne ikke startes. Du kan også vælge et billede af svarkoden, når du scanner.'));
+    if (s.link.diagnostics.manual === false) status(t('Telefonen oplyste selv sine adresser. Den indtastede adresse kunne ikke tilføjes.'));
   }
   $('start').onclick = async () => {
     const s = session;
     if (!active(s) || s.link || $('start').disabled) return;
+    const localIPv4 = $('address').value.trim();
+    if (localIPv4 && !privateIPv4(localIPv4)) {
+      $('manual').open = true;
+      $('address').focus();
+      status(t('Indtast telefonens private IPv4-adresse, eller lad feltet stå tomt.'),true);
+      return;
+    }
+    $('address').value = '';
+    $('manual').open = false;
     s.target = project.value || undefined;
     page('wait',t('Opretter forbindelse'));
+    let releaseCamera;
     try {
       if (s.master) {
         // Get permission from the user gesture before ICE gathering. Otherwise
         // the first QR may contain only mDNS names unreachable on the other phone.
         status(t('Klargør kamera til svarkoden…'));
-        s.cameraReady = await prepareCamera();
+        releaseCamera = await prepareCamera(s.abort.signal);
+        s.cameraReady = Boolean(releaseCamera);
         if (!active(s)) return;
       }
       status(s.master ? t('Klargør QR-kode…') : t('Klargør svarkode…'));
@@ -191,6 +261,7 @@ export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, er
         s.outgoing = outgoing;
       }
       s.link = new WifiLink({
+        localIPv4,
         onChannel: channel => transfer(s,channel),
         onError: code => fail(s,code)
       });
@@ -202,6 +273,7 @@ export function initWifi({getRounds, getCurrent, receive, canStart, tagTotal, er
       showCode(s);
       deadline(s,180000,'expired');
     } catch (e) { fail(s,e.code); }
+    finally { releaseCamera?.(); }
   };
 
   function scan() {

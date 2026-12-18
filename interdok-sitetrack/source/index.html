@@ -14,11 +14,11 @@
   <link rel="apple-touch-icon" href="./icons/sitetrack-apple-v2.png" sizes="180x180">
   <link rel="preload" href="./icons/bechgate-mark.png" as="image" media="(prefers-reduced-motion: no-preference)">
   <link rel="preload" href="./startup-sitetrack.webp" as="image" media="(prefers-reduced-motion: no-preference)">
-  <link rel="stylesheet" href="./styles.css?v=17">
+  <link rel="stylesheet" href="./styles.css?v=18">
   <link rel="stylesheet" href="./report.css?v=13">
   <link rel="stylesheet" href="./startup.css">
   <script src="./startup.js" defer></script>
-  <script type="module" src="./app.js?v=17"></script>
+  <script type="module" src="./app.js?v=18"></script>
 </head>
 <body>
   <header class="app-header">
@@ -37,7 +37,7 @@
           </select></label>
           <label>Tema<select id="theme"><option value="system">Følg system</option><option value="light">Lyst</option><option value="dark">Mørkt</option></select></label>
           <div class="update-tools">
-            <div class="version-row"><strong id="app-version">SiteTrack v17</strong><span id="app-source"></span></div>
+            <div class="version-row"><strong id="app-version">SiteTrack v18</strong><span id="app-source"></span></div>
             <button id="check-update" type="button" class="button">Søg efter opdatering</button>
             <button id="apply-update" type="button" class="button" hidden>Genindlæs</button>
             <p id="update-status" role="status" hidden></p>
@@ -271,6 +271,13 @@
       </div>
       <label><span id="wifi-project-label"></span><select id="wifi-project"></select></label>
       <p id="wifi-summary" class="help"></p>
+      <details id="wifi-manual">
+        <summary>Manuel Wi-Fi-adresse</summary>
+        <p class="help" id="wifi-address-help">Kun ved forbindelsesproblemer. Find denne telefons IPv4-adresse under det tilsluttede Wi-Fi. Brug telefonens egen adresse, ikke routerens. Den deles i QR-koden og gemmes ikke.</p>
+        <label><span>Denne telefons IPv4-adresse</span>
+          <input id="wifi-address" type="text" inputmode="text" autocapitalize="off" spellcheck="false" autocomplete="off" maxlength="15" aria-describedby="wifi-address-help">
+        </label>
+      </details>
       <p id="wifi-prepare-note" class="help">SiteTrack klargør kameraet til svarkoden, før den første kode vises.</p>
       <p class="wifi-note">Vis kun koden til din kollega. Hold begge skærme åbne under overførslen.</p>
       <button type="button" id="wifi-start" class="button primary"></button>
@@ -279,6 +286,7 @@
       <canvas id="wifi-qr" role="img" aria-label="QR-kode til lokal forbindelse"></canvas>
       <p id="wifi-instructions"></p>
       <button type="button" id="wifi-scan-answer" class="button primary">Scan svarkode</button>
+      <button type="button" id="wifi-other-failed" class="button" hidden>Master viser W5</button>
     </div>
     <div id="wifi-scanner" class="wifi-panel" hidden>
       <div class="wifi-viewfinder">
@@ -299,12 +307,14 @@
     </div>
     <p id="wifi-status" role="status" class="inline-status" hidden></p>
     <p id="wifi-connection-help" class="help" hidden></p>
+    <p id="wifi-diagnostics" class="wifi-note" hidden></p>
     <div id="wifi-finish" class="wifi-panel" hidden>
       <div class="import-file-summary"><strong id="wifi-name"></strong><p id="wifi-info"></p></div>
       <button id="wifi-save" type="button" class="button primary"></button>
       <button id="wifi-next" type="button" class="button">Næste deltager</button>
     </div>
     <button id="wifi-reset" type="button" class="button" hidden>Start forfra</button>
+    <button id="wifi-use-file" type="button" class="button" hidden></button>
     <p id="wifi-backup" class="help">Alternativt kan afsenderen vælge Del i taglisten og modtageren vælge Modtag eller Saml.</p>
   </dialog>
   <dialog id="send-dialog" class="transfer" aria-labelledby="send-heading">

@@ -21,7 +21,7 @@ function camera(t,getUserMedia) {
   });
   const saved = Object.getOwnPropertyDescriptor(globalThis,'navigator');
   Object.defineProperty(globalThis,'navigator',{value:{mediaDevices:{getUserMedia}},configurable:true});
-  globalThis.document = {hidden:false,createElement:canvas};
+  globalThis.document = Object.assign(new EventTarget(),{hidden:false,createElement:canvas});
   t.mock.timers.enable({apis:['setTimeout']});
   const scanner = qrScanner(video);
   t.after(() => {
@@ -117,7 +117,9 @@ test('master prepares only the camera and releases it before generating the firs
     assert.equal(opts.video.facingMode.ideal,'environment');
     return input;
   });
-  assert.equal(await prepareCamera(),true);
+  const release = await prepareCamera(new AbortController().signal);
+  assert.notEqual(input.track.readyState,'ended');
+  release();
   assert.equal(input.track.readyState,'ended');
 });
 
@@ -125,12 +127,32 @@ test('denied or delayed camera permission keeps picture selection possible and r
   const late = stream();
   let allow;
   camera(t,() => new Promise(resolve => { allow=resolve; }));
-  const attempt = prepareCamera();
+  const attempt = prepareCamera(new AbortController().signal);
   t.mock.timers.tick(15000);
-  assert.equal(await attempt,false);
+  assert.equal(await attempt,null);
   allow(late);
   await Promise.resolve();
   assert.equal(late.track.readyState,'ended');
   navigator.mediaDevices.getUserMedia = async () => { throw new Error('Permission denied'); };
-  assert.equal(await prepareCamera(),false);
+  assert.equal(await prepareCamera(new AbortController().signal),null);
+});
+
+test('closing or hiding the master stops preparation and late grants cannot restart the camera', async t => {
+  const ready = stream(), late = stream();
+  camera(t,async () => ready);
+  const controller = new AbortController();
+  const stop = await prepareCamera(controller.signal);
+  document.hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(ready.track.readyState,'ended');
+  stop();
+  document.hidden = false;
+  let grant;
+  navigator.mediaDevices.getUserMedia = () => new Promise(resolve => { grant = resolve; });
+  const attempt = prepareCamera(controller.signal);
+  controller.abort();
+  assert.equal(await attempt,null);
+  grant(late);
+  await Promise.resolve();
+  assert.equal(late.track.readyState,'ended');
 });

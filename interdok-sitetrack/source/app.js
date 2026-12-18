@@ -3,8 +3,8 @@ import { t, initLanguage, dateFormatter, translateStatus } from './i18n.js?v=12'
 import { checkPictures, displayPhoto } from './photos.js?v=12';
 import { initTeam } from './team.js?v=16';
 import { describeProject } from './combine.js?v=12';
-import { initWifi } from './wifi.js?v=17';
-import { initSharing } from './sharing.js?v=17';
+import { initWifi } from './wifi.js?v=18';
+import { initSharing } from './sharing.js?v=18';
 import { createDrawingEditor, markedImage } from './drawing.js?v=12';
 import {
   fieldNames, hasLocation, registrationMode, sameTag,
@@ -1146,7 +1146,7 @@ const sharing = initSharing(
 );
 const wifi = initWifi({
   getRounds: () => surveys, getCurrent: () => survey, canStart: readyForProjectAction,
-  receive: receiveProjectCopy, tagTotal, errorText
+  receive: receiveProjectCopy, tagTotal, errorText, sharing
 });
 const team = initTeam({element, message, errorText, drawing, sharing, wifi, getProject:() => survey, activate:activateProject});
 startApp();

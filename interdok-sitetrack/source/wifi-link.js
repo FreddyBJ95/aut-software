@@ -25,6 +25,23 @@ function localAddress(value) {
     (a === 192 && b === 168) || (a === 169 && b === 254);
 }
 
+const masked = host => /\.local$/i.test(host);
+
+// Optional, for the owner of this phone to supply their own Wi-Fi address.
+// Only private unicast IPv4. No public, link-local, loopback or DNS targets.
+export function privateIPv4(value) {
+  return localAddress(value) && !masked(value) && !value.includes(':') &&
+    !value.startsWith('169.254.') && !value.endsWith('.255');
+}
+
+function routes(hosts) {
+  return {
+    ipv4:hosts.some(([host]) => privateIPv4(host)),
+    ipv6:hosts.some(([host]) => host.includes(':') && !/^fe[89ab]/i.test(host)),
+    mdns:hosts.some(([host]) => masked(host))
+  };
+}
+
 function candidateValid(row) {
   return Array.isArray(row) && row.length === 3 && localAddress(row[0]) &&
     Number.isInteger(row[1]) && row[1] >= 1024 && row[1] <= 65535 &&
@@ -49,7 +66,7 @@ function localHosts(lines) {
   return [...unique.values()].sort((a,b) => rank(a[0]) - rank(b[0]) || b[2] - a[2]);
 }
 
-function pack(description, id, direction, events) {
+function pack(description, id, direction, events, localIPv4) {
   const {sdp, type} = description;
   const lines = sdp.split(/\r?\n/);
   const field = name => lines.find(line => line.startsWith(name))?.slice(name.length);
@@ -57,14 +74,32 @@ function pack(description, id, direction, events) {
   const hosts = [];
   const data = [id, direction, field('a=ice-ufrag:'), field('a=ice-pwd:'), fingerprint, field('a=setup:'), hosts];
   const prefix = type === 'offer' ? 'STW1:O:' : 'STW1:A:';
-  for (const row of localHosts([...lines, ...events])) {
+  const candidates = localHosts([...lines, ...events]);
+  if (!candidates.length) throw failure('no-network');
+  if (localIPv4 && !privateIPv4(localIPv4)) throw failure('invalid-address');
+  // Keep the original mDNS candidates. A manual alias can only use ports
+  // already opened for this session on this phone, never a guessed port.
+  const known = candidates.some(([host]) => host === localIPv4);
+  const aliases = new Map();
+  if (localIPv4 && !known) {
+    for (const [host,port,priority] of candidates) {
+      if (masked(host) && !aliases.has(port)) aliases.set(port, [localIPv4,port,priority]);
+    }
+  }
+  // Prioritize a requested route, retaining its original name too.
+  if (known) candidates.sort(([a],[b]) => Number(b === localIPv4) - Number(a === localIPv4));
+  if (aliases.size) {
+    const [original] = candidates.splice(candidates.findIndex(([host]) => masked(host)),1);
+    candidates.unshift(...Array.from(aliases.values()).slice(0,4), original);
+  }
+  for (const row of candidates) {
     hosts.push(row);
     if (prefix.length + JSON.stringify(data).length > codeLimit) hosts.pop();
     if (hosts.length >= 8) break;
   }
-  if (!hosts.length) throw failure('no-network');
   const code = prefix + JSON.stringify(data);
-  try { return {code, namesOnly:unpack(code,type).namesOnly}; }
+  const manual = localIPv4 ? hosts.some(([host]) => host === localIPv4) : null;
+  try { return {code, routes:unpack(code,type).routes, manual}; }
   catch { throw failure('unsupported'); }
 }
 
@@ -90,7 +125,7 @@ function unpack(code, type) {
     'a=fingerprint:sha-256 ' + hash.match(/../g).join(':'), 'a=setup:' + role,
     'a=mid:0','a=sctp-port:5000','a=max-message-size:65536',''
   ].join('\r\n');
-  return {id, direction, description:{type, sdp}, namesOnly:hosts.every(([host]) => /\.local$/i.test(host))};
+  return {id, direction, description:{type, sdp}, routes:routes(hosts)};
 }
 
 export async function inspectOffer(code) {
@@ -124,15 +159,58 @@ export class WifiLink {
   #channel;
   #session;
   #opened = false;
-  #namesOnly = false;
-  get namesOnly() { return this.#namesOnly; }
+  #localIPv4;
+  #local;
+  #remote;
+  #manual = null;
+  #poll;
+  #checks = {pairs:null, sent:null, received:null, replies:null, connected:false, secure:false};
+  get namesOnly() {
+    const only = route => route?.mdns && !route.ipv4 && !route.ipv6;
+    return Boolean(only(this.#local) && (!this.#remote || only(this.#remote)));
+  }
+  // Never return addresses, QR credentials, browser stats objects or round data.
+  get diagnostics() {
+    return {local:this.#local, remote:this.#remote, manual:this.#manual, ...this.#checks};
+  }
   #controller = new AbortController();
   #onChannel;
   #onError;
 
-  constructor({onChannel, onError}) {
+  constructor({onChannel, onError, localIPv4 = ''}) {
     this.#onChannel = onChannel;
     this.#onError = onError;
+    this.#localIPv4 = localIPv4;
+  }
+
+  #transportState() {
+    const peer = this.#peer;
+    this.#checks.connected ||= ['connected','completed'].includes(peer.iceConnectionState);
+    this.#checks.secure ||= peer.sctp?.transport?.state === 'connected' || peer.connectionState === 'connected';
+  }
+
+  // Retain only milestones. A browser can discard its candidate pairs on
+  // failure, and a missing counter is different from a reported zero.
+  async #sample() {
+    const peer = this.#peer;
+    const running = () => !this.#controller.signal.aborted && !this.#opened;
+    if (!running() || !peer.getStats) return;
+    try {
+      const stats = await peer.getStats();
+      if (!running()) return;
+      this.#transportState();
+      const checks = this.#checks;
+      checks.pairs ??= false;
+      stats.forEach(row => {
+        if (row.type !== 'candidate-pair') return;
+        checks.pairs = true;
+        checks.connected ||= row.state === 'succeeded' && row.nominated === true;
+        for (const [key,field] of [['sent','requestsSent'],['received','requestsReceived'],['replies','responsesReceived']]) {
+          if (Number.isFinite(row[field])) checks[key] ||= row[field] > 0;
+        }
+      });
+    } catch { /* Statistics are optional. Never interrupt pairing. */ }
+    if (running()) this.#poll = setTimeout(() => this.#sample(), 1000);
   }
 
   #failed = () => {
@@ -152,6 +230,7 @@ export class WifiLink {
       if (this.#opened || this.#controller.signal.aborted) return;
       // From here the transfer protocol handles receipts, errors and shutdown.
       this.#opened = true;
+      clearTimeout(this.#poll);
       this.#onChannel(channel);
     };
     channel.addEventListener('open', open, {once:true});
@@ -171,7 +250,9 @@ export class WifiLink {
       if (line) events.push(line);
     }
     peer.addEventListener('icecandidate', candidate);
+    peer.oniceconnectionstatechange = () => this.#transportState();
     peer.onconnectionstatechange = () => {
+      this.#transportState();
       if (peer.connectionState === 'failed' || peer.connectionState === 'closed') this.#failed();
     };
     try {
@@ -185,13 +266,17 @@ export class WifiLink {
       }
       await gather(peer, this.#controller.signal, events);
       if (this.#controller.signal.aborted) throw failure('closed');
-      const packed = pack(peer.localDescription, id, direction, events);
-      this.#namesOnly = packed.namesOnly && (!remote || remote.namesOnly);
+      const packed = pack(peer.localDescription, id, direction, events, this.#localIPv4);
+      this.#localIPv4 = '';
+      this.#local = packed.routes;
+      this.#manual = packed.manual;
+      this.#remote = remote?.routes;
+      if (remote) this.#sample();
       return packed.code;
     } catch (error) {
       if (this.#controller.signal.aborted) throw failure('closed');
       this.close();
-      if (error.code === 'no-network' || error.code === 'unsupported') throw error;
+      if (['no-network','unsupported','invalid-address'].includes(error.code)) throw error;
       throw failure(remote ? 'make-answer' : 'make-offer');
     } finally {
       peer.removeEventListener('icecandidate', candidate);
@@ -212,11 +297,14 @@ export class WifiLink {
   }
 
   async accept(code) {
-    const {id, direction, description, namesOnly} = unpack(code, 'answer');
+    const {id, direction, description, routes} = unpack(code, 'answer');
     if (!this.#session || this.#session.id !== id || this.#session.direction !== direction) throw failure('wrong-session');
     this.#session = null;
-    this.#namesOnly &&= namesOnly;
-    try { await this.#peer.setRemoteDescription(description); }
+    this.#remote = routes;
+    try {
+      await this.#peer.setRemoteDescription(description);
+      this.#sample();
+    }
     catch {
       if (this.#controller.signal.aborted) throw failure('closed');
       this.close();
@@ -227,6 +315,8 @@ export class WifiLink {
   close() {
     if (this.#controller.signal.aborted) return;
     this.#controller.abort();
+    clearTimeout(this.#poll);
+    this.#localIPv4 = '';
     this.#session = null;
     this.#channel?.close();
     this.#peer?.close();

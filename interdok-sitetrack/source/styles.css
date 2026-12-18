@@ -622,6 +622,11 @@ body:has(#drawing-dialog[open]) { overflow:hidden; overscroll-behavior:none; }
   outline:2px solid white; box-shadow:0 0 0 1px #0006,0 0 0 1px #0006 inset;
 }
 #wifi-connection-help { line-height:1.45; }
+#wifi-manual { border-block:1px solid var(--line); padding:8px 0; }
+#wifi-manual summary { color:var(--accent); cursor:pointer; font-size:.9rem; font-weight:650; padding:5px 0; }
+#wifi-manual .help { line-height:1.4; margin:4px 0 10px; }
+#wifi-address { display:block; width:100%; font-variant-numeric:tabular-nums; }
+#wifi-diagnostics { white-space:pre-line; font-variant-numeric:tabular-nums; line-height:1.5; }
 #wifi-meter { height:8px; }
 #wifi-count { font-variant-numeric:tabular-nums; }
 @media (max-width:520px) {

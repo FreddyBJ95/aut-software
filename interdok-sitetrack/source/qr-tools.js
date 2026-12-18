@@ -32,30 +32,34 @@ export async function readQrPicture(file) {
   }
 }
 
-// Master will need the rear camera to read the reply. Request access on
-// the button press before gathering local routes. No frames are read or
-// sent. Release the camera even if the user already closed the dialog.
-export async function prepareCamera() {
-  let timer;
-  async function request() {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio:false, video:{facingMode:{ideal:'environment'}}
-      });
-      for (const track of stream.getTracks()) track.stop();
-      return true;
-    } catch {
-      // A user can still pair via a picture when live capture is unavailable.
-      return false;
+// Master will need the rear camera for the reply. Keep the permission live
+// while gathering routes, even with a one-time permission. No frames are read.
+// A late grant must release its stream even after cancellation or timeout.
+export function prepareCamera(signal) {
+  return new Promise(resolve => {
+    if (signal.aborted || document.hidden || !navigator.mediaDevices?.getUserMedia) return resolve(null);
+    let stream, finished = false;
+    const timer = setTimeout(stop, 15000);
+    function stop() {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      signal.removeEventListener('abort',stop);
+      document.removeEventListener('visibilitychange',hidden);
+      stream?.getTracks().forEach(track => track.stop());
+      resolve(null);
     }
-  }
-  try {
-    return await Promise.race([
-      request(), new Promise(resolve => { timer = setTimeout(() => resolve(false), 15000); })
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
+    function hidden() { if (document.hidden) stop(); }
+    signal.addEventListener('abort',stop);
+    document.addEventListener('visibilitychange',hidden);
+    navigator.mediaDevices.getUserMedia({
+      audio:false, video:{facingMode:{ideal:'environment'}}
+    }).then(input => {
+      if (finished) return input.getTracks().forEach(track => track.stop());
+      stream = input;
+      resolve(stop);
+    }).catch(stop);
+  });
 }
 
 // Each camera start owns its stream. Permission may resolve after cancellation.

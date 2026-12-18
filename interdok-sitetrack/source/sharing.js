@@ -1,4 +1,4 @@
-import { paintCode, readQrPicture, qrScanner } from './qr-tools.js?v=17';
+import { paintCode, readQrPicture, qrScanner } from './qr-tools.js?v=18';
 import { t, language } from './i18n.js?v=12';
 import { checkPictures } from './photos.js?v=12';
 import { describeProject } from './combine.js?v=12';
@@ -52,8 +52,7 @@ function initSender(getProject) {
     canvas.width = 0;
     $('send-manual').open = false;
   }
-  async function begin() {
-    const project = getProject();
+  async function begin(project = getProject()) {
     if (!project || dialog.open) return;
     clear();
     const current = session;
@@ -110,8 +109,8 @@ function initSender(getProject) {
   $('send-done').addEventListener('click', () => dialog.close());
   $('close-send').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => { if (!dialog.open) clear(); });
-  $('share-round').addEventListener('click', begin);
-  $('share-report').addEventListener('click', begin);
+  $('share-round').addEventListener('click', () => begin());
+  $('share-report').addEventListener('click', () => begin());
   return begin;
 }
 
