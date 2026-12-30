@@ -70,10 +70,39 @@ dialog{max-width:min(480px,94vw);background:#102238;border:1px solid #526378;pad
 .key,summary,dialog,aside{overflow-wrap:anywhere}
 @media(max-width:820px){#times{grid-template-columns:1fr 1fr}#times label{display:flex;padding:9px;font-size:14px}#groups{grid-template-columns:1fr}#actions button{font-size:14px;padding:10px}}
 @media(max-width:430px){#times label{display:grid;justify-content:center}}
+#actions #openKids{background:#ffdb93;color:#11233c;font-weight:700}
+#kids,#game{padding:clamp(12px,3vw,24px);width:min(94vw,630px);max-width:94vw;max-height:94dvh;text-align:center;overscroll-behavior:contain}
+#kids h2,#game h2{margin:4px auto;font-size:clamp(23px,4vh,36px)}
+#how{margin:4px 0 10px;font-size:16px}
+#game [hidden]{display:none}
+#prompt{font:700 clamp(25px,5vh,46px) system-ui;color:#ffe1a9;margin:8px 0}
+#prompt strong{display:block}
+.animal,.symbol{display:grid;place-items:center;margin:auto;aspect-ratio:1;width:min(39dvh,68vw,320px);background:white url('dyr.webp') no-repeat;background-size:300% 300%;border-radius:14px}
+.symbol{background:none;font-size:min(30dvh,48vw,220px);line-height:1.15}
+#kidList,#choices,.gameActions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#kidList{margin:15px 0}
+#kidList button,#choices button{background:white;color:#102b43;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:clamp(15px,2.5vh,21px);font-weight:700;padding:6px 2px;margin:0;border-radius:12px}
+#kidList .animal,#kidList .symbol{width:min(12dvh,26vw);font-size:min(9dvh,18vw)}
+#choices:empty,#feedback:empty{display:none}
+#choices .animal{width:min(16dvh,31vw,160px)}
+#choices button{min-height:calc(min(16dvh,31vw,160px) + 42px)}
+#choices button.back{background:#245072;color:#ffe1a0;font: bold 50px Georgia}
+#choices button.correct{background:#a3efd0;opacity:1;box-shadow:0 0 0 3px #48caa3}
+#choices button.retry{opacity:.65}
+#feedback{font-size:21px;color:#ffe39c;font-weight:bold;margin-top:8px}
+#game[data-kind="4"] #prompt .animal{width:min(15dvh,30vw)}
+#game[data-kind="4"] #prompt strong{font-size:24px}
+#game .gameActions{margin-top:10px;gap:6px}
+#game .gameActions button{background:#1e415d;color:white;min-height:44px;padding:8px 2px;margin:0}
+#game .gameActions #draw{background:#ffd997;color:#172e45;font-weight:bold}
+#game .gameActions #draw:only-child{grid-column:1/-1}
+#game .gameActions #say[hidden]+#draw{grid-column:1/-1}
+#game .gameActions #finish,#game .gameActions #kidMenu{background:transparent;color:#e0eefa}
+@media(max-height:490px) and (orientation:landscape){#kidList{grid-template-columns:repeat(3,1fr)}#kidList .animal,#kidList .symbol{width:16dvh}#game[data-kind="6"] #choices{grid-template-columns:repeat(4,1fr)}#game #prompt .animal{width:29dvh}#game #prompt strong{font-size:20px}#game[data-kind="4"] #prompt .animal{width:16dvh}#game .gameActions{grid-template-columns:repeat(4,1fr)}}
 </style>
 <header><canvas></canvas><div><small>31. december 2026　✦　Norge</small><h1>Nytår ved fjorden</h1><small>Godt nytår　 ·　 Godt nytt år</small></div></header>
 <nav><button class=active id=plan>Køkkenplan</button><button id=shop>Indkøb</button><b id=clock></b><button id=awake>Hold skærm tændt</button></nav>
-<button id=alarm role=status hidden onclick="this.hidden=true"></button><dialog id=installHelp><small>Nytår ved fjorden</small><h2>Installér appen</h2><p><b>iPhone og iPad</b><br>Åbn siden i Safari. Tryk på Del og vælg Føj til hjemmeskærm. Slå Åbn som webapp til, hvis valget vises, og tryk Tilføj.</p><p><b>Android og computer</b><br>Åbn i Chrome eller Edge, og vælg Installér app i browserens menu.</p><p>Åbn appen én gang med net og vent på ✓ Klar offline. Tider og indkøb gemmes lokalt i appen.</p><button onclick="this.closest('dialog').close()">Luk</button></dialog><main><div id=notice></div><section id=kitchen><div id=times></div><div id=actions><button id=addEvent>+ Begivenhed</button><button id=openGames>✦ Begivenheder og lege</button><button id=installApp>Installér app</button><span id=offlineStatus class=muted role=status>Forbereder offlinebrug…</span></div><div id=warn></div><div id=bar><h2>På samme tid</h2><button id=toggle>Skjul diagram</button></div><div id=controls><button id=live></button><button id=sound></button><button id=testSound>Test lyd</button><span id=soundHint class=muted></span></div><section id=graph><div id=filters><button>Tapas</button><button>Hovedret</button><button>Dessert</button><button>Hele dagen</button><button>Kransekage</button></div>
+<button id=alarm role=status hidden onclick="this.hidden=true"></button><dialog id=installHelp><small>Nytår ved fjorden</small><h2>Installér appen</h2><p><b>iPhone og iPad</b><br>Åbn siden i Safari. Tryk på Del og vælg Føj til hjemmeskærm. Slå Åbn som webapp til, hvis valget vises, og tryk Tilføj.</p><p><b>Android og computer</b><br>Åbn i Chrome eller Edge, og vælg Installér app i browserens menu.</p><p>Åbn appen én gang med net og vent på ✓ Klar offline. Tider og indkøb gemmes lokalt i appen.</p><button onclick="this.closest('dialog').close()">Luk</button></dialog><main><div id=notice></div><section id=kitchen><div id=times></div><div id=actions><button id=openKids>Børnespil</button><button id=addEvent>+ Begivenhed</button><button id=openGames>✦ Begivenheder og lege</button><button id=installApp>Installér app</button><span id=offlineStatus class=muted role=status>Forbereder offlinebrug…</span></div><div id=warn></div><div id=bar><h2>På samme tid</h2><button id=toggle>Skjul diagram</button></div><div id=controls><button id=live></button><button id=sound></button><button id=testSound>Test lyd</button><span id=soundHint class=muted></span></div><section id=graph><div id=filters><button>Tapas</button><button>Hovedret</button><button>Dessert</button><button>Hele dagen</button><button>Kransekage</button></div>
 <div class=legend><span><i></i>Aktivt arbejde</span><span><i class=pass></i>Ventetid med tilsyn</span><span>Farve efter ret</span></div>
 <div id=cursorPanel><output id=point></output><input id=scrub type=range aria-label="Se samtidige opgaver"><div id=liveHint></div><div id=at></div></div>
 <div id=board></div><p class=muted>Træk i markøren for at se andre tidspunkter. Tryk på Følg uret for at vende tilbage. Tryk på en bjælke for opskrift og overlap. Vælg Hele dagen for de tidlige forberedelser.</p></section><dialog id=info></dialog><div id=grid><section><button id=jump>Vis næste</button><h2>Tidsplan</h2><div id=count class=muted></div><progress></progress><div id=steps></div></section><aside id=next></aside></div></section>
@@ -84,7 +113,8 @@ dialog{max-width:min(480px,94vw);background:#102238;border:1px solid #526378;pad
 <label>Bemærkning<input id=eventNote maxlength=220></label><label>Åbn en leg ved start<select id=eventGame></select></label>
 <p id=error role=alert></p><button>Gem begivenhed</button><button type=button id=deleteEvent>Fjern begivenhed</button><button type=button onclick="this.closest('dialog').close()">Annuller</button></form></dialog>
 <dialog id=manager><small>Nytår ved fjorden</small><h2>Begivenheder</h2><div id=events></div><button onclick="editEvent()">+ Ny begivenhed</button><h2>Familielege</h2><label><input type=checkbox id=autoGames> Vis overraskelser automatisk</label><p class=muted>Start en leg nu ved at trykke på den. Automatiske lege venter op til 10 minutter på en pause i planen og springes ellers over. Hold køkkenplanen åben.</p><div id=gameList></div><button onclick="this.closest('dialog').close()">Luk</button></dialog>
-<dialog id=game><small>✦　Familietid　✦</small><h2 id=gameTitle></h2><p id=how></p><div id=prompt></div><button id=answer>Vis svar</button><button id=draw>Nyt kort</button><button id=finish>Tilbage til planen</button></dialog>
+<dialog id=kids><small>✦　Familietid　✦</small><h2>Børnespil</h2><div id=kidList></div><button onclick="this.closest('dialog').close()">Tilbage til planen</button></dialog>
+<dialog id=game><h2 id=gameTitle></h2><p id=how></p><div id=prompt></div><div id=choices></div><div id=feedback aria-live=polite></div><button id=answer>Vis svar</button><div class=gameActions><button id=say>Læs højt</button><button id=draw>Nyt kort</button><button id=kidMenu>Andre spil</button><button id=finish>Til planen</button></div></dialog>
 <script>
 const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],get=(k,d)=>{try{return localStorage.getItem("nytaar26:"+k)??d}catch{return d}},put=(k,v)=>{try{localStorage.setItem("nytaar26:"+k,v)}catch{$('#notice').textContent='Denne browser gemmer ikke ændringer efter lukning.'}}
 function sky(){
@@ -135,31 +165,101 @@ const done=i=>get(stepKey(i),0)==1
 const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8)
 let events=JSON.parse(get('fjordEvents','[]'))
+const animals=['En hund','En kat','En kanin','En ko','En gris','En and','En elefant','En frø','En løve']
+const cries=['Vov vov','Miau',null,'Muh','Øf øf','Rap rap',null,'Kvak kvak','Brøl']
+const animalCards=animals.map((word,i)=>[word,i])
 const games=[
- ['Dyrecharader','Spil dyret uden at sige noget. De andre gætter.', ['En pingvin på glatis','En søvnig isbjørn','En elefant i bad','En frø der fryser','En kat der ser sne','En elg på ski']],
- ['Farvejagt','Peg på noget i stuen, der passer til kortet. Hvem finder det først?', ['Noget rødt','Noget der skinner','Noget blødt','Noget rundt','Noget grønt','Noget med striber']],
- ['Norsk eller dansk?','Gæt hvad nordmændene siger. Tryk for at se svaret.', [['En gulerod','En gulrot 🥕'],['En is','En is 🍦'],['Et egern','Et ekorn 🐿️'],['En kartoffel','En potet 🥔'],['En dreng','En gutt'],['En pige','Ei jente'],['En sommerfugl','En sommerfugl 🦋']]],
- ['Årets øjeblikke','Lad alle fortælle eller vise deres svar.', ['Hvad var det sjoveste, vi lavede i år?','Hvad vil du lære i 2027?','Hvilket dyr vil du se i Norge?','Hvem fik dig til at grine i dag?','Hvad skal vi lave sammen næste år?']]
+ ['Dyrecharader','Vis dyret med kroppen. De andre gætter.',animalCards],
+ ['Farvejagt','Find noget med samme farve.',[['Rød','🔴'],['Gul','🟡'],['Blå','🔵'],['Grøn','🟢'],['Lilla','🟣'],['Orange','🟠']]],
+ ['Norsk eller dansk?','Hvad hedder det på norsk?', [['En gulerod','🥕','En gulrot'],['En is','🍦','En is'],['Et egern','🐿️','Et ekorn'],['En kartoffel','🥔','En potet'],['En dreng','👦','En gutt'],['En pige','👧','Ei jente'],['En sommerfugl','🦋','En sommerfugl']]],
+ ['Årets øjeblikke','Fortæl eller vis dit svar.',[['Hvad fik dig til at grine?','😄'],['Hvad vil du lære?','💡'],['Hvilket dyr vil du se?','🐾'],['Hvem vil du kramme?','🤗'],['Hvad vil du lege?','🧸']]],
+ ['Find dyret','Tryk på det samme dyr.',animalCards],
+ ['Hvem siger det?','Lyt til en voksen. Tryk på dyret.',animalCards.filter((_,i)=>cries[i])],
+ ['Vendespil','Find to ens dyr.',animalCards],
+ ['Gør som mig','Gør det, du ser.',[['Klap','👏'],['Vink','👋'],['Sov','😴'],['Smil','😁'],['Dans','💃'],['Lav et kys','😚'],['Ræk tunge','😛']]]
 ]
-let gameIndex,deck=[]
+const shuffle=items=>{let a=items.slice();for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const pic=(i)=>typeof i==='number'?'<span role="img" aria-label="'+animals[i]+'" class="animal" style="background-position:'+(i%3)*50+'% '+Math.floor(i/3)*50+'%"></span>':'<span class="symbol">'+i+'</span>'
+const animalTile=i=>pic(i)+'<span>'+animals[i]+'</span>'
+let gameIndex,deck=[],timer,spoken,lastCard
 function playGame(i){
- gameIndex=i;deck=[]
- if($('#manager').open)$('#manager').close()
- if($('#info').open)$('#info').close()
+ gameIndex=i;deck=[];lastCard=null
+ for(let id of ['manager','info','kids'])if($('#'+id).open)$('#'+id).close()
  if(!$('#game').open)$('#game').showModal()
  drawGame()
 }
-function drawGame(){
- let [name,how,cards]=games[gameIndex]
- if(!deck.length)deck=cards.slice()
- let card=deck.splice(Math.floor(Math.random()*deck.length),1)[0]
- $('#gameTitle').textContent=name;$('#how').textContent=how
- $('#prompt').textContent=Array.isArray(card)?card[0]:card
- $('#answer').hidden=!Array.isArray(card)
- $('#answer').onclick=()=>{$('#prompt').textContent=card[1];$('#answer').hidden=true}
+function stopRound(){
+ clearTimeout(timer)
+ if(window.speechSynthesis)window.speechSynthesis.cancel()
 }
+function say(){
+ if(!window.speechSynthesis)return
+ stopSpeech()
+ let msg=new SpeechSynthesisUtterance(spoken);msg.lang='da-DK';msg.rate=.82
+ msg.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))$('#feedback').textContent='Læs ordene sammen med en voksen.'}
+ window.speechSynthesis.speak(msg)
+}
+function stopSpeech(){if(window.speechSynthesis)window.speechSynthesis.cancel()}
+function drawGame(){
+ stopRound()
+ let [name,how,cards]=games[gameIndex]
+ if(!deck.length){deck=shuffle(cards);if(deck.at(-1)===lastCard)deck.unshift(deck.pop())}
+ lastCard=deck.pop()
+ let [word,i,translation]=lastCard
+ $('#gameTitle').textContent=name;$('#how').textContent=how
+ $('#feedback').textContent=''
+ $('#answer').hidden=!translation
+ $('#draw').textContent=gameIndex===6?'Spil igen':'Nyt kort'
+ $('#say').hidden=!window.speechSynthesis||gameIndex===6
+ $('#choices').innerHTML=''
+ $('#game').dataset.kind=gameIndex
+ $('#prompt').innerHTML=pic(i)+'<strong>'+word+'</strong>'
+ spoken=word
+ $('#answer').onclick=()=>{$('#feedback').textContent=translation;$('#answer').hidden=true}
+ if(gameIndex===4||gameIndex===5){
+  if(gameIndex===5){spoken='Hvem siger '+cries[i]+'?';$('#prompt').innerHTML='<strong>'+spoken+'</strong>'}
+  let other=shuffle(cards.filter(c=>c[1]!==i))[0][1]
+  $('#choices').innerHTML=shuffle([i,other]).map(n=>'<button data-animal="'+n+'">'+animalTile(n)+'</button>').join('')
+  all('#choices button').forEach(b=>b.onclick=()=>{
+   if(+b.dataset.animal===i){
+    b.classList.add('correct');$('#feedback').textContent='Ja! '+word+' ⭐'
+    all('#choices button').forEach(x=>x.disabled=true)
+   }else{$('#feedback').textContent='Prøv igen';b.classList.add('retry')}
+  })
+ }
+ if(gameIndex===6)memory()
+ $('#game').scrollTop=0
+}
+function memory(){
+ $('#prompt').innerHTML=''
+ let pair=shuffle(animalCards).slice(0,2).map(x=>x[1]),faces=shuffle([...pair,...pair]),first=null,busy=false,found=0
+ let back=(b,j)=>{b.textContent='?';b.className='back';b.setAttribute('aria-label','Vend kort '+(j+1))}
+ $('#choices').innerHTML='<button></button>'.repeat(4)
+ all('#choices button').forEach((b,j)=>{
+  back(b,j)
+  b.onclick=()=>{
+   if(busy||!b.classList.contains('back'))return
+   b.className='';b.removeAttribute('aria-label');b.innerHTML=animalTile(faces[j]);$('#feedback').textContent=''
+   if(first===null){first=j;return}
+   let prev=first,a=all('#choices button')[prev];first=null
+   if(faces[prev]===faces[j]){
+    a.className=b.className='correct';a.disabled=b.disabled=true
+    $('#feedback').textContent=++found===2?'Begge par! ⭐ ⭐':'Et par! ⭐'
+   }else{
+    busy=true;$('#feedback').textContent='Prøv igen'
+    timer=setTimeout(()=>{back(a,prev);back(b,j);busy=false},1500)
+   }
+  }
+ })
+}
+$('#game').onclose=()=>{if(!$('#game').open)stopRound()}
+$('#say').onclick=say
 $('#draw').onclick=drawGame
 $('#finish').onclick=()=>$('#game').close()
+$('#kidMenu').onclick=()=>{$('#game').close();$('#kids').showModal()}
+$('#openKids').onclick=()=>$('#kids').showModal()
+$('#kidList').innerHTML=[0,4,6,5,1,7].map((n,j)=>'<button data-kid="'+n+'">'+pic([0,1,2,5,'🔵','👏'][j])+'<span>'+games[n][0]+'</span></button>').join('')
+all('#kidList button').forEach(b=>b.onclick=()=>playGame(+b.dataset.kid))
 let surprises=get('fjordPlay','0')==='1'
 function playSlots(){return [mins(times[0])+8,mins(times[1])+20,mins(times[2])+15,20*60+27].map(m=>m<1440?m:undefined)}
 function scheduleGames(day,now){
@@ -338,7 +438,7 @@ function serviceClock(){
   due.forEach(r=>fired.add(r.i+'@'+r.m))
   let fun=due.every(r=>r.k===4)&&due.find(r=>r.game>=0)
   if(fun&&!$('dialog[open]')&&!document.hidden)playGame(fun.game)
-  else if(!fun&&$('#game').open)$('#game').close()
+  else if(!fun){if($('#game').open)$('#game').close();if($('#kids').open)$('#kids').close()}
   lastAlert=day+':'+now
   $('#alarm').textContent=fmt(now)+'　'+due.map(r=>r.raw||r.title).join('  •  ')
   $('#alarm').hidden=false

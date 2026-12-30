@@ -1,5 +1,5 @@
-const prefix='nytaar-fjorden-',key=prefix+'v5'
-const assets=['./','./index.html','./manifest.webmanifest','./192.png','./512.png']
+const prefix='nytaar-fjorden-',key=prefix+'v6'
+const assets=['./','./index.html','./manifest.webmanifest','./192.png','./512.png','./dyr.webp']
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(key)
  await cache.addAll(assets.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'})))
