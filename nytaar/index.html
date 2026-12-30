@@ -1,0 +1,458 @@
+<!doctype html><html lang=da><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=theme-color content="#081525"><link rel=manifest href="manifest.webmanifest"><link rel=apple-touch-icon href="192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Nytår"><meta name="mobile-web-app-capable" content="yes"><meta name="robots" content="noindex"><title>Nytår ved fjorden</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#081525;color:#fff6e9;font:16px system-ui;font-variant-numeric:tabular-nums}header{height:clamp(220px,30vh,350px);position:relative;display:grid;place-items:center;text-align:center;isolation:isolate}canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1}h1,h2,h3{font:normal  clamp(40px,5.8vw,92px)/1.05 Georgia;margin:10px 0}h1{text-shadow:0 3px 24px #031323}small,em{font:600 12px system-ui;letter-spacing:2px;text-transform:uppercase;color:#f5cf90}header div{padding-bottom:22px}nav,main{max-width:1130px;margin:auto;padding:0 20px}nav{display:flex;align-items:center;border-bottom:1px solid #344054;gap:24px;position:sticky;top:0;background:#081525fa;z-index:3}button,input{font:inherit;color:inherit;background:none;border:none;cursor:pointer}button{padding:14px 0;color:#bac9da}button.active{color:#ffda97;box-shadow:inset 0 -2px}#clock{margin-left:auto;font-size:22px}#awake{font-size:14px}main{padding-bottom:90px}#times{display:grid;grid-template-columns:repeat(3,1fr);margin:22px 0;border-block:1px solid #38465a;background:#102036}#times label{padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;border-left:3px solid var(--c)}#times span,.kind{color:var(--c)}input[type=time]{font:26px Georgia;background:#192e45;color:white;padding:6px;border-radius:4px;color-scheme:dark;min-width:0}h2{font-size:32px}h3{font-size:24px}#grid{display:grid;grid-template-columns:1.6fr 1fr;gap:5%}aside{position:sticky;top:80px;align-self:start;background:linear-gradient(135deg,#16344a,#102137);padding:25px;border-top:2px solid #eaca91}p{line-height:1.55;color:#d1ddea}summary, label{cursor:pointer}summary{list-style:none;padding:15px 0;line-height:1.4}summary::-webkit-details-marker{display:none}summary:after{content:'＋';float:right;color:#b6cbd9}details[open]>summary:after{content:'−'}details{border-bottom:1px solid #ffffff1c}article{display:grid;grid-template-columns:61px 1fr 34px;align-items:start;gap:8px}article details{border-left:1px solid #40516a;padding-left:20px;position:relative}article summary:before{content:'';position:absolute;left:-6px;top:22px;width:11px;height:11px;border-radius:50%;background:var(--c);box-shadow:0 0 0 4px #081525}time{padding-top:16px;color:var(--c);font-weight:600}article input{margin:15px 0 0 6px}input[type=checkbox]{width:23px;height:23px;accent-color:#7adebf;flex:none}.done summary,.shop input:checked+span{opacity:.5;text-decoration:line-through}.serve summary{font-weight:bold;color:var(--c)}.now details{background:#163249}.shop label{display:flex;align-items:center;gap:12px;border-bottom:1px solid #304056;padding:10px 0}.shop{max-width:750px;margin:auto}.shop h2{margin-top:30px}.shop h3{color:#f5cf90;margin-top:24px}.shop summary{font-size:21px}#nextTime{font:48px Georgia;color:#f6d49e;margin:10px 0}aside button{background:#f7d597;color:#142238;width:100%;font-weight:bold;margin-top:8px}#warn{color:#ffc995}.muted{color:#adbed2;font-size:14px}progress{width:100%;accent-color:#eac181;height:7px}#jump{float:right;color:#efce95}.hide{display:none!important}
+@media(max-width:790px){#grid{display:flex;flex-direction:column}aside{position:static;width:100%;margin-bottom:22px;padding:18px}nav,main{padding-inline:13px}nav{gap:14px;font-size:15px}#clock{font-size:17px}#awake{font-size:12px}#times label{padding:9px 4px;display:grid;justify-content:center;text-align:center;font-size:14px}input[type=time]{font-size:19px;padding:4px;width:100%}#times{margin:14px 0}article{grid-template-columns:48px 1fr 31px;font-size:15px}article details{padding-left:13px}header{height:196px}h1{font-size:clamp(30px,9vw,55px)}small{font-size:10px}#nextTime{font-size:33px}aside p{margin:6px 0}#awake{max-width:67px}}
+#times .pick{display:flex;align-items:center;color:white;background:#1b3148;font:24px Georgia}
+.pick select{appearance:none;background:transparent;color:inherit;border:0;font:inherit;text-align:center;padding:7px;cursor:pointer;color-scheme:dark}
+#bar,#filters,.legend,#cursorPanel,.key{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+#bar{justify-content:space-between;margin-bottom:10px}
+#bar button,#filters button{padding:10px 12px;border:1px solid #36506a;font-size:15px}
+#bar .active,#filters .active{background:#f6d49e;color:#112337;border-color:#f6d49e;box-shadow:none}
+#filters{gap:5px}
+.legend{color:#c5d6e6;font-size:14px;gap:12px;padding:8px 0 14px}
+.legend i{display:inline-block;width:23px;height:11px;margin-right:6px;background:#ffcf85}
+.legend .pass,.pass{background:repeating-linear-gradient(130deg,#fff2 0px 2px,transparent 2px 6px),color-mix(in srgb,var(--ink,#ffcf85) 26%,#122238)}
+#cursorPanel{padding:13px 15px;background:#132941;border-left:3px solid #f7d195;gap:12px}
+#cursorPanel output{font:29px Georgia;color:#ffda97}
+#scrub{min-width:100px;flex:1;accent-color:#ffd38b;height:24px}
+#at{width:100%;display:flex;flex-wrap:wrap;gap:6px 25px;font-size:15px}
+#at span{color:var(--ink)}
+#board{--col:245px;max-height:66vh;overflow:auto;position:relative;scrollbar-color:#486079 #0d1d2f;margin-top:10px;border:1px solid #263950}
+#sheet{min-width:calc(var(--col) + var(--wide));position:relative}
+.grow{width:100%;display:grid;grid-template-columns:var(--col) 1fr;padding:0;border-bottom:1px solid #263d53;align-items:stretch;text-align:left;color:#eff6ff}
+.grow:hover,.grow.current{background:#18334d}
+.grow.current .key{background:#18334d}
+.key{padding:7px 12px;position:sticky;left:0;z-index:2;background:#0e2034;border-right:1px solid #344961;font-size:15px;gap:0;display:block}
+.key span{display:block;color:#adbed2;font-size:12px;margin-top:2px}
+.track{position:relative;background-image:linear-gradient(90deg,#39526888 1px,transparent 1px);background-size:var(--step) 100%}
+.block{position:absolute;top:24%;height:52%;display:flex;overflow:hidden;border:1px solid var(--ink);background:var(--ink);border-radius:3px}
+.block .pass{margin-left:auto}
+.grow.finished .key{text-decoration:line-through;color:#98afba}.finished .block{opacity:.37}
+.axis{position:sticky;top:0;background:#152941;z-index:4;font-size:13px;color:#bcd0e1}
+.axis .key{background:#152941;color:#d8e5ef}
+.axis .track span{position:absolute;top:9px;transform:translateX(-50%)}
+.axis .track span:first-child{transform:translateX(4px)}
+.needle{position:absolute;top:0;bottom:0;left:var(--col);right:0;pointer-events:none}
+.needle i{position:absolute;top:0;bottom:0;border-left:2px solid #fff4ce;box-shadow:0 0 8px #ffdf8180;z-index:1}
+#graph{margin-bottom:24px}
+dialog{max-width:min(480px,94vw);background:#102238;border:1px solid #526378;padding:24px;color:#faf4e7}dialog::backdrop{background:#020813bb}dialog button{width:100%;padding:12px;background:#f5ce8d;color:#142235}dialog button+button{background:none;color:white}
+@media(max-width:790px){#board{--col:143px}.key{font-size:13px;padding:8px}.key span{font-size:11px}.pick select{padding:6px 4px}#times .pick{font-size:20px;justify-content:center}#bar button,#filters button{font-size:13px;padding:10px 7px}#bar{gap:6px}#cursorPanel{padding:10px}#at{font-size:13px}.legend{font-size:12px;gap:7px}.axis .key{font-size:12px}}
+
+#controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0 16px}
+#controls button{border:1px solid #49617a;padding:10px 13px;font-size:15px}
+#controls [aria-pressed=true]{background:#183e40;color:#94f4dd;border-color:#64bfaa}
+#controls #testSound{border-color:transparent;text-decoration:underline;text-underline-offset:4px}
+#soundHint{flex:1;min-width:210px}
+#liveHint{width:100%;font-size:13px;color:#c0d5e3}
+#alarm{position:fixed;bottom:3vh;left:50%;transform:translateX(-50%);background:#ffda97;color:#112337;padding:16px 22px;max-width:94%;width:max-content;box-shadow:0 8px 38px #0009;font-weight:bold;z-index:10;font-size:20px}
+@media(max-width:520px){#controls button{font-size:14px;padding:10px 7px}#controls{gap:5px}#soundHint{margin-top:5px}}
+#times{grid-template-columns:repeat(4,minmax(0,1fr))}
+#groups{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:25px}
+#groups section{border-top:2px solid var(--ink)}
+#groups h3{color:var(--ink)}#groups h3 span{font:14px system-ui;float:right}
+.item,.addGood,.pair,#actions{display:flex;gap:8px;align-items:center}
+.item{border-bottom:1px solid #304056}
+.item label{flex:1;border:none;overflow-wrap:anywhere}
+.item button{font-size:23px;padding:7px 12px}
+.addGood{margin-top:12px}
+.addGood input,#editor input,#editor select{display:block;font-size:16px;padding:10px;background:#1b354b;border:1px solid #405973;color:white;width:100%;min-width:0}
+#editor label{display:block;margin:12px 0;color:#e5c894}
+#editor .pick{display:flex;align-items:center}
+#editor .pick select{min-width:56px}
+#actions{flex-wrap:wrap;margin-bottom:15px}
+.addGood button,#actions button,#undo{background:#16334a;padding:12px;color:#ffdc98;white-space:nowrap}
+#undo{position:sticky;top:68px;z-index:2;white-space:normal}
+#manager button,#game button,#editor button{margin-top:6px}
+#manager #events button,#gameList button,#game #draw,#editor #deleteEvent{background:#203e57;color:white}
+#manager label{display:flex;align-items:center;gap:8px}
+#game{text-align:center;background:radial-gradient(ellipse at top,#295373,#0a182b 75%);width:94vw;max-width:610px;border:1px solid #f5d297}
+#prompt{font:clamp(32px,5vw,58px) Georgia;color:#ffdc98;margin:35px 0}
+.key,summary,dialog,aside{overflow-wrap:anywhere}
+@media(max-width:820px){#times{grid-template-columns:1fr 1fr}#times label{display:flex;padding:9px;font-size:14px}#groups{grid-template-columns:1fr}#actions button{font-size:14px;padding:10px}}
+@media(max-width:430px){#times label{display:grid;justify-content:center}}
+</style>
+<header><canvas></canvas><div><small>31. december 2026　✦　Norge</small><h1>Nytår ved fjorden</h1><small>Godt nytår　 ·　 Godt nytt år</small></div></header>
+<nav><button class=active id=plan>Køkkenplan</button><button id=shop>Indkøb</button><b id=clock></b><button id=awake>Hold skærm tændt</button></nav>
+<button id=alarm role=status hidden onclick="this.hidden=true"></button><dialog id=installHelp><small>Nytår ved fjorden</small><h2>Installér appen</h2><p><b>iPhone og iPad</b><br>Åbn siden i Safari. Tryk på Del og vælg Føj til hjemmeskærm. Slå Åbn som webapp til, hvis valget vises, og tryk Tilføj.</p><p><b>Android og computer</b><br>Åbn i Chrome eller Edge, og vælg Installér app i browserens menu.</p><p>Åbn appen én gang med net og vent på ✓ Klar offline. Tider og indkøb gemmes lokalt i appen.</p><button onclick="this.closest('dialog').close()">Luk</button></dialog><main><div id=notice></div><section id=kitchen><div id=times></div><div id=actions><button id=addEvent>+ Begivenhed</button><button id=openGames>✦ Begivenheder og lege</button><button id=installApp>Installér app</button><span id=offlineStatus class=muted role=status>Forbereder offlinebrug…</span></div><div id=warn></div><div id=bar><h2>På samme tid</h2><button id=toggle>Skjul diagram</button></div><div id=controls><button id=live></button><button id=sound></button><button id=testSound>Test lyd</button><span id=soundHint class=muted></span></div><section id=graph><div id=filters><button>Tapas</button><button>Hovedret</button><button>Dessert</button><button>Hele dagen</button><button>Kransekage</button></div>
+<div class=legend><span><i></i>Aktivt arbejde</span><span><i class=pass></i>Ventetid med tilsyn</span><span>Farve efter ret</span></div>
+<div id=cursorPanel><output id=point></output><input id=scrub type=range aria-label="Se samtidige opgaver"><div id=liveHint></div><div id=at></div></div>
+<div id=board></div><p class=muted>Træk i markøren for at se andre tidspunkter. Tryk på Følg uret for at vende tilbage. Tryk på en bjælke for opskrift og overlap. Vælg Hele dagen for de tidlige forberedelser.</p></section><dialog id=info></dialog><div id=grid><section><button id=jump>Vis næste</button><h2>Tidsplan</h2><div id=count class=muted></div><progress></progress><div id=steps></div></section><aside id=next></aside></div></section>
+<section class="shop hide"><h2>Indkøb til fire</h2><p id=bought></p><button id=undo hidden></button><div id=groups></div></section></main>
+<dialog id=editor><form id=eventForm><small>31. december · norsk tid</small><h2 id=eventHeader></h2>
+<label>Navn<input id=eventName maxlength=65 required placeholder="Fx ring til familien"></label>
+<div class=pair><label>Start<span class=pick><select aria-label=Time id=eventHour></select> : <select aria-label=Minut id=eventMin></select></span></label><label>Minutter<input type=number id=eventLen min=1 max=1440 required></label></div>
+<label>Bemærkning<input id=eventNote maxlength=220></label><label>Åbn en leg ved start<select id=eventGame></select></label>
+<p id=error role=alert></p><button>Gem begivenhed</button><button type=button id=deleteEvent>Fjern begivenhed</button><button type=button onclick="this.closest('dialog').close()">Annuller</button></form></dialog>
+<dialog id=manager><small>Nytår ved fjorden</small><h2>Begivenheder</h2><div id=events></div><button onclick="editEvent()">+ Ny begivenhed</button><h2>Familielege</h2><label><input type=checkbox id=autoGames> Vis overraskelser automatisk</label><p class=muted>Start en leg nu ved at trykke på den. Automatiske lege venter op til 10 minutter på en pause i planen og springes ellers over. Hold køkkenplanen åben.</p><div id=gameList></div><button onclick="this.closest('dialog').close()">Luk</button></dialog>
+<dialog id=game><small>✦　Familietid　✦</small><h2 id=gameTitle></h2><p id=how></p><div id=prompt></div><button id=answer>Vis svar</button><button id=draw>Nyt kort</button><button id=finish>Tilbage til planen</button></dialog>
+<script>
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],get=(k,d)=>{try{return localStorage.getItem("nytaar26:"+k)??d}catch{return d}},put=(k,v)=>{try{localStorage.setItem("nytaar26:"+k,v)}catch{$('#notice').textContent='Denne browser gemmer ikke ændringer efter lukning.'}}
+function sky(){
+const c=$('canvas'),w=c.clientWidth,h=c.clientHeight,g=c.getContext('2d');c.width=w*2;c.height=h*2;g.scale(2,2)
+let seed=81,r=()=> (seed=seed*16807%2147483647)/2147483647,grad=g.createLinearGradient(0,0,0,h)
+;['#040d21','#132f50','#427384','#091728'].forEach((x,i)=>grad.addColorStop([0,.55,.78,1][i],x));g.fillStyle=grad;g.fillRect(0,0,w,h)
+for(let i=0;i<w/3;i++){g.fillStyle='rgba(255,235,194,'+r()+')';g.fillRect(w*r(),h*r()*.75,1.3,1.3)}
+for(let [x,y,R,color] of [[.11,.35,.34,'#ffce80'],[.88,.3,.29,'#ffe6b3'],[.975,.55,.19,'#ff9672'],[.19,.16,.13,'#9bebeb'],[.79,.51,.14,'#81eee2']]){
+g.save();g.translate(w*x,h*y);g.shadowColor=g.fillStyle=color;g.shadowBlur=5
+for(let i=0;i<92;i++){let a=r()*6.28,l=h*R*(.34+r()*.7);for(let j=4;j<23;j++){let t=j/23;g.globalAlpha=t*r();g.fillRect(Math.cos(a)*l*t,Math.sin(a)*l*t+t*t*l*.21,1.7,1.7)}}g.restore()}
+for(let k=0;k<3;k++){for(let x=0;x<w;x++){let t=x/w,y=h*(.755-(.5-Math.min(t,1-t))*(.69-k*.17)+.036*Math.sin(t*22+k*4)+.018*Math.sin(t*43+k)+.01*r()+k*.022);g.fillStyle=['#2b5067','#17344d','#0a1c30'][k];g.fillRect(x,y,1,h*.82-y);if(k==2&&r()<.08){g.fillStyle='#ffc679';g.fillRect(x,h*.8,2,1.7)}}}
+for(let i=0;i<w;i++){g.fillStyle=r()<.1?'#ffd98a70':'#89bccd40';g.fillRect(w*r(),(.82+r()*.17)*h,r()*12,.8)}
+}sky();window.addEventListener('resize',sky)
+const colors=['#7edbc8','#ffcf85','#efacc1','#c6afff','#80ceff'],names=['Tapas','Hovedret','Dessert','Kransekage','Begivenhed'],fmt=m=>[Math.floor(m/60)%24,m%60].map(v=>String(v).padStart(2,'0')).join(':'),mins=s=>+s.slice(0,2)*60+ +s.slice(3)
+let times=['16:00','17:30','19:00','23:55'].map((t,i)=>get('meal'+i,t))
+const data=[
+null,
+null,
+[1,-245,'Kog kartoflerne','Skræl 1 kg melede kartofler. Skær i ens stykker og kog dem møre i 15–20 min. Gør en bageplade klar med bagepapir.'],
+[1,-220,'Sprøjt kartoffelrosetter','Hæld vandet fra og damp kartoflerne tørre. Mos med 60 g smør og salt. Lad mosen dampe lidt af og rør 2 æggeblommer i. Sprøjt 16 små rosetter med stjernetyl. Køl hurtigt ned og stil på køl.'],
+[1,-195,'Gør grønt og bacon klar','Rens og skær 250 g champignon. Kog bønnerne efter posen, afkøl og tør dem. Vikl bacon om 8 små bundter. Sæt dem på køl adskilt fra svampene. Vask hænder og rengør brættet.'],
+[0,-85,'Rør aioli og gør fadene klar','Rør 1 dl mayonnaise med et lille revet fed hvidløg og citron. Sæt på køl. Find små skåle og fade frem. Dæk bordet og stil drikkevarer koldt.'],
+[0,-65,'Pil de norske rejer','Pil 500–700 g kogte rejer med skal. Dup dem tørre, dæk til og stil straks på køl. Skær citron i både.'],
+[0,-45,'Anret melon, ost og tomater','Læg serrano om melon. Anret brie, druer, oliven og mozzarella med halve tomater og pesto. Skær druer og små tomater på langs i kvarte til børnene. Hak resten af tomaterne med basilikum og olie til bruschetta.'],
+[0,-25,'Rist brødet på panden','Skær færdigbagt ciabatta i skiver. Rist i hvidløgssmør på en pande. Bruger I bake-off, så bag det efter pakken tidligere på dagen.'],
+[0,-10,'Top crostini og bruschetta','Smør crostini med flødeost og top med rejer. Læg tomat og balsamicoglace på brødskiverne. Anret resten af rejerne med aioli og citron.'],
+[0,0,'Servér tapas','Sæt fadene frem. Nyd rejerne og det lune brød sammen. Stil rester af rejer og aioli hurtigt på køl.'],
+[1,-70,'Tænd ovnen på 160 °C','Brug almindelig ovn. Find termometeret frem. Dup 800–1.000 g optøet, afpudset oksemørbrad tør. Bind den tynde ende ind under stegen. Krydr med salt og peber.'],
+[1,-60,'Brun oksemørbraden','Brun det hele, intakte kødstykke godt på alle sider og ender i olie på en varm pande. Tilsæt smør, rosmarin og knust hvidløg til sidst. Brug et rent fad.'],
+[1,-52,'Sæt mørbraden i ovnen','Stik termometeret i midten af den tykkeste del. Steg ved 160 °C. Regn med ca. 25–40 min. Sigt efter ca. 58–60 °C færdig for rosa kød. Temperaturen kan stige et par grader under hvile. Gennemsteg børnenes skiver separat på panden.'],
+[1,-35,'Tjek stegetermometeret','Følg temperaturen tæt nu. Tag stegen ud ved ca. 56–58 °C til rosa, også hvis den er tidligt færdig. Lad hvile løst dækket. Pensl rosetterne med smeltet smør.'],
+[1,-25,'Steg bønner med bacon','Steg bundterne med samlingen nedad på en pande. Vend undervejs til baconen er gennemstegt og sprød, ca. 10–12 min. Hold varme.'],
+[1,-20,'Skift fra steg til rosetter','Når kødet er klar, lad det hvile 15–20 min. Skru op til 225 °C og sæt rosetterne ind. Bag til gennemvarme og gyldne, ca. 15–20 min. Er stegen forsinket, så giv den tid og flyt serveringen.'],
+[1,-15,'Steg svampene','Steg i smør ved god varme 5–7 min. Krydr. Gennemsteg børnenes skiver på panden.'],
+[1,-10,'Varm rødvinssovsen','Varm den færdige rødvinssovs efter anvisningen på pakken. Rør undervejs og hæld den i en varm sovseskål.'],
+[1,-5,'Skær kødet og anret','Tjek rosetterne. Skær mørbraden på tværs af fibrene. Anret med bønner, svampe og rosetter. Servér rødvinssovsen til.'],
+[1,0,'Servér oksemørbrad','Sluk ovnen. Sæt maden på bordet og nyd middagen.'],
+[2,-20,'Klargør dåsefrugt','Lad frugten dryppe af i en sigte. Skær større stykker i små bidder og find fire desserttallerkener frem.'],
+[2,-12,'Hak chokoladen','Hak chokoladen fint. Sæt en færdig marengsrede på hver tallerken. Vent med fyldet, så rederne holder sig sprøde.'],
+[2,-5,'Fyld fuglerederne','Kom en kugle vaniljeis i hver rede. Fordel den afdryppede frugt og drys med chokolade.'],
+[2,0,'Servér fuglereder','Servér straks, mens rederne er sprøde og isen stadig er kold.'],
+null,
+[3,-10,'Gør klar til nytårsskålen','Sæt kransekagen på et fad. Find glas, kold champagne og børnechampagne frem.'],
+[3,0,'Servér kransekage og champagne','Hæld op og gør klar til at skåle ved midnat. Godt nytår!']]
+let rows=[],last=''
+const stepKey=i=>([18,21,22,23,24].includes(i)?'menu4-':'step26')+i
+const done=i=>get(stepKey(i),0)==1
+const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8)
+let events=JSON.parse(get('fjordEvents','[]'))
+const games=[
+ ['Dyrecharader','Spil dyret uden at sige noget. De andre gætter.', ['En pingvin på glatis','En søvnig isbjørn','En elefant i bad','En frø der fryser','En kat der ser sne','En elg på ski']],
+ ['Farvejagt','Peg på noget i stuen, der passer til kortet. Hvem finder det først?', ['Noget rødt','Noget der skinner','Noget blødt','Noget rundt','Noget grønt','Noget med striber']],
+ ['Norsk eller dansk?','Gæt hvad nordmændene siger. Tryk for at se svaret.', [['En gulerod','En gulrot 🥕'],['En is','En is 🍦'],['Et egern','Et ekorn 🐿️'],['En kartoffel','En potet 🥔'],['En dreng','En gutt'],['En pige','Ei jente'],['En sommerfugl','En sommerfugl 🦋']]],
+ ['Årets øjeblikke','Lad alle fortælle eller vise deres svar.', ['Hvad var det sjoveste, vi lavede i år?','Hvad vil du lære i 2027?','Hvilket dyr vil du se i Norge?','Hvem fik dig til at grine i dag?','Hvad skal vi lave sammen næste år?']]
+]
+let gameIndex,deck=[]
+function playGame(i){
+ gameIndex=i;deck=[]
+ if($('#manager').open)$('#manager').close()
+ if($('#info').open)$('#info').close()
+ if(!$('#game').open)$('#game').showModal()
+ drawGame()
+}
+function drawGame(){
+ let [name,how,cards]=games[gameIndex]
+ if(!deck.length)deck=cards.slice()
+ let card=deck.splice(Math.floor(Math.random()*deck.length),1)[0]
+ $('#gameTitle').textContent=name;$('#how').textContent=how
+ $('#prompt').textContent=Array.isArray(card)?card[0]:card
+ $('#answer').hidden=!Array.isArray(card)
+ $('#answer').onclick=()=>{$('#prompt').textContent=card[1];$('#answer').hidden=true}
+}
+$('#draw').onclick=drawGame
+$('#finish').onclick=()=>$('#game').close()
+let surprises=get('fjordPlay','0')==='1'
+function playSlots(){return [mins(times[0])+8,mins(times[1])+20,mins(times[2])+15,20*60+27].map(m=>m<1440?m:undefined)}
+function scheduleGames(day,now){
+ if(!surprises||day!==eventDay||document.hidden||$('dialog[open]')||$('#kitchen').classList.contains('hide'))return
+ playSlots().forEach((m,i)=>{
+  if(m===undefined||now<m||now>=m+10||get('played'+i,'')||$('dialog[open]'))return
+  if(rows.some(r=>!done(r.i)&&r.m<now+4&&r.m+durations[r.i]>now))return
+  put('played'+i,'1');playGame(i)
+ })
+}
+function listEvents(){
+ $('#events').innerHTML=events.slice().sort((a,b)=>a.m-b.m).map(e=>'<button data-edit="'+e.i+'">'+fmt(e.m)+' · '+escapeText(e.title)+' · '+e.len+' min　✎</button>').join('')||'<p class=muted>Ingen egne begivenheder endnu.</p>'
+ all('[data-edit]').forEach(b=>b.onclick=()=>editEvent(events.find(e=>e.i===b.dataset.edit)))
+ $('#autoGames').checked=surprises
+ $('#gameList').innerHTML=games.map(([n],i)=>'<button data-game="'+i+'">'+(playSlots()[i]===undefined?'':fmt(playSlots()[i])+'　')+n+'</button>').join('')
+ all('[data-game]').forEach(b=>b.onclick=()=>playGame(+b.dataset.game))
+}
+$('#autoGames').onchange=e=>{surprises=e.target.checked;put('fjordPlay',+surprises)}
+$('#openGames').onclick=()=>{listEvents();$('#manager').showModal()}
+$('#eventGame').innerHTML='<option value="-1">Ingen leg</option>'+games.map(([n],i)=>'<option value="'+i+'">'+n+'</option>').join('')
+let edited
+function editEvent(e){
+ if($('#manager').open)$('#manager').close()
+ if($('#info').open)$('#info').close()
+ edited=e
+ $('#eventHeader').textContent=e?'Redigér begivenhed':'Ny begivenhed'
+ $('#eventName').value=e?.title||''
+ $('#eventNote').value=e?.note||''
+ $('#eventHour').innerHTML=opts(24,e?Math.floor(e.m/60):18)
+ $('#eventMin').innerHTML=opts(60,e?e.m%60:0)
+ $('#eventLen').value=e?.len||10
+ $('#eventGame').value=e?.game??-1
+ $('#deleteEvent').hidden=!e
+ $('#error').textContent=''
+ $('#editor').showModal()
+}
+$('#addEvent').onclick=()=>editEvent()
+$('#eventGame').onchange=e=>{if(+e.target.value>=0&&!$('#eventName').value.trim())$('#eventName').value=games[+e.target.value][0]}
+function saveEvents(){
+ put('fjordEvents',JSON.stringify(events));$('#editor').close();render();listEvents()
+}
+$('#eventForm').onsubmit=e=>{
+ e.preventDefault()
+ let m=+$('#eventHour').value*60+ +$('#eventMin').value,len=+$('#eventLen').value,title=$('#eventName').value.trim()
+ if(!title||m+len>1440){$('#error').textContent='Skriv et navn og vælg en varighed, der slutter senest kl. 00:00.';return}
+ let entry={i:edited?.i||'e'+uid(),m,len,title,game:+$('#eventGame').value,note:$('#eventNote').value.trim()}
+ if(edited){events=events.filter(x=>x.i!==edited.i);if(edited.m!==m)put('step26'+entry.i,0)}
+ events.push(entry);saveEvents()
+ let wasLive=tracking;manual();mode=3;minute=m;graph();cursor(true)
+ let el=$('[data-id="'+entry.i+'"]');if(el)$('#board').scrollTop=el.offsetTop-80
+ $('#graph').classList.remove('hide');$('#toggle').textContent='Skjul diagram'
+ if(wasLive)followClock()
+}
+$('#deleteEvent').onclick=()=>{if(confirm('Fjern begivenheden fra planen?')){events=events.filter(x=>x.i!==edited.i);saveEvents()}}
+function appendEvents(){
+ events.forEach(e=>{
+  durations[e.i]=e.len;short[e.i]=escapeText(e.title)
+  rows.push({i:e.i,k:4,m:e.m,title:escapeText(e.title),raw:e.title,d:escapeText(e.note||'Egen begivenhed'),game:e.game,o:1})
+ })
+ rows.sort((a,b)=>a.m-b.m)
+}
+function eventButtons(){
+ events.forEach(e=>{
+ let box=$('#s'+e.i+' details')
+ let btn=document.createElement('button');btn.textContent='Redigér eller fjern';btn.onclick=()=>editEvent(e);box.append(btn)
+ if(e.game>=0){let b=document.createElement('button');b.textContent='　Start leg';b.onclick=()=>playGame(e.game);box.append(b)}
+ })
+}
+
+function render(){
+let t=times.map(mins)
+$('#warn').textContent=[t[1]-t[0]<90?'Sæt gerne 90 min. af mellem tapas og hovedret.':'',t[2]-t[1]<25?'Afsæt 20 minutter til desserten.':'',t[3]-t[2]<15?'Sæt kransekagen efter desserten.':''].join(' ').trim()
+rows=data.flatMap((r,i)=>{if(!r)return [];let [k,o,title,d]=r;return [{i,k,o,title,d,m:t[k]+o}]});appendEvents()
+$('#steps').innerHTML=rows.map(({i,k,o,title,d,m})=>'<article id="s'+i+'" style="--c:'+colors[k]+'" class="'+(!o?'serve ':'')+(done(i)?'done':'')+'"><time>'+fmt(m)+'</time><details><summary>'+title+' <span class=muted>· '+durations[i]+' min</span></summary><p>'+d+'</p></details><input aria-label="'+title+'" type=checkbox '+(done(i)?'checked':'')+'></article>').join('')
+rows.forEach(({i})=>$('#s'+i+' input').onchange=()=>mark(i))
+eventButtons();last='';tick();graph();serviceClock()
+}
+function mark(i){let n=!done(i);put(stepKey(i),+n);$('#s'+i).classList.toggle('done',n);$('#s'+i+' input').checked=n;last='';tick();graph();serviceClock()}
+function tick(){
+let z=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Oslo',dateStyle:'short',timeStyle:'short',hourCycle:'h23'}).format(new Date()),date=z.slice(0,10),hh=z.slice(-5),now=mins(hh)
+$('#clock').textContent=hh
+let left=rows.filter(x=>!done(x.i)),a=left[0],b=left[1],n=rows.length-left.length
+if(last===hh+n)return;last=hh+n
+$('#count').textContent=n+' af '+rows.length+' trin klaret · Tryk på et trin for opskrift'
+$('progress').max=rows.length;$('progress').value=n
+all('.now').forEach(e=>e.classList.remove('now'))
+if(!a){$('#next').innerHTML='<small>Alt er klar</small><h2>Godt nytår!</h2><p>Tak for i år!</p>';return}
+$('#s'+a.i).classList.add('now')
+let diff=a.m-now
+$('#next').innerHTML='<small>'+names[a.k]+' · '+(date==='2026-12-31'?(diff>0?'Om '+diff+' min':diff===0?'Nu':'Planlagt for '+(-diff)+' min siden'):'31. december')+'</small><div id=nextTime>'+fmt(a.m)+'</div><h3>'+a.title+'</h3><p>'+a.d+'</p><button id=ready>✓　Færdig med trinnet</button>'+(b?'<p class=muted>Derefter　'+fmt(b.m)+' · '+b.title+'</p>':'')+'<p class=muted>Inden start · Tø mørbraden op i køleskabet. Tiderne er vejledende. Følg stegetermometeret.</p>'
+$('#ready').onclick=()=>mark(a.i)
+}
+const durations=[25,15,25,20,20,15,20,20,10,10,5,10,8,32,5,12,20,7,5,5,5,8,7,5,5,15,10,5]
+const work={2:7,11:5,13:2,16:3}
+const short=['','','Kartofler','Sprøjt rosetter','Bønner og bacon','Aioli og bord','Pil rejer','Tapasfade','Rist brød','Top brødet','Servér tapas','Forvarm ovn','Brun mørbrad','Mørbrad i ovn','Tjek temperatur','Steg bønner','Bag rosetter','Steg svampe','Rødvinssovs','Skær og anret','Servér hovedret','Frugt','Chokolade','Fyld reder','Servér fuglereder','Kødet hviler','Gør glas klar','Kransekage og champagne']
+const pad=n=>String(n).padStart(2,'0'),opts=(n,v)=>Array.from({length:n},(_,i)=>'<option '+(i===v?'selected':'')+'>'+pad(i)+'</option>').join('')
+$('#times').innerHTML=times.map((t,i)=>'<label style="--c:'+colors[i]+'"><span>'+names[i]+'</span><span class=pick><select aria-label="'+names[i]+' timer">'+opts(24,+t.slice(0,2))+'</select>:<select aria-label="'+names[i]+' minutter">'+opts(60,+t.slice(3))+'</select></span></label>').join('')
+let mode=3,minute=mins(times[1])-13,allTasks=[],chartRows=[],start,end
+all('#times .pick').forEach((box,i)=>box.onchange=()=>{
+let [h,m]=box.querySelectorAll('select'),v=h.value+':'+m.value
+if(mins(v)>1435||mins(v)<[85,245,20,10][i]){h.value=times[i].slice(0,2);m.value=times[i].slice(-2);alert('Vælg et tidspunkt, så hele forløbet ligger den 31. december og serveringen starter senest 23:55.');return}
+if(i===(mode===4?3:mode===3?-1:mode))minute+=mins(v)-mins(times[i])
+times[i]=v;put('meal'+i,v);render()
+})
+const eventDay='2026-12-31',oslo=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Oslo',dateStyle:'short',timeStyle:'short',hourCycle:'h23'})
+let tracking=true,audioCtx,soundOn=false,stamp='',lastAlert='',fired=new Set()
+function osloTime(date=new Date()){
+ const s=oslo.format(date)
+ return {day:s.slice(0,10),now:mins(s.slice(-5))}
+}
+function dueAt(day,now){
+ if(day!==eventDay)return []
+ return rows.filter(r=>r.m===now&&!done(r.i)&&!fired.has(r.i+'@'+r.m))
+}
+function chime(){
+ const t=audioCtx.currentTime
+ for(let [f,lag,level] of [[830,0,.24],[1245,.2,.17],[1660,.2,.045]]){
+  let tone=audioCtx.createOscillator(),gain=audioCtx.createGain(),at=t+lag
+  tone.frequency.value=f
+  gain.gain.setValueAtTime(0,at)
+  gain.gain.linearRampToValueAtTime(level,at+.016)
+  gain.gain.exponentialRampToValueAtTime(.0001,at+1.32)
+  tone.connect(gain);gain.connect(audioCtx.destination);tone.start(at);tone.stop(at+1.36)
+ }
+}
+function soundUI(){
+ let on=soundOn&&audioCtx?.state==='running'
+ $('#sound').textContent=on?'Lyd til ✓':soundOn?'Genstart lyd':'Slå lyd til'
+ $('#sound').setAttribute('aria-pressed',String(!!on))
+ $('#soundHint').textContent=(on?'Lyd er aktiv. ':soundOn?'Lyden er sat på pause. ':'')+'Alarmer den 31. december. Hold siden åben og skærmen tændt.'
+}
+async function enableSound(){
+ try{
+  if(!audioCtx){
+   audioCtx=new (window.AudioContext||window.webkitAudioContext)()
+   audioCtx.onstatechange=soundUI
+  }
+  await audioCtx.resume()
+  if(audioCtx.state!=='running')throw Error()
+  chime();soundOn=true;soundUI()
+ }catch{soundOn=false;soundUI();$('#soundHint').textContent='Lyden kunne ikke starte. Åbn siden i en browser og prøv igen.'}
+}
+$('#sound').onclick=()=>{
+ if(soundOn&&audioCtx.state==='running'){soundOn=false;soundUI()}else enableSound()
+}
+$('#testSound').onclick=enableSound
+function trackUI(){
+ $('#live').textContent=tracking?'Følger uret ✓':'Følg uret'
+ $('#live').setAttribute('aria-pressed',String(tracking))
+ $('#liveHint').textContent=tracking?'':'Manuel visning · Opgavealarmerne følger stadig uret.'
+}
+function clockCursor(day,now,force=false){
+ if(!tracking)return
+ if(!force&&stamp===day+':'+now)return
+ stamp=day+':'+now
+ let before=now<start,after=now>=end
+ $('#scrub').value=Math.max(start,Math.min(end-1,now))
+ cursor(true)
+ $('#point').textContent=fmt(now)
+ let hint=day===eventDay?'':'Forhåndsvisning · '
+ $('#liveHint').textContent=hint+'Norsk tid'+(before?' · Diagrammet starter kl. '+fmt(start):after?' · Diagrammet er slut.':'')
+ if(before||after){
+  $('.needle').hidden=true
+  all('.grow.current').forEach(e=>e.classList.remove('current'))
+  $('#at').textContent=before?'Første opgave kl. '+fmt(rows[0].m):'Ingen flere opgaver i dag'
+ }
+ let current=$('.grow.current')||all('[data-id]').find((el,i)=>chartRows[i].m>=now)
+ let board=$('#board')
+ if(current&&board.clientHeight)board.scrollTop=Math.max(0,current.offsetTop-board.clientHeight*.32)
+}
+function serviceClock(){
+ let {day,now}=osloTime()
+ if(day+':'+now!==lastAlert)$('#alarm').hidden=true
+ let due=dueAt(day,now)
+ if(due.length){
+  due.forEach(r=>fired.add(r.i+'@'+r.m))
+  let fun=due.every(r=>r.k===4)&&due.find(r=>r.game>=0)
+  if(fun&&!$('dialog[open]')&&!document.hidden)playGame(fun.game)
+  else if(!fun&&$('#game').open)$('#game').close()
+  lastAlert=day+':'+now
+  $('#alarm').textContent=fmt(now)+'　'+due.map(r=>r.raw||r.title).join('  •  ')
+  $('#alarm').hidden=false
+  if(soundOn&&audioCtx?.state==='running')chime()
+ }
+ scheduleGames(day,now);clockCursor(day,now)
+}
+function manual(){tracking=false;trackUI();$('.needle').hidden=false}
+function followClock(){
+ tracking=true;mode=3;trackUI();graph()
+}
+$('#live').onclick=()=>{if(tracking){manual();cursor(false)}else followClock()}
+function alignClock(){
+ if(tracking){let {day,now}=osloTime();clockCursor(day,now,true)}
+}
+trackUI();soundUI()
+
+function graph(){
+let t=times.map(mins),list=rows.map(r=>({...r,len:durations[r.i],active:work[r.i]??durations[r.i]}))
+list.push({i:25,m:t[1]-20,k:1,len:15,active:0,title:'Lad mørbraden hvile',d:'Lad kødet hvile løst dækket, mens rosetterne bager. Skær det først lige før servering. Tiden afhænger af kernetemperaturen.'})
+list.sort((a,b)=>a.m-b.m)
+let full=mode===3,focus=mode===4?3:mode,step=full?30:15
+start=Math.floor((full?list[0].m:t[focus]-[85,70,20,10][focus])/step)*step
+end=Math.ceil((full?Math.max(...list.map(r=>r.m+r.len)):Math.min(1440,t[focus]+10))/step)*step
+let width=end-start,pct=n=>100*n/width+'%',x=n=>pct(n-start)
+allTasks=list;chartRows=list.filter(r=>r.m<end&&r.m+r.len>start)
+let ticks=''
+for(let j=start;j<end;j+=step)ticks+='<span style="left:'+x(j)+'">'+fmt(j)+'</span>'
+let top=$('#board').scrollTop,left=$('#board').scrollLeft
+$('#board').innerHTML='<div id=sheet style="--wide:'+Math.max(320,width/step*60)+'px;--step:'+pct(step)+'"><div class="axis grow"><div class=key>Opgave · ca. tid</div><div class=track>'+ticks+'</div></div>'+chartRows.map(r=>{
+let a=Math.max(r.m,start),b=Math.min(r.m+r.len,end),wait=Math.max(0,b-Math.max(a,r.m+r.active))
+return '<button class="grow '+(done(r.i)?'finished':'')+'" data-id="'+r.i+'" style="--ink:'+colors[r.k]+'"><div class=key>'+(done(r.i)?'✓ ':'')+short[r.i]+'<span>'+fmt(r.m)+'–'+fmt(r.m+r.len)+' · '+r.len+' min</span></div><div class=track><div class=block style="left:'+x(a)+';width:'+pct(b-a)+'"><div class=pass style="width:'+100*wait/(b-a)+'%"></div></div></div></button>'
+}).join('')+'<div class=needle><i></i></div></div>'
+$('#board').scrollTop=top;$('#board').scrollLeft=left
+let s=$('#scrub');s.min=start;s.max=end-1;minute=Math.min(end-1,Math.max(start,minute));s.value=minute
+all('#filters button').forEach((el,i)=>el.classList.toggle('active',i===mode))
+all('[data-id]').forEach((el,i)=>el.onclick=()=>showTask(chartRows[i]))
+cursor(false);alignClock()
+}
+function cursor(follow){
+minute=+$('#scrub').value
+$('#point').textContent=fmt(minute)
+let fraction=(minute-start)/(end-start)
+$('.needle i').style.left=fraction*100+'%'
+let active=[]
+all('[data-id]').forEach((el,i)=>{
+let r=chartRows[i],on=r.m<=minute&&minute<r.m+r.len
+el.classList.toggle('current',on)
+if(on)active.push('<span style="--ink:'+colors[r.k]+'">'+short[r.i]+' · '+(minute-r.m<r.active?'aktiv':'ventetid')+'</span>')
+})
+$('#at').innerHTML=active.join('')||'Ingen planlagte opgaver lige nu'
+if(follow){let board=$('#board'),track=$('.needle');board.scrollLeft=track.clientWidth*fraction-(board.clientWidth-track.offsetLeft)/2}
+}
+function showTask(r){
+let overlap=allTasks.filter(q=>q.i!==r.i&&r.m<q.m+q.len&&q.m<r.m+r.len)
+$('#info').innerHTML='<small>'+fmt(r.m)+' – '+fmt(r.m+r.len)+' · ca. '+r.len+' min</small><h3>'+r.title+'</h3><p>'+r.d+'</p>'+(r.active<r.len?'<p>'+r.active+' min aktivt · '+(r.len-r.active)+' min ventetid</p>':'')+(overlap.length?'<small>Samtidig i perioden</small><p>'+overlap.map(q=>fmt(Math.max(q.m,r.m))+'–'+fmt(Math.min(q.m+q.len,r.m+r.len))+'　'+short[q.i]).join('<br>')+'</p>':'')+(r.i!==25?'<button id=checkTask>'+(done(r.i)?'Fortryd afkrydsning':'✓ Færdig med trinnet')+'</button>':'')+'<button id=closeTask>Luk</button>'
+$('#closeTask').onclick=()=>$('#info').close()
+if(r.i!==25)$('#checkTask').onclick=()=>{mark(r.i);$('#info').close()}
+if(r.k===4){let edit=document.createElement('button');edit.textContent='Redigér eller fjern';edit.onclick=()=>editEvent(events.find(e=>e.i===r.i));$('#info').prepend(edit)}
+$('#info').showModal()
+}
+$('#scrub').oninput=()=>{manual();cursor(true)}
+all('#filters button').forEach((el,i)=>el.onclick=()=>{manual();mode=i;minute=mins(times[i===3?1:i===4?3:i])-[12,13,10,13,2][i];graph();cursor(true)})
+$('#toggle').onclick=()=>{let hidden=$('#graph').classList.toggle('hide');$('#toggle').textContent=hidden?'Vis diagram':'Skjul diagram';alignClock()}
+$('#jump').onclick=()=>$('.now')?.scrollIntoView({block:'center'})
+render();serviceClock();setInterval(()=>{serviceClock();tick()},1000)
+const seeds=[[[22, "Rejer med skal · 500–700 g"], [23, "Cantaloupemelon · 1 stk."], [24, "Cherrytomater · 1 bakke"], [25, "Vindruer"], [26, "Citroner · 2 stk."], [27, "Basilikum"], [29, "Hvidløg"], [14, "Serranoskinke · 100 g"], [16, "Brie · 200 g"], [17, "Mini-mozzarella · 1 pose"], [18, "Philadelphia naturel · 1 pakke"], [0, "Ciabatta til opbagning · 2 stk."], [1, "Crostini · 1 pose"], [2, "Grøn pesto · 1 glas"], [3, "Hvidløgsoliven · 1 glas"], [4, "Balsamicoglace · 1 flaske"], [5, "Mayonnaise · 1 glas"]], [[13, "Oksemørbrad · 800–1.000 g"], ["sauce", "Færdig rødvinssovs · 1 pakke"], [30, "Kartofler · 1 kg"], [33, "Æg · 2 stk. til rosetterne"], [19, "Smør · 500 g"], [28, "Rosmarin"], [31, "Champignon · 250 g"], [15, "Bacon · 200 g"], [21, "Grønne bønner · 1 pose"], [38, "Salt og peber"], [39, "Olie"], [40, "Stegetermometer"], [41, "Sprøjtepose med stjernetyl"]], [["nest", "Marengsreder · 4 stk."], ["fruit", "Dåsefrugt · 1 stor dåse"], [34, "Vaniljeis · ½ liter"], [7, "Mørk chokolade · 200 g"]], [[8, "Kransekage · 1 pakke"], ["bubbles", "Champagne · 1 flaske"], [12, "Børnechampagne · 1 flaske"], [9, "Chips"], [10, "Dip"]]]
+let groceries=JSON.parse(get('fjordShop','null'))||seeds.map(group=>group.map(([i,name])=>({i,name,checked:i==='sauce'||get('nytaar26rema'+i,0)==1})))
+function saveShop(){
+ put('fjordShop',JSON.stringify(groceries))
+ let items=groceries.flat()
+ $('#bought').textContent=items.filter(x=>x.checked).length+' af '+items.length+' varer i hus · Gemmes på denne enhed'
+ groceries.forEach((group,k)=>$('#qty'+k).textContent=group.filter(x=>x.checked).length+' / '+group.length)
+}
+let undo
+function shopView(){
+ $('#groups').innerHTML=groceries.map((group,k)=>'<section style="--ink:'+colors[k]+'"><h3>'+names[k]+' <span id=qty'+k+'></span></h3>'+(k===3?'<p>Champagne og børnebobler til nytårsskålen</p>':'')+'<div id=goods'+k+'></div><form class=addGood><input required maxlength=100 placeholder="Vare og mængde" aria-label="Ny vare til '+names[k]+'"><button>+ Tilføj</button></form></section>').join('')
+ groceries.forEach((group,k)=>{
+ let container=$('#goods'+k)
+ group.forEach((item,j)=>{
+ let row=document.createElement('div');row.className='item'
+ row.innerHTML='<label><input type=checkbox><span>'+escapeText(item.name)+'</span></label><button aria-label="Fjern '+escapeText(item.name)+'">×</button>'
+ let b=row.querySelector('input');b.checked=item.checked;b.onchange=()=>{item.checked=b.checked;saveShop()}
+ row.querySelector('button').onclick=()=>{group.splice(j,1);undo={item,k,j};$('#undo').hidden=false;$('#undo').textContent='Fortryd fjernelse af '+item.name;shopView()}
+ container.append(row)
+ })
+ let f=container.nextElementSibling
+ f.onsubmit=e=>{e.preventDefault();let name=f.querySelector('input').value.trim();if(name){group.push({i:uid(),name,checked:false});shopView();$('#goods'+k).nextElementSibling.querySelector('input').focus()}}
+ })
+ saveShop()
+}
+$('#undo').onclick=()=>{groceries[undo.k].splice(undo.j,0,undo.item);$('#undo').hidden=true;shopView()}
+shopView()
+for(let id of ['shop','plan'])$('#'+id).onclick=()=>{let s=id==='shop';$('.shop').classList.toggle('hide',!s);$('#kitchen').classList.toggle('hide',s);$('#plan').classList.toggle('active',!s);$('#shop').classList.toggle('active',s);window.scrollTo(0,0);if(!s)alignClock()}
+let lock,want=false
+async function wake(){try{lock=await navigator.wakeLock.request('screen');$('#awake').textContent='Skærm tændt ✓';lock.onrelease=()=>$('#awake').textContent='Hold skærm tændt'}catch{want=false;$('#notice').textContent='Slå automatisk skærmlås fra på enheden for at holde skærmen tændt.'}}
+$('#awake').onclick=()=>{want=!want;if(want)wake();else lock?.release()}
+document.onvisibilitychange=()=>{if(!document.hidden){if(want)wake();serviceClock();alignClock();soundUI()}}
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone
+const installer=$('#installApp')
+let promptApp
+installer.hidden=!!standalone()
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptApp=e})
+window.addEventListener('appinstalled',()=>{installer.hidden=true;promptApp=null})
+installer.onclick=async()=>{
+ if(!promptApp){$('#installHelp').showModal();return}
+ const prompt=promptApp;promptApp=null
+ await prompt.prompt()
+}
+const offline=$('#offlineStatus')
+if('serviceWorker' in navigator&&window.isSecureContext){
+ navigator.serviceWorker.register('./sw.js',{scope:'./'}).then(async reg=>{
+   const active=await navigator.serviceWorker.ready
+   if(active.scope===new URL('./',location.href).href)offline.textContent='✓ Klar offline'
+ }).catch(()=>offline.textContent='Offlinefunktion utilgængelig')
+}else offline.textContent='Åbn via HTTPS for at installere'
+</script></html>

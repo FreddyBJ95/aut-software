@@ -1,0 +1,24 @@
+{
+  "name": "Nytår ved fjorden",
+  "short_name": "Nytår",
+  "display": "standalone",
+  "start_url": "./",
+  "theme_color": "#081525",
+  "background_color": "#081525",
+  "icons": [
+    {
+      "src": "192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "id": "./",
+  "scope": "./",
+  "lang": "da",
+  "description": "Nytårsmenu, indkøb, tidsplan og familielege på dansk."
+}
