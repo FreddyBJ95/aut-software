@@ -131,10 +131,10 @@ for(let i=0;i<w;i++){g.fillStyle=r()<.1?'#ffd98a70':'#89bccd40';g.fillRect(w*r()
 const colors=['#7edbc8','#ffcf85','#efacc1','#c6afff','#80ceff'],names=['Tapas','Hovedret','Dessert','Kransekage','Begivenhed'],fmt=m=>[Math.floor(m/60)%24,m%60].map(v=>String(v).padStart(2,'0')).join(':'),mins=s=>+s.slice(0,2)*60+ +s.slice(3)
 let times=['16:00','17:30','19:00','23:55'].map((t,i)=>get('meal'+i,t))
 const data=[
+[1,-60,'Sæt flødekartoflerne i ovnen','Hæld kartofler og varm fløde i et bredt, smurt ovnfast fad. Bag ved 160 °C i ca. 40 minutter før sidste bruning. Giv plads til mørbraden i et separat fad nedenunder.'],
 null,
-null,
-[1,-245,'Kog kartoflerne','Skræl 1 kg melede kartofler. Skær i ens stykker og kog dem møre i 15–20 min. Gør en bageplade klar med bagepapir.'],
-[1,-220,'Sprøjt kartoffelrosetter','Hæld vandet fra og damp kartoflerne tørre. Mos med 60 g smør og salt. Lad mosen dampe lidt af og rør 2 æggeblommer i. Sprøjt 16 små rosetter med stjernetyl. Køl hurtigt ned og stil på køl.'],
+[1,-215,'Skær kartofler og løg','Skræl 1 kg kartofler og skær dem i 2–3 mm skiver. Læg dem i koldt vand i køleskabet. Snit 1 lille løg og hak 2 fed hvidløg. Opbevar dem tildækket på køl.'],
+[1,-75,'Lad kartoflerne simre i fløde','Tænd ovnen på 160 °C. Hæld vandet fra kartoflerne. Kom dem i en bred gryde med 5 dl piskefløde, løg, hvidløg, 1 tsk salt og lidt peber. Varm forsigtigt op og lad simre i ca. 10 minutter. Vend jævnligt, så fløden ikke brænder på.'],
 [1,-195,'Gør grønt og bacon klar','Rens og skær 250 g champignon. Kog bønnerne efter posen, afkøl og tør dem. Vikl bacon om 8 små bundter. Sæt dem på køl adskilt fra svampene. Vask hænder og rengør brættet.'],
 [0,-85,'Rør aioli og gør fadene klar','Rør 1 dl mayonnaise med et lille revet fed hvidløg og citron. Sæt på køl. Find små skåle og fade frem. Dæk bordet og stil drikkevarer koldt.'],
 [0,-65,'Pil de norske rejer','Pil 500–700 g kogte rejer med skal. Dup dem tørre, dæk til og stil straks på køl. Skær citron i både.'],
@@ -142,15 +142,15 @@ null,
 [0,-25,'Rist brødet på panden','Skær færdigbagt ciabatta i skiver. Rist i hvidløgssmør på en pande. Bruger I bake-off, så bag det efter pakken tidligere på dagen.'],
 [0,-10,'Top crostini og bruschetta','Smør crostini med flødeost og top med rejer. Læg tomat og balsamicoglace på brødskiverne. Anret resten af rejerne med aioli og citron.'],
 [0,0,'Servér tapas','Sæt fadene frem. Nyd rejerne og det lune brød sammen. Stil rester af rejer og aioli hurtigt på køl.'],
-[1,-70,'Tænd ovnen på 160 °C','Brug almindelig ovn. Find termometeret frem. Dup 800–1.000 g optøet, afpudset oksemørbrad tør. Bind den tynde ende ind under stegen. Krydr med salt og peber.'],
+[1,-70,'Klargør mørbraden','Tjek at ovnen står på 160 °C. Find termometeret frem. Dup 800–1.000 g optøet, afpudset oksemørbrad tør. Bind den tynde ende ind under stegen. Krydr med salt og peber.'],
 [1,-60,'Brun oksemørbraden','Brun det hele, intakte kødstykke godt på alle sider og ender i olie på en varm pande. Tilsæt smør, rosmarin og knust hvidløg til sidst. Brug et rent fad.'],
 [1,-52,'Sæt mørbraden i ovnen','Stik termometeret i midten af den tykkeste del. Steg ved 160 °C. Regn med ca. 25–40 min. Sigt efter ca. 58–60 °C færdig for rosa kød. Temperaturen kan stige et par grader under hvile. Gennemsteg børnenes skiver separat på panden.'],
-[1,-35,'Tjek stegetermometeret','Følg temperaturen tæt nu. Tag stegen ud ved ca. 56–58 °C til rosa, også hvis den er tidligt færdig. Lad hvile løst dækket. Pensl rosetterne med smeltet smør.'],
+[1,-35,'Tjek stegetermometeret','Følg temperaturen tæt nu. Tag stegen ud ved ca. 56–58 °C til rosa, også hvis den er tidligt færdig. Lad hvile løst dækket. Tjek at kartoflerne simrer i fadet.'],
 [1,-25,'Steg bønner med bacon','Steg bundterne med samlingen nedad på en pande. Vend undervejs til baconen er gennemstegt og sprød, ca. 10–12 min. Hold varme.'],
-[1,-20,'Skift fra steg til rosetter','Når kødet er klar, lad det hvile 15–20 min. Skru op til 225 °C og sæt rosetterne ind. Bag til gennemvarme og gyldne, ca. 15–20 min. Er stegen forsinket, så giv den tid og flyt serveringen.'],
+[1,-20,'Giv flødekartoflerne farve','Når mørbraden er ude, skru op til 220 °C. Tjek med en kniv midt i fadet. Bag videre i ca. 10–15 minutter, til kartoflerne er møre og toppen gylden. Dæk med folie hvis toppen bliver mørk for hurtigt. Lad fadet hvile 5 minutter.'],
 [1,-15,'Steg svampene','Steg i smør ved god varme 5–7 min. Krydr. Gennemsteg børnenes skiver på panden.'],
 [1,-10,'Varm rødvinssovsen','Varm den færdige rødvinssovs efter anvisningen på pakken. Rør undervejs og hæld den i en varm sovseskål.'],
-[1,-5,'Skær kødet og anret','Tjek rosetterne. Skær mørbraden på tværs af fibrene. Anret med bønner, svampe og rosetter. Servér rødvinssovsen til.'],
+[1,-5,'Skær kødet og anret','Tag de møre flødekartofler ud. Skær mørbraden på tværs af fibrene. Anret med bønner, svampe og flødekartofler. Servér rødvinssovsen til.'],
 [1,0,'Servér oksemørbrad','Sluk ovnen. Sæt maden på bordet og nyd middagen.'],
 [2,-20,'Klargør dåsefrugt','Lad frugten dryppe af i en sigte. Skær større stykker i små bidder og find fire desserttallerkener frem.'],
 [2,-12,'Hak chokoladen','Hak chokoladen fint. Sæt en færdig marengsrede på hver tallerken. Vent med fyldet, så rederne holder sig sprøde.'],
@@ -160,7 +160,7 @@ null,
 [3,-10,'Gør klar til nytårsskålen','Sæt kransekagen på et fad. Find glas, kold champagne og børnechampagne frem.'],
 [3,0,'Servér kransekage og champagne','Hæld op og gør klar til at skåle ved midnat. Godt nytår!']]
 let rows=[],last=''
-const stepKey=i=>([18,21,22,23,24].includes(i)?'menu4-':'step26')+i
+const stepKey=i=>[0,2,3,11,16].includes(i)?'gratin7-'+i:([18,21,22,23,24].includes(i)?'menu4-':'step26')+i
 const done=i=>get(stepKey(i),0)==1
 const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8)
@@ -352,15 +352,15 @@ let diff=a.m-now
 $('#next').innerHTML='<small>'+names[a.k]+' · '+(date==='2026-12-31'?(diff>0?'Om '+diff+' min':diff===0?'Nu':'Planlagt for '+(-diff)+' min siden'):'31. december')+'</small><div id=nextTime>'+fmt(a.m)+'</div><h3>'+a.title+'</h3><p>'+a.d+'</p><button id=ready>✓　Færdig med trinnet</button>'+(b?'<p class=muted>Derefter　'+fmt(b.m)+' · '+b.title+'</p>':'')+'<p class=muted>Inden start · Tø mørbraden op i køleskabet. Tiderne er vejledende. Følg stegetermometeret.</p>'
 $('#ready').onclick=()=>mark(a.i)
 }
-const durations=[25,15,25,20,20,15,20,20,10,10,5,10,8,32,5,12,20,7,5,5,5,8,7,5,5,15,10,5]
-const work={2:7,11:5,13:2,16:3}
-const short=['','','Kartofler','Sprøjt rosetter','Bønner og bacon','Aioli og bord','Pil rejer','Tapasfade','Rist brød','Top brødet','Servér tapas','Forvarm ovn','Brun mørbrad','Mørbrad i ovn','Tjek temperatur','Steg bønner','Bag rosetter','Steg svampe','Rødvinssovs','Skær og anret','Servér hovedret','Frugt','Chokolade','Fyld reder','Servér fuglereder','Kødet hviler','Gør glas klar','Kransekage og champagne']
+const durations=[40,15,20,15,20,15,20,20,10,10,5,10,8,32,5,12,15,7,5,5,5,8,7,5,5,15,10,5]
+const work={0:2,3:5,11:5,13:2,16:3}
+const short=['Bag flødekartofler','','Snit kartofler','Lad simre i fløde','Bønner og bacon','Aioli og bord','Pil rejer','Tapasfade','Rist brød','Top brødet','Servér tapas','Klargør mørbrad','Brun mørbrad','Mørbrad i ovn','Tjek temperatur','Steg bønner','Brun flødekartofler','Steg svampe','Rødvinssovs','Skær og anret','Servér hovedret','Frugt','Chokolade','Fyld reder','Servér fuglereder','Kødet hviler','Gør glas klar','Kransekage og champagne']
 const pad=n=>String(n).padStart(2,'0'),opts=(n,v)=>Array.from({length:n},(_,i)=>'<option '+(i===v?'selected':'')+'>'+pad(i)+'</option>').join('')
 $('#times').innerHTML=times.map((t,i)=>'<label style="--c:'+colors[i]+'"><span>'+names[i]+'</span><span class=pick><select aria-label="'+names[i]+' timer">'+opts(24,+t.slice(0,2))+'</select>:<select aria-label="'+names[i]+' minutter">'+opts(60,+t.slice(3))+'</select></span></label>').join('')
 let mode=3,minute=mins(times[1])-13,allTasks=[],chartRows=[],start,end
 all('#times .pick').forEach((box,i)=>box.onchange=()=>{
 let [h,m]=box.querySelectorAll('select'),v=h.value+':'+m.value
-if(mins(v)>1435||mins(v)<[85,245,20,10][i]){h.value=times[i].slice(0,2);m.value=times[i].slice(-2);alert('Vælg et tidspunkt, så hele forløbet ligger den 31. december og serveringen starter senest 23:55.');return}
+if(mins(v)>1435||mins(v)<[85,215,20,10][i]){h.value=times[i].slice(0,2);m.value=times[i].slice(-2);alert('Vælg et tidspunkt, så hele forløbet ligger den 31. december og serveringen starter senest 23:55.');return}
 if(i===(mode===4?3:mode===3?-1:mode))minute+=mins(v)-mins(times[i])
 times[i]=v;put('meal'+i,v);render()
 })
@@ -458,10 +458,10 @@ trackUI();soundUI()
 
 function graph(){
 let t=times.map(mins),list=rows.map(r=>({...r,len:durations[r.i],active:work[r.i]??durations[r.i]}))
-list.push({i:25,m:t[1]-20,k:1,len:15,active:0,title:'Lad mørbraden hvile',d:'Lad kødet hvile løst dækket, mens rosetterne bager. Skær det først lige før servering. Tiden afhænger af kernetemperaturen.'})
+list.push({i:25,m:t[1]-20,k:1,len:15,active:0,title:'Lad mørbraden hvile',d:'Lad kødet hvile løst dækket, mens flødekartoflerne får farve. Skær det først lige før servering. Tiden afhænger af kernetemperaturen.'})
 list.sort((a,b)=>a.m-b.m)
 let full=mode===3,focus=mode===4?3:mode,step=full?30:15
-start=Math.floor((full?list[0].m:t[focus]-[85,70,20,10][focus])/step)*step
+start=Math.floor((full?list[0].m:t[focus]-[85,75,20,10][focus])/step)*step
 end=Math.ceil((full?Math.max(...list.map(r=>r.m+r.len)):Math.min(1440,t[focus]+10))/step)*step
 let width=end-start,pct=n=>100*n/width+'%',x=n=>pct(n-start)
 allTasks=list;chartRows=list.filter(r=>r.m<end&&r.m+r.len>start)
@@ -505,8 +505,17 @@ all('#filters button').forEach((el,i)=>el.onclick=()=>{manual();mode=i;minute=mi
 $('#toggle').onclick=()=>{let hidden=$('#graph').classList.toggle('hide');$('#toggle').textContent=hidden?'Vis diagram':'Skjul diagram';alignClock()}
 $('#jump').onclick=()=>$('.now')?.scrollIntoView({block:'center'})
 render();serviceClock();setInterval(()=>{serviceClock();tick()},1000)
-const seeds=[[[22, "Rejer med skal · 500–700 g"], [23, "Cantaloupemelon · 1 stk."], [24, "Cherrytomater · 1 bakke"], [25, "Vindruer"], [26, "Citroner · 2 stk."], [27, "Basilikum"], [29, "Hvidløg"], [14, "Serranoskinke · 100 g"], [16, "Brie · 200 g"], [17, "Mini-mozzarella · 1 pose"], [18, "Philadelphia naturel · 1 pakke"], [0, "Ciabatta til opbagning · 2 stk."], [1, "Crostini · 1 pose"], [2, "Grøn pesto · 1 glas"], [3, "Hvidløgsoliven · 1 glas"], [4, "Balsamicoglace · 1 flaske"], [5, "Mayonnaise · 1 glas"]], [[13, "Oksemørbrad · 800–1.000 g"], ["sauce", "Færdig rødvinssovs · 1 pakke"], [30, "Kartofler · 1 kg"], [33, "Æg · 2 stk. til rosetterne"], [19, "Smør · 500 g"], [28, "Rosmarin"], [31, "Champignon · 250 g"], [15, "Bacon · 200 g"], [21, "Grønne bønner · 1 pose"], [38, "Salt og peber"], [39, "Olie"], [40, "Stegetermometer"], [41, "Sprøjtepose med stjernetyl"]], [["nest", "Marengsreder · 4 stk."], ["fruit", "Dåsefrugt · 1 stor dåse"], [34, "Vaniljeis · ½ liter"], [7, "Mørk chokolade · 200 g"]], [[8, "Kransekage · 1 pakke"], ["bubbles", "Champagne · 1 flaske"], [12, "Børnechampagne · 1 flaske"], [9, "Chips"], [10, "Dip"]]]
+const seeds=[[[22, "Rejer med skal · 500–700 g"], [23, "Cantaloupemelon · 1 stk."], [24, "Cherrytomater · 1 bakke"], [25, "Vindruer"], [26, "Citroner · 2 stk."], [27, "Basilikum"], [29, "Hvidløg"], [14, "Serranoskinke · 100 g"], [16, "Brie · 200 g"], [17, "Mini-mozzarella · 1 pose"], [18, "Philadelphia naturel · 1 pakke"], [0, "Ciabatta til opbagning · 2 stk."], [1, "Crostini · 1 pose"], [2, "Grøn pesto · 1 glas"], [3, "Hvidløgsoliven · 1 glas"], [4, "Balsamicoglace · 1 flaske"], [5, "Mayonnaise · 1 glas"]], [[13, "Oksemørbrad · 800–1.000 g"], ["sauce", "Færdig rødvinssovs · 1 pakke"], [30, "Kartofler · 1 kg"], ["cream", "Piskefløde (kremfløte) · 5 dl"], ["onion", "Løg · 1 lille"], ["garlic", "Hvidløg · 2 fed til kartoflerne"], [19, "Smør · 500 g"], [28, "Rosmarin"], [31, "Champignon · 250 g"], [15, "Bacon · 200 g"], [21, "Grønne bønner · 1 pose"], [38, "Salt og peber"], [39, "Olie"], [40, "Stegetermometer"]], [["nest", "Marengsreder · 4 stk."], ["fruit", "Dåsefrugt · 1 stor dåse"], [34, "Vaniljeis · ½ liter"], [7, "Mørk chokolade · 200 g"]], [[8, "Kransekage · 1 pakke"], ["bubbles", "Champagne · 1 flaske"], [12, "Børnechampagne · 1 flaske"], [9, "Chips"], [10, "Dip"]]]
 let groceries=JSON.parse(get('fjordShop','null'))||seeds.map(group=>group.map(([i,name])=>({i,name,checked:i==='sauce'||get('nytaar26rema'+i,0)==1})))
+if(get('gratin7','0')!=='1'){
+ const main=groceries[1].filter(x=>x.i!==33&&x.i!==41)
+ for(const [i,name] of seeds[1]){
+  if(['cream','onion','garlic'].includes(i)&&!main.some(x=>x.i===i))main.push({i,name,checked:false})
+ }
+ groceries[1]=main
+ put('fjordShop',JSON.stringify(groceries))
+ put('gratin7','1')
+}
 function saveShop(){
  put('fjordShop',JSON.stringify(groceries))
  let items=groceries.flat()

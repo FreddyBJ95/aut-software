@@ -1,4 +1,4 @@
-const prefix='nytaar-fjorden-',key=prefix+'v6'
+const prefix='nytaar-fjorden-',key=prefix+'v7'
 const assets=['./','./index.html','./manifest.webmanifest','./192.png','./512.png','./dyr.webp']
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(key)
